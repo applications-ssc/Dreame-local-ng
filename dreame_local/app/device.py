@@ -42,6 +42,45 @@ MODEL_EXTRA_MODES: dict[str, list[str]] = {
 }
 
 
+# Modelle, deren CLEANING_MODE-Werte von der Standardtabelle abweichen.
+# mova.vacuum.r9540h (Mop-Lifting): 0 = Saugen und Wischen, 2 = Saugen
+# (wie Tasshack/HA; per Vergleich Dreame-UI <-> HA bestaetigt).
+MODEL_MODE_VALUES: dict[str, dict[str, int]] = {
+    "mova.vacuum.r9540h": {
+        "SWEEPING_AND_MOPPING": 0,
+        "MOPPING": 1,
+        "SWEEPING": 2,
+        "MOPPING_AFTER_SWEEPING": 3,
+    },
+}
+
+# Modelle mit Feuchtigkeitswert (WETNESS_LEVEL, siid 28/piid 1) statt 1..3.
+# Tasshack setzt 5 (leicht trocken), 16 (feucht), 27 (nass) und wertet
+# <6 = niedrig, 6..26 = mittel, >26 = hoch aus (_wetness_level_changed).
+WETNESS_MODELS = {"mova.vacuum.r9540h"}
+WETNESS_VALUES = {"low": 5, "medium": 16, "high": 27}
+
+
+def wetness_name(value: Any) -> str | None:
+    """Wassermenge (low/medium/high) aus einem Feuchtigkeitswert (Tasshack-Grenzen)."""
+    try:
+        v = int(value)
+    except (TypeError, ValueError):
+        return None
+    if v <= 0:
+        return None
+    if v < 6:
+        return "low"
+    if v > 26:
+        return "high"
+    return "medium"
+
+
+def mode_values(model: str) -> dict[str, int]:
+    """Modusname (GROSS) -> Wert fuer dieses Modell."""
+    return MODEL_MODE_VALUES.get(str(model)) or {k: v for k, v in MODE.items() if v >= 0}
+
+
 def mode_options(model: str) -> list[str]:
     return DEFAULT_MODE_OPTIONS + MODEL_EXTRA_MODES.get(str(model), [])
 
@@ -169,7 +208,7 @@ HA_STATE = {
 POLL_PROPS = [
     "STATE", "ERROR", "BATTERY_LEVEL", "CHARGING_STATUS", "STATUS", "TASK_STATUS",
     "CLEANING_TIME", "CLEANED_AREA", "CLEANING_PROGRESS", "CLEANING_MODE", "CLEANING_PAUSED",
-    "SUCTION_LEVEL", "WATER_VOLUME", "WATER_TANK", "DRYING_PROGRESS",
+    "SUCTION_LEVEL", "WATER_VOLUME", "WETNESS_LEVEL", "WATER_TANK", "DRYING_PROGRESS",
     "MAIN_BRUSH_LEFT", "MAIN_BRUSH_TIME_LEFT", "SIDE_BRUSH_LEFT", "SIDE_BRUSH_TIME_LEFT",
     "FILTER_LEFT", "FILTER_TIME_LEFT", "SENSOR_DIRTY_LEFT", "SENSOR_DIRTY_TIME_LEFT",
     "TOTAL_CLEANED_AREA", "TOTAL_CLEANING_TIME", "CLEANING_COUNT",
@@ -541,6 +580,36 @@ class Device:
         params["in"] = [] if piid is None else [{"piid": piid, "value": value}]
         return await self.send("action", params)
 
+    def mode_name(self) -> str | None:
+        value = self.get("CLEANING_MODE")
+        names = {v: k for k, v in mode_values(self.model).items()}
+        return (names.get(value) or "").lower() or None
+
+    def water_name(self) -> str | None:
+        if self.model in WETNESS_MODELS:
+            name = wetness_name(self.get("WETNESS_LEVEL"))
+            if name:
+                return name
+        return (WATER_NAMES.get(self.get("WATER_VOLUME")) or "").lower() or None
+
+    async def set_named(self, prop: str, value: Any) -> Any:
+        """Property per Namen (z. B. "sweeping") oder Zahl setzen, modellabhaengig codiert."""
+        if isinstance(value, str):
+            key = value.upper()
+            if prop == "SUCTION_LEVEL":
+                value = SUCTION.get(key, value)
+            elif prop == "CLEANING_MODE":
+                value = mode_values(self.model).get(key, value)
+            elif prop == "WATER_VOLUME":
+                if self.model in WETNESS_MODELS and value.lower() in WETNESS_VALUES:
+                    # Wie Tasshack den Feuchtigkeitswert setzen; WATER_VOLUME
+                    # (1..3) bleibt konsistent.
+                    res = await self.set_property("WETNESS_LEVEL", WETNESS_VALUES[value.lower()])
+                    await self.set_property("WATER_VOLUME", WATER.get(key, value))
+                    return res
+                value = WATER.get(key, value)
+        return await self.set_property(prop, value)
+
     async def set_property(self, prop: str, value: Any) -> Any:
         p = PROPS.get(prop)
         if not p:
@@ -640,8 +709,8 @@ class Device:
             "cleaned_area": self.get("CLEANED_AREA"),
             "cleaning_time": self.get("CLEANING_TIME"),
             "suction": (SUCTION_NAMES.get(self.get("SUCTION_LEVEL")) or "").lower() or None,
-            "water": (WATER_NAMES.get(self.get("WATER_VOLUME")) or "").lower() or None,
-            "mode": (MODE_NAMES.get(self.get("CLEANING_MODE")) or "").lower() or None,
+            "water": self.water_name(),
+            "mode": self.mode_name(),
             "mode_options": mode_options(self.model),
             "main_brush": self.get("MAIN_BRUSH_LEFT"),
             "side_brush": self.get("SIDE_BRUSH_LEFT"),
