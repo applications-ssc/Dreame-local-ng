@@ -53,7 +53,7 @@ input,select,textarea{font:inherit;padding:8px;border-radius:8px;border:1px soli
 <div class="row">
   <select id="suction"><option value="">Saugstufe…</option><option>quiet</option><option>standard</option><option>strong</option><option>turbo</option></select>
   <select id="water"><option value="">Wassermenge…</option><option>low</option><option>medium</option><option>high</option></select>
-  <select id="mode"><option value="">Modus…</option><option>sweeping</option><option>mopping</option><option>sweeping_and_mopping</option><option>mopping_after_sweeping</option></select>
+  <select id="mode"><option value="">Modus…</option><option>sweeping</option><option>mopping</option><option>sweeping_and_mopping</option></select>
 </div>
 <div class="row"><button id="refresh">Aktualisieren</button>
 <button id="mapreq">Karte anfordern</button>
@@ -80,7 +80,15 @@ async function tick(){
     ].join('');
     if(s.suction) document.getElementById('suction').value = s.suction;
     if(s.water) document.getElementById('water').value = s.water;
-    if(s.mode) document.getElementById('mode').value = s.mode;
+    const modeSel=document.getElementById('mode');
+    if(Array.isArray(s.mode_options)){
+      const want=s.mode_options.join('|');
+      if(modeSel.dataset.opts!==want){
+        modeSel.dataset.opts=want;
+        modeSel.innerHTML='<option value="">Modus…</option>'+s.mode_options.map(o=>'<option>'+o+'</option>').join('');
+      }
+    }
+    if(s.mode) modeSel.value = s.mode;
     document.getElementById('log').textContent = JSON.stringify(s.props,null,1).slice(0,4000);
   } catch(e){ document.getElementById('conn').textContent = 'Add-on nicht erreichbar'; }
 }
