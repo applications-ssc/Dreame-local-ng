@@ -1,8 +1,8 @@
 """Web-UI / REST-API (HA-Ingress oder direkt auf Port 8099)."""
 from __future__ import annotations
 
+import asyncio
 import base64
-import binascii
 import json
 import logging
 import math
@@ -16,6 +16,7 @@ from aiohttp import web
 
 import events
 from device import Device, MODE, SUCTION, WATER, upload_root
+from mapview import render_png, room_bboxes
 
 log = logging.getLogger("web")
 
@@ -201,7 +202,7 @@ small{opacity:.7}
 </div>
 <script>
 const palette=['#4c78a8','#f58518','#54a24b','#b279a2','#72b7b2','#e45756','#9d755d','#bab0ac'];
-let data=null, selected=new Set(), splitMode=false, splitPts=[];
+let mapVer='', data=null, selected=new Set(), splitMode=false, splitPts=[];
 let zones={line:[],rect:[],mop:[]}, cleanZones=[], zoneMode=null, zonePts=[], zoneExtra={};
 const ZONE_NAMES={nogo:'Sperrzone',nomop:'Wisch-Verbot',wall:'Virtuelle Wand',clean:'Reinigungszone'};
 const $=id=>document.getElementById(id);
@@ -227,7 +228,8 @@ async function load(force){
       cleanZones=[];
     }
     $('mapid').textContent='Map '+data.map_id+' · '+data.width+'×'+data.height;
-    img.src='api/map.png?t='+Date.now();
+    const ver=data.map_id+'-'+data.mtime+'-'+data.width+'x'+data.height;
+    if(ver!==mapVer){mapVer=ver; img.src='api/map.png?v='+encodeURIComponent(ver)}
     overlay.setAttribute('viewBox',`0 0 ${data.width} ${data.height}`);
     statusEl.textContent=(data.rooms||[]).length+' Räume geladen';
     render();
@@ -450,6 +452,11 @@ class Web:
         self.version = version
         self.port = port
         self.data_dir = data_dir or Path("/data")
+        # Decodierte Karte nur neu berechnen, wenn sich die Dateien aendern.
+        self._map_sig: tuple | None = None
+        self._map_item: dict | None = None
+        self._live_text: str = ""
+        self._live_decoded = None
         self.app = web.Application(
             client_max_size=512 * 1024 * 1024,
             middlewares=[ingress_middleware, no_cache],
@@ -633,6 +640,31 @@ class Web:
 
     def _load_map(self):
         root = upload_root(self.data_dir, self.dev.uid, self.dev.did)
+        sig: list = [str(root)]
+        for name in ("9", "9.frame"):
+            try:
+                st = (root / name).stat()
+                sig.append((name, st.st_mtime_ns, st.st_size))
+            except OSError:
+                sig.append((name, None))
+        live = self.dev.props.get("6.1")
+        if not any(e[1] for e in sig[1:]):
+            sig.append(("live", live if isinstance(live, str) else ""))
+        sig_t = tuple(sig)
+        if sig_t == self._map_sig and self._map_item is not None:
+            return self._map_item
+        item = self._load_map_uncached(root)
+        self._map_sig, self._map_item = sig_t, item
+        return item
+
+    def _decode_live(self, text: str):
+        """Live-Frame decodieren; der letzte Frame wird zwischengespeichert."""
+        if text != self._live_text:
+            self._live_decoded = self._decode_map_text(text)
+            self._live_text = text
+        return self._live_decoded
+
+    def _load_map_uncached(self, root):
         best = None
         for name in ("9", "9.frame"):
             path = root / name
@@ -668,7 +700,7 @@ class Web:
                         "map_id": int.from_bytes(raw[0:2], "little"),
                         "grid": int.from_bytes(raw[17:19], "little") or 50,
                         "origin": info.get("origin") or [0, 0],
-                        "name": "live", "mtime": 0,
+                        "name": "live", "mtime": zlib.crc32(live.encode()),
                     }
         return best
 
@@ -693,19 +725,9 @@ class Web:
         grid = m["grid"] or 50
         names = self._room_names()
         img = raw[27:27 + width * height]
-        bboxes = {}
-        for y in range(height):
-            for x in range(width):
-                v = img[y * width + x]
-                if 0 < v < 64:
-                    b = bboxes.get(v)
-                    if b is None:
-                        bboxes[v] = [x, y, x, y]
-                    else:
-                        if x < b[0]: b[0] = x
-                        if y < b[1]: b[1] = y
-                        if x > b[2]: b[2] = x
-                        if y > b[3]: b[3] = y
+        bboxes = m.get("_bboxes")
+        if bboxes is None:
+            bboxes = m["_bboxes"] = room_bboxes(img, width, height)
         palette = ['#4c78a8', '#f58518', '#54a24b', '#b279a2', '#72b7b2', '#e45756', '#9d755d', '#bab0ac']
         rooms = []
         for rid, b in sorted(bboxes.items()):
@@ -727,54 +749,16 @@ class Web:
         return rooms
 
     def _map_png(self, m) -> bytes:
-        raw, width, height = m["raw"], m["width"], m["height"]
-        img = raw[27:27 + width * height]
-        palette = ['#4c78a8', '#f58518', '#54a24b', '#b279a2', '#72b7b2', '#e45756', '#9d755d', '#bab0ac']
-
-        def rgb(hex_color):
-            hex_color = hex_color.lstrip('#')
-            return tuple(int(hex_color[i:i + 2], 16) for i in (0, 2, 4))
-
-        room_colors = [rgb(c) for c in palette]
-        colors = {
-            0: (250, 250, 250), 255: (45, 45, 45), 254: (43, 108, 176),
-            253: (160, 174, 192), 252: (160, 160, 160), 251: (210, 80, 80),
-            250: (235, 180, 100), 249: (72, 187, 120), 248: (160, 220, 160),
-        }
-        scale = 4
-        rows = []
-        for y in range(height * scale):
-            row = bytearray([0])
-            raw_y = height - 1 - (y // scale)
-            for x in range(width * scale):
-                v = img[raw_y * width + (x // scale)]
-                if 0 < v < 64:
-                    c = room_colors[(v - 1) % len(room_colors)]
-                elif 100 < v < 200:
-                    c = room_colors[(v - 101) % len(room_colors)]
-                else:
-                    c = colors.get(v, (120, 120, 120))
-                row += bytes(c)
-            rows.append(bytes(row))
-        W, H = width * scale, height * scale
-
-        def chunk(tag, data):
-            return struct.pack("!I", len(data)) + tag + data + struct.pack(
-                "!I", binascii.crc32(tag + data) & 0xFFFFFFFF
-            )
-
-        return (
-            b"\x89PNG\r\n\x1a\n"
-            + chunk(b"IHDR", struct.pack("!IIBBBBB", W, H, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(b"".join(rows), 9))
-            + chunk(b"IEND", b"")
-        )
+        png = m.get("_png")
+        if png is None:
+            png = m["_png"] = render_png(m["raw"][27:27 + m["width"] * m["height"]], m["width"], m["height"])
+        return png
 
     async def rooms_page(self, request: web.Request) -> web.Response:
         return web.Response(text=ROOMS_PAGE, content_type="text/html")
 
     async def rooms_data(self, request: web.Request) -> web.Response:
-        m = self._load_map()
+        m = await asyncio.to_thread(self._load_map)
         if not m:
             return web.json_response({"ok": False, "error": "keine Kartendaten gefunden"})
         origin_x, origin_y = m["origin"][0], m["origin"][1]
@@ -782,7 +766,7 @@ class Web:
         robot = None
         live = self.dev.props.get("6.1")
         if isinstance(live, str) and live:
-            decoded = self._decode_map_text(live)
+            decoded = self._decode_live(live)
             if decoded:
                 lraw, _lw, _lh, _linfo = decoded
                 x = int.from_bytes(lraw[5:7], "little", signed=True)
@@ -828,10 +812,11 @@ class Web:
         })
 
     async def map_png(self, request: web.Request) -> web.Response:
-        m = self._load_map()
+        m = await asyncio.to_thread(self._load_map)
         if not m:
             raise web.HTTPNotFound()
-        return web.Response(body=self._map_png(m), content_type="image/png")
+        body = await asyncio.to_thread(self._map_png, m)
+        return web.Response(body=body, content_type="image/png")
 
     async def room_action(self, request: web.Request) -> web.Response:
         body = await request.json()

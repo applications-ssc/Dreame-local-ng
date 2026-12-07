@@ -1,0 +1,122 @@
+"""mapview: gleiche Ergebnisse wie die frueheren Pixel-Schleifen, nur schnell."""
+import binascii
+from pathlib import Path
+import random
+import struct
+import sys
+import time
+import unittest
+import zlib
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "app"))
+from mapview import ROOM_PALETTE, render_png, room_bboxes, to_frame_map
+
+
+def ref_bboxes(img, width, height):
+    boxes = {}
+    for y in range(height):
+        for x in range(width):
+            v = img[y * width + x]
+            if 0 < v < 64:
+                b = boxes.get(v)
+                if b is None:
+                    boxes[v] = [x, y, x, y]
+                else:
+                    b[0] = min(b[0], x); b[1] = min(b[1], y)
+                    b[2] = max(b[2], x); b[3] = max(b[3], y)
+    return boxes
+
+
+def ref_png(img, width, height, level=6):
+    def rgb(h):
+        h = h.lstrip("#")
+        return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+    room = [rgb(c) for c in ROOM_PALETTE]
+    colors = {0: (250, 250, 250), 255: (45, 45, 45), 254: (43, 108, 176), 253: (160, 174, 192),
+              252: (160, 160, 160), 251: (210, 80, 80), 250: (235, 180, 100),
+              249: (72, 187, 120), 248: (160, 220, 160)}
+    scale = 4
+    rows = []
+    for y in range(height * scale):
+        row = bytearray([0])
+        raw_y = height - 1 - (y // scale)
+        for x in range(width * scale):
+            v = img[raw_y * width + (x // scale)]
+            if 0 < v < 64:
+                c = room[(v - 1) % len(room)]
+            elif 100 < v < 200:
+                c = room[(v - 101) % len(room)]
+            else:
+                c = colors.get(v, (120, 120, 120))
+            row += bytes(c)
+        rows.append(bytes(row))
+    W, H = width * scale, height * scale
+
+    def chunk(tag, data):
+        return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", binascii.crc32(tag + data) & 0xFFFFFFFF)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack("!IIBBBBB", W, H, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"".join(rows), level)) + chunk(b"IEND", b""))
+
+
+def ref_frame_map(pixels):
+    data = bytearray(pixels)
+    for i, value in enumerate(data):
+        if 1 <= value <= 6:
+            data[i] = (value << 2) & 0xFF
+        elif value == 0:
+            data[i] = 0
+        elif value in (249, 250, 251, 254):
+            data[i] = 248
+        elif value == 252:
+            data[i] = 244
+        else:
+            data[i] = 252
+    return bytes(data)
+
+
+def synthetic(width, height, rooms=30, seed=1):
+    rnd = random.Random(seed)
+    img = bytearray(width * height)
+    for rid in range(1, rooms + 1):
+        w, h = rnd.randint(3, max(4, width // 6)), rnd.randint(3, max(4, height // 6))
+        x0, y0 = rnd.randint(0, width - w), rnd.randint(0, height - h)
+        for y in range(y0, y0 + h):
+            img[y * width + x0:y * width + x0 + w] = bytes([rid]) * w
+    for i in range(0, len(img), 17):
+        if img[i] == 0:
+            img[i] = rnd.choice([248, 249, 250, 251, 252, 253, 254, 255, 101, 150, 199, 70])
+    return bytes(img)
+
+
+class MapViewTests(unittest.TestCase):
+    def test_bboxes_match_reference(self):
+        for w, h in ((37, 23), (160, 120)):
+            img = synthetic(w, h)
+            self.assertEqual(room_bboxes(img, w, h), ref_bboxes(img, w, h))
+
+    def test_png_is_byte_identical_to_reference(self):
+        for w, h in ((37, 23), (90, 70)):
+            img = synthetic(w, h)
+            self.assertEqual(render_png(img, w, h), ref_png(img, w, h))
+
+    def test_frame_map_matches_reference_for_every_value(self):
+        everything = bytes(range(256)) * 3
+        self.assertEqual(to_frame_map(everything), ref_frame_map(everything))
+
+    def test_empty_map(self):
+        self.assertEqual(room_bboxes(bytes(12), 4, 3), {})
+        self.assertTrue(render_png(bytes(12), 4, 3).startswith(b"\x89PNG"))
+
+    def test_large_map_is_fast(self):
+        w = h = 1200
+        img = synthetic(w, h, rooms=40)
+        t = time.perf_counter()
+        boxes = room_bboxes(img, w, h)
+        render_png(img, w, h)
+        elapsed = time.perf_counter() - t
+        self.assertGreaterEqual(len(boxes), 26)
+        self.assertLess(elapsed, 5.0, f"zu langsam: {elapsed:.2f}s")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -20,6 +20,7 @@ from aiohttp import web
 
 import events
 from device import Device, resolve_upload_alias
+from mapview import to_frame_map
 
 log = logging.getLogger("api")
 
@@ -275,18 +276,7 @@ class DreameApi:
             # Unbekannt = 244.
             info["fsm"] = 1
             if len(raw) >= image_end:
-                data = bytearray(raw[27:image_end])
-                for i, value in enumerate(data):
-                    if 1 <= value <= 6:
-                        data[i] = (value << 2) & 0xFF
-                    elif value == 0:
-                        data[i] = 0
-                    elif value in (249, 250, 251, 254):
-                        data[i] = 248  # FLOOR (62)
-                    elif value == 252:
-                        data[i] = 244  # UNKNOWN (61)
-                    else:
-                        data[i] = 252  # WALL (63), alles andere
+                data = to_frame_map(bytes(raw[27:image_end]))
                 raw[27:image_end] = data
             if getattr(self.dev, "map_path", ""):
                 info["tr"] = self.dev.map_path
