@@ -21,7 +21,7 @@ from aiohttp import web
 from api import DreameApi
 import events
 from broker import MqttBroker
-from device import Device, load_identity
+from device import DEFAULT_ARCHIVE_KEEP, Device, archive_upload, load_identity
 from ha import HaBridge
 from web import Web
 
@@ -57,6 +57,7 @@ def load_options() -> dict:
         "api_port",
         "mac",
         "log_level",
+        "map_archive_keep",
     ):
         env = os.environ.get(key.upper())
         if env:
@@ -66,7 +67,7 @@ def load_options() -> dict:
 
 async def upload_server(
     device: Device, port: int, cert: str, key: str, data_dir: Path, lan_ip: str = "",
-    http_port: int = 0,
+    http_port: int = 0, archive_keep: int = DEFAULT_ARCHIVE_KEEP,
 ) -> None:
     """HTTPS-/HTTP-Endpunkt, an den der Roboter Karten/Logs hochlaedt."""
     ulog = logging.getLogger("upload")
@@ -122,6 +123,13 @@ async def upload_server(
                 size += len(chunk)
         tmp.replace(target)
         ulog.info("Upload gespeichert: %s (%d Bytes)", target, size)
+        try:
+            archived = archive_upload(data_dir, name, target, keep=archive_keep)
+            if archived:
+                ulog.info("Karte archiviert: %s", archived)
+                events.add("map_archived", name=name, file=archived.name)
+        except Exception as exc:  # Archiv darf den Upload nie scheitern lassen
+            ulog.warning("Archivierung von %s fehlgeschlagen: %s", name, exc)
         events.add("upload", name=name, size=size)
         return web.Response(text="ok")
 
@@ -231,6 +239,7 @@ async def amain() -> int:
     upload_http_port = int(opts.get("upload_http_port") or 19980)
     upload_scheme = str(opts.get("upload_scheme") or "http").strip().lower()
     api_port = int(opts.get("api_port") or 13267)
+    archive_keep = int(opts.get("map_archive_keep", DEFAULT_ARCHIVE_KEEP))  # 0 = Archiv aus
     lan_ip = str(opts.get("lan_ip") or "")
     # Optionaler Hostname fuer die Upload-URLs (statt der LAN-IP). Manche
     # Roboter-Firmware akzeptiert keine IP-basierten Presigned-URLs.
@@ -387,7 +396,8 @@ async def amain() -> int:
     async def safe_upload() -> None:
         try:
             await upload_server(
-                device, upload_port, cert, key, data_dir, lan_ip=lan_ip, http_port=upload_http_port
+                device, upload_port, cert, key, data_dir, lan_ip=lan_ip, http_port=upload_http_port,
+                archive_keep=archive_keep,
             )
         except OSError as exc:
             log.warning("HTTPS-Upload auf :%d nicht verfügbar (%s) – Karten-Uploads bleiben aus", upload_port, exc)
