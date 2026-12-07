@@ -80,7 +80,15 @@ async function tick(){
     ].join('');
     if(s.suction) document.getElementById('suction').value = s.suction;
     if(s.water) document.getElementById('water').value = s.water;
-    if(s.mode) document.getElementById('mode').value = s.mode;
+    const modeSel=document.getElementById('mode');
+    if(Array.isArray(s.mode_options)){
+      const want=s.mode_options.join('|');
+      if(modeSel.dataset.opts!==want){
+        modeSel.dataset.opts=want;
+        modeSel.innerHTML='<option value="">Modus…</option>'+s.mode_options.map(o=>'<option>'+o+'</option>').join('');
+      }
+    }
+    if(s.mode) modeSel.value = s.mode;
     document.getElementById('log').textContent = JSON.stringify(s.props,null,1).slice(0,4000);
   } catch(e){ document.getElementById('conn').textContent = 'Add-on nicht erreichbar'; }
 }

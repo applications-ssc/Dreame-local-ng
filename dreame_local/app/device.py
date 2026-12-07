@@ -37,6 +37,18 @@ WATER_NAMES = _rev(WATER)
 MODE_NAMES = _rev(MODE)
 
 
+# Modell-spezifische Zusatzmodi im Modus-Select der Web-UI. Andere Modelle
+# behalten die Standardliste.
+DEFAULT_MODE_OPTIONS = ["sweeping", "mopping", "sweeping_and_mopping"]
+MODEL_EXTRA_MODES: dict[str, list[str]] = {
+    "mova.vacuum.r9540h": ["mopping_after_sweeping"],
+}
+
+
+def mode_options(model: str) -> list[str]:
+    return DEFAULT_MODE_OPTIONS + MODEL_EXTRA_MODES.get(str(model), [])
+
+
 def upload_candidates(data_dir: Path, uid: str, did: str) -> list[Path]:
     """Moegliche Upload-Verzeichnisse genau dieses Geraets, bevorzugt zuerst.
 
@@ -700,6 +712,7 @@ class Device:
             "suction": (SUCTION_NAMES.get(self.get("SUCTION_LEVEL")) or "").lower() or None,
             "water": (WATER_NAMES.get(self.get("WATER_VOLUME")) or "").lower() or None,
             "mode": (MODE_NAMES.get(self.get("CLEANING_MODE")) or "").lower() or None,
+            "mode_options": mode_options(self.model),
             "main_brush": self.get("MAIN_BRUSH_LEFT"),
             "side_brush": self.get("SIDE_BRUSH_LEFT"),
             "filter": self.get("FILTER_LEFT"),
