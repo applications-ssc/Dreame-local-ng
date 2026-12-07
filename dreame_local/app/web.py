@@ -53,7 +53,7 @@ input,select,textarea{font:inherit;padding:8px;border-radius:8px;border:1px soli
 <div class="row">
   <select id="suction"><option value="">Saugstufe…</option><option>quiet</option><option>standard</option><option>strong</option><option>turbo</option></select>
   <select id="water"><option value="">Wassermenge…</option><option>low</option><option>medium</option><option>high</option></select>
-  <select id="mode"><option value="">Modus…</option><option>sweeping</option><option>mopping</option><option>sweeping_and_mopping</option></select>
+  <select id="mode"><option value="">Modus…</option><option>sweeping</option><option>mopping</option><option>sweeping_and_mopping</option><option>mopping_after_sweeping</option></select>
 </div>
 <div class="row"><button id="refresh">Aktualisieren</button>
 <button id="mapreq">Karte anfordern</button>
