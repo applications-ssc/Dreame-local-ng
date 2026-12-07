@@ -106,9 +106,9 @@ class HaBridge:
     def _select(self, prop: str, payload: str, names: dict[int, str]) -> None:
         import asyncio
 
-        rev = {v.lower(): k for k, v in names.items()}
-        if payload in rev:
-            asyncio.run_coroutine_threadsafe(self.dev.set_property(prop, rev[payload]), self.loop)
+        known = {v.lower() for v in names.values()}
+        if payload in known:
+            asyncio.run_coroutine_threadsafe(self.dev.set_named(prop, payload), self.loop)
 
     def _button(self, name: str) -> None:
         import asyncio

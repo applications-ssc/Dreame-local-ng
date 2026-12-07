@@ -973,13 +973,7 @@ class Web:
             elif "set" in body:
                 prop = str(body["set"])
                 value = body.get("value")
-                if prop == "SUCTION_LEVEL" and isinstance(value, str):
-                    value = SUCTION.get(value.upper(), value)
-                elif prop == "WATER_VOLUME" and isinstance(value, str):
-                    value = WATER.get(value.upper(), value)
-                elif prop == "CLEANING_MODE" and isinstance(value, str):
-                    value = MODE.get(value.upper(), value)
-                res = await self.dev.set_property(prop, value)
+                res = await self.dev.set_named(prop, value)
             elif "get" in body:
                 res = await self.dev.get_properties(list(body["get"]))
             else:
