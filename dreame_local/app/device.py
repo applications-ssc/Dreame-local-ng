@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
+import re
 import secrets
+import shutil
 import time
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -106,6 +109,73 @@ def resolve_upload_alias(data_dir: Path, uid: str, did: str, name: str) -> str:
         except OSError:
             continue
     return str(best.relative_to(uploads)) if best else ""
+
+
+ARCHIVE_DIR = "map_archive"
+DEFAULT_ARCHIVE_KEEP = 20
+_SLOT_RE = re.compile(r"^\d+(\.frame)?$")
+
+
+def _archive_target(name: str) -> tuple[str, str] | None:
+    """(did, slot) aus einem Upload-Objektnamen; None, wenn kein Kartenslot."""
+    parts = [p for p in str(name).split("/") if p]
+    if len(parts) not in (3, 4) or parts[0] != "ali_dreame":
+        return None
+    did, slot = parts[-2], parts[-1]
+    if not _SLOT_RE.match(slot) or did in ("", ".", ".."):
+        return None
+    return did, slot
+
+
+def archive_upload(
+    data_dir: Path, name: str, source: Path, keep: int = DEFAULT_ARCHIVE_KEEP,
+    now: float | None = None,
+) -> Path | None:
+    """Hochgeladene Kartendatei zusaetzlich mit Zeitstempel archivieren.
+
+    Der Roboter ueberschreibt Slot 9 (und 8, 9.frame, ...) bei jedem Upload.
+    Hier landet eine Kopie unter ``map_archive/<did>/<slot>/<UTC-Zeitstempel>``
+    (unabhaengig vom UID-Layout, damit ein Wechsel mit/ohne UID das Archiv
+    nicht teilt). Unveraenderter Inhalt wird nicht erneut archiviert; pro Slot
+    bleiben die neuesten ``keep`` Eintraege (``keep <= 0`` schaltet das
+    Archiv ab). Liefert den Archivpfad oder None.
+    """
+    target = _archive_target(name)
+    if target is None or keep <= 0:
+        return None
+    did, slot = target
+    folder = data_dir / ARCHIVE_DIR / did / slot
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    existing = sorted(folder.glob("*.bin")) if folder.is_dir() else []
+    if existing:
+        try:
+            if existing[-1].with_suffix(".sha256").read_text().strip() == digest:
+                return None
+        except OSError:
+            pass
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(time.time() if now is None else now))
+    # Laufnummer hinter dem Zeitstempel: lexikalische Sortierung = zeitliche.
+    n = 0
+    dest = folder / f"{stamp}_{n:02d}.bin"
+    while dest.exists():
+        n += 1
+        dest = folder / f"{stamp}_{n:02d}.bin"
+    folder.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, dest)
+    dest.with_suffix(".sha256").write_text(digest)
+    for old in sorted(folder.glob("*.bin"))[:-keep]:
+        for f in (old, old.with_suffix(".sha256")):
+            try:
+                f.unlink()
+            except OSError:
+                pass
+    return dest
+
+
+def list_archive(data_dir: Path, did: str, slot: str = "9") -> list[Path]:
+    """Archivierte Staende eines Slots, aelteste zuerst."""
+    folder = data_dir / ARCHIVE_DIR / str(did) / str(slot)
+    return sorted(folder.glob("*.bin")) if folder.is_dir() else []
 
 
 IDENTITY_FILE = "device.json"

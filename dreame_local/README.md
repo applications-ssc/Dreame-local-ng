@@ -82,8 +82,11 @@ broker_port: 19973
 api_port: 13267
 web_port: 8099
 upload_port: 8443
+map_archive_keep: 20           # Staende pro Kartenslot im Archiv (0 = aus)
 log_level: "info"
 ```
+
+**Kartenarchiv:** Der Roboter überschreibt Slot 9 (Kartenliste) bei jedem Upload. Zusätzlich legt die Cloud jede geänderte Datei unter `/data/map_archive/<did>/<slot>/<UTC-Zeitstempel>_<nn>.bin` ab (je Slot die letzten `map_archive_keep` Stände, identische Uploads werden nicht doppelt gespeichert; Umgebungsvariable `MAP_ARCHIVE_KEEP`).
 
 ## Entitäten
 

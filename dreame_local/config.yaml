@@ -44,6 +44,7 @@ options:
   upload_http_port: 19980
   upload_scheme: http
   api_port: 13267
+  map_archive_keep: 20
   log_level: info
 schema:
   device_did: str
@@ -66,4 +67,5 @@ schema:
   upload_http_port: port?
   upload_scheme: list(http|https)?
   api_port: port
+  map_archive_keep: int(0,)?
   log_level: list(debug|info|warning|error)
