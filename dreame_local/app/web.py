@@ -233,8 +233,11 @@ async function load(force){
     render();
   }catch(e){statusEl.textContent='Fehler: '+e.message}
 }
+// Auswahl auf existierende Raeume beschraenken (z. B. nach Zusammenfuehren/Teilen).
+function pruneSelection(sel,rooms){const ids=new Set((rooms||[]).map(r=>r.id));for(const id of [...sel]) if(!ids.has(id)) sel.delete(id)}
 function render(){
   if(!data) return;
+  pruneSelection(selected,data.rooms);
   overlay.innerHTML='';
   const NS='http://www.w3.org/2000/svg';
   for(const r of data.rooms||[]){
@@ -368,6 +371,7 @@ async function post(body){
   try{
     const r=await j('api/rooms/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     statusEl.textContent=r.ok?'Befehl gesendet – Karte wird aktualisiert …':('Fehler: '+(r.error||'unbekannt'));
+    if(r.ok&&(body.action==='merge'||body.action==='split')){selected.clear();splitMode=false;splitPts=[];render()}
     setTimeout(load,2500);
   }catch(e){statusEl.textContent='Fehler: '+e.message}
 }
