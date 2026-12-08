@@ -578,7 +578,9 @@ body.rooms-page{min-height:100vh}
 .listhead{display:flex;align-items:center;gap:.25rem}
 .listhead h2{flex:1;font-size:.9375rem;font-weight:650}
 .roomlist{display:grid;gap:.2rem}
-.rbtn{display:grid;grid-template-columns:auto 1fr auto 1.25rem;align-items:center;gap:.6rem;width:100%;min-height:2.75rem;padding:.35rem .7rem;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color .12s}
+.roomlist li{display:flex;align-items:center;gap:.15rem}
+.roomlist .btn.sm{flex:none;padding-inline:.55rem}
+.rbtn{display:grid;grid-template-columns:auto 1fr auto 1.25rem;align-items:center;gap:.6rem;flex:1;min-width:0;min-height:2.75rem;padding:.35rem .7rem;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color .12s}
 .rbtn:hover{background:var(--surface-2)}
 .rbtn[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
 .rbtn .rn{overflow-wrap:anywhere;font-weight:550}
@@ -640,9 +642,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
   </div>
   <div class="actionbar" id="actionbar" role="toolbar" aria-label="Raumaktionen" aria-describedby="hint">
     <button type="button" class="btn primary" id="clean" disabled>@@i:play@@Räume reinigen</button>
-    <button type="button" class="btn" id="rename" disabled>@@i:edit@@Umbenennen</button>
     <button type="button" class="btn" id="merge" disabled>@@i:merge@@Zusammenführen</button>
-    <button type="button" class="btn" id="split" disabled aria-pressed="false">@@i:split@@Teilen</button>
   </div>
 </section>
 
@@ -697,7 +697,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
 
 _ROOMS_JS = r"""
 const palette=['#4c78a8','#f58518','#54a24b','#b279a2','#72b7b2','#e45756','#9d755d','#bab0ac'];
-let mapVer='',data=null,selected=new Set(),splitMode=false,splitPts=[];
+let mapVer='',data=null,selected=new Set(),splitMode=false,splitPts=[],splitRoom=null;
 let zones={line:[],rect:[],mop:[]},cleanZones=[],zoneMode=null,zonePts=[],zoneExtra={},zonesDirty=false;
 let roomsSig='',zsig='',pathSig='',zkey='',dimKey='',inflight=false,pending=null,holdZones=0,zoomIdx=0,U=1,cursor=null,mouse=null,robotState={},loadFailed=false,imgFailed=false;
 const ZOOMS=[1,1.5,2,3,4,6];
@@ -795,8 +795,15 @@ function buildRooms(){
     btn.innerHTML='<span class="dot"></span><span class="rn"></span><span class="rid"></span>'+ICON('check').replace('class="ic"','class="ic chk"');
     btn.querySelector('.rn').textContent=name;btn.querySelector('.rid').textContent='#'+r.id;
     btn.onclick=()=>toggle(r.id);
-    li.append(btn);lf.append(li);
-    roomEls.set(r.id,{r,g,t,btn,li,txt:null,on:false});
+    const act=(kind,icon,label)=>{
+      const b=document.createElement('button');b.type='button';b.className='btn sm quiet';b.dataset.act=kind;b.dataset.id=r.id;
+      b.setAttribute('aria-label','„'+name+'“ '+label);b.title=label;b.innerHTML=ICON(icon);return b;
+    };
+    const ren=act('rename','edit','umbenennen'),spl=act('split','split','teilen');
+    ren.onclick=()=>renameRoom(r.id);
+    spl.onclick=ev=>startSplit(r.id,ev.detail===0);
+    li.append(btn,ren,spl);lf.append(li);
+    roomEls.set(r.id,{r,g,t,btn,ren,spl,li,txt:null,on:false});
   }
   gRooms.append(gf);listEl.append(lf);
   renderLists();fitLabels();applyFilter();
@@ -908,22 +915,22 @@ function applySelection(){
     const on=selected.has(id);
     if(on!==e.on){e.on=on;e.g.classList.toggle('sel',on);e.btn.setAttribute('aria-pressed',on)}
   }
-  put($('rename'),'disabled',off||!data||n!==1);
   put($('merge'),'disabled',off||!data||n!==2);
-  put($('split'),'disabled',off||!data||(n!==1&&!splitMode));
   put($('clean'),'disabled',off||!data||n===0);
-  setText($('split').lastChild,splitMode?'Teilen abbrechen':'Teilen');
-  attr($('split'),'aria-pressed',splitMode);
+  for(const [id,e] of roomEls){
+    put(e.ren,'disabled',off);put(e.spl,'disabled',off);
+    const act=splitMode&&splitRoom===id;
+    attr(e.spl,'aria-pressed',act);attr(e.spl,'title',act?'Teilen abbrechen':'teilen');
+  }
   let tool='';
   if(splitMode)tool='Raum teilen: '+(splitPts.length?'zweiten':'ersten')+' Punkt der Linie setzen ('+(splitPts.length+1)+'/2).';
   else if(zoneMode)tool=ZONE_NAMES[zoneMode]+': '+(zonePts.length?'zweiten':'ersten')+' Punkt setzen ('+(zonePts.length+1)+'/2).';
   if(data||tool)setText($('maphint'),tool||(n?plural(n,'Raum','Räume')+' ausgewählt':'Räume antippen, um sie auszuwählen'));
   put($('toolCancel'),'hidden',!tool);
-  setText(hint,splitMode?'Teilen aktiv: eine Linie quer durch den Raum ziehen.'
-    :n===0?'Räume auf der Karte oder in der Liste auswählen.'
-    :n===1?'Ein Raum ausgewählt: reinigen, umbenennen oder per Linie teilen.'
+  setText(hint,splitMode?'Teilen aktiv: eine Linie quer durch „'+roomName(splitRoom)+'“ ziehen.'
+    :n===0?'Räume auf der Karte oder in der Liste auswählen. Umbenennen und Teilen gibt es pro Raum in der Liste.'
     :n===2?'Zwei Räume ausgewählt: reinigen oder zusammenführen.'
-    :n+' Räume ausgewählt: reinigen. Zusammenführen geht nur mit genau zwei Räumen, Teilen und Umbenennen nur mit einem.');
+    :plural(n,'Raum','Räume')+' ausgewählt: reinigen. Zusammenführen geht nur mit genau zwei Räumen.');
 }
 function applyZoneUI(){
   document.querySelectorAll('button[data-zone]').forEach(b=>attr(b,'aria-pressed',b.dataset.zone===zoneMode));
@@ -965,9 +972,9 @@ $('selAll').onclick=()=>{for(const [id,e] of roomEls)if(!e.li.hidden)selected.ad
 $('selNone').onclick=()=>{selected.clear();if(splitMode)setTool(null);applySelection()};
 
 // ---- Zeichenwerkzeuge (Teilen, Zonen)
-function setTool(kind,viaKeyboard){
+function setTool(kind,viaKeyboard,id){
   zonePts=[];splitPts=[];
-  splitMode=kind==='split';zoneMode=kind&&kind!=='split'?kind:null;
+  splitMode=kind==='split';splitRoom=splitMode?id:null;zoneMode=kind&&kind!=='split'?kind:null;
   const drawing=!!kind;
   overlay.classList.toggle('drawing',drawing);
   overlay.tabIndex=drawing?0:-1;
@@ -1001,14 +1008,14 @@ function placePoint(px,py){
         return;
       }
     }
-  }else if(splitMode&&selected.size===1){
+  }else if(splitMode&&splitRoom!=null){
     splitPts.push([px,py]);
     if(splitPts.length===2){confirmSplit();return}
   }
   applySelection();applyZoneUI();drawDraft();
 }
 async function confirmSplit(){
-  const id=[...selected][0],A=toMap(splitPts[0][0],splitPts[0][1]),B=toMap(splitPts[1][0],splitPts[1][1]);
+  const id=splitRoom,A=toMap(splitPts[0][0],splitPts[0][1]),B=toMap(splitPts[1][0],splitPts[1][1]);
   drawDraft();
   if(Math.hypot(B[0]-A[0],B[1]-A[1])<2*data.grid){splitPts=[];toast('Die beiden Punkte liegen zu dicht beieinander. Bitte erneut setzen.','warn');applySelection();drawDraft();return}
   const ok=await ask({title:'Raum teilen?',body:['„'+roomName(id)+'“ (#'+id+') wird entlang der gezeichneten Linie in zwei Räume geteilt.','Die Karte wird auf dem Roboter geändert und lässt sich nicht einfach zurücknehmen.'],confirm:'Raum teilen',danger:true});
@@ -1096,21 +1103,20 @@ $('clean').onclick=async()=>{
   const ok=await ask({title:plural(ids.length,'Raum','Räume')+' reinigen?',body:[ids.map(roomName).join(', '),'Es gelten die aktuellen Einstellungen des Roboters: '+settings()+'.'],confirm:'Reinigung starten'});
   if(ok)post({action:'clean',ids},'Raumreinigung');
 };
-$('rename').onclick=async()=>{
-  if(selected.size!==1)return;
-  const id=[...selected][0];
+async function renameRoom(id){
   const name=await ask({title:'Raum umbenennen',input:{label:'Neuer Raumname',value:roomName(id)},confirm:'Umbenennen'});
   if(name)post({action:'rename',id,name},'Umbenennen');
-};
+}
+function startSplit(id,viaKeyboard){
+  if(splitMode&&splitRoom===id){setTool(null);return}
+  selected.clear();selected.add(id);
+  setTool('split',viaKeyboard,id);
+}
 $('merge').onclick=async()=>{
   if(selected.size!==2)return;
   const ids=[...selected];
   const ok=await ask({title:'Räume zusammenführen?',body:['„'+roomName(ids[0])+'“ (#'+ids[0]+') und „'+roomName(ids[1])+'“ (#'+ids[1]+') werden zu einem Raum.','Die Karte wird auf dem Roboter geändert und lässt sich nicht einfach zurücknehmen.'],confirm:'Zusammenführen',danger:true});
   if(ok)post({action:'merge',ids},'Zusammenführen');
-};
-$('split').onclick=ev=>{
-  if(selected.size!==1&&!splitMode)return;
-  setTool(splitMode?null:'split',ev.detail===0);
 };
 document.querySelectorAll('button[data-zone]').forEach(b=>b.onclick=ev=>setTool(zoneMode===b.dataset.zone?null:b.dataset.zone,ev.detail===0));
 $('zoneSave').onclick=async()=>{

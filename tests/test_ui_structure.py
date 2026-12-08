@@ -8,7 +8,7 @@ SRC = (Path(__file__).resolve().parents[1] / "dreame_local" / "app" / "web.py").
 # ids, auf die Bedienung, Tests und Doku zugreifen: duerfen beim Umbau nicht verschwinden
 HOME_IDS = ["suction", "water", "mode", "refresh", "mapreq", "mapcheck", "log"]
 HOME_CMDS = ["start", "pause", "stop", "return_to_base", "locate"]
-ROOMS_IDS = ["mapimg", "overlay", "roomlist", "rename", "merge", "split", "clean", "reload", "request",
+ROOMS_IDS = ["mapimg", "overlay", "roomlist", "merge", "clean", "reload", "request",
              "backup", "fastmap", "zoneSave", "zoneClean", "zoneClear"]
 
 
@@ -33,6 +33,14 @@ class UiStructureTests(unittest.TestCase):
             self.assertIn(f'data-cmd="{cmd}"', SRC)
         for zone in ("nogo", "nomop", "wall", "clean"):
             self.assertIn(f'data-zone="{zone}"', SRC)
+
+    def test_rename_and_split_are_per_room_actions(self):
+        # Umbenennen/Teilen sitzen in jeder Zeile der Raumliste, nicht in der globalen Aktionsleiste.
+        self.assertIn("b.dataset.act=kind", SRC)
+        self.assertIn("act('rename','edit','umbenennen')", SRC)
+        self.assertIn("act('split','split','teilen')", SRC)
+        self.assertNotIn('id="rename"', SRC)
+        self.assertNotIn('id="split"', SRC)
 
     def test_selects_have_visible_labels(self):
         for select in ("suction", "water", "mode"):
