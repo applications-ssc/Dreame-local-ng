@@ -133,6 +133,13 @@ ul{padding:0;list-style:none}
 select,input[type=text],input[type=search]{width:100%;min-height:2.75rem;padding:.45rem .75rem;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);font:inherit;caret-color:var(--accent)}
 select:disabled{opacity:.6}
 
+/* Tabs */
+.tabs{display:flex;flex-wrap:wrap;gap:.25rem;padding:.25rem;background:var(--surface-2);border-radius:999px}
+.tabs [role=tab]{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;min-height:2.5rem;padding:.35rem .6rem;border:0;border-radius:999px;background:transparent;color:var(--muted);font:inherit;font-weight:650;font-size:.9375rem;cursor:pointer;transition:background-color .15s,color .15s}
+.tabs [role=tab]:hover{color:var(--ink)}
+@media (pointer:coarse){.tabs [role=tab]{min-height:2.75rem}}
+.tabs [role=tab][aria-selected=true]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+
 /* Flächen, Hinweise, Meldungen */
 .box{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:1rem 1.1rem}
 .box>h2,.box-title{font-size:.9375rem;font-weight:650;margin-bottom:.8rem}
@@ -157,6 +164,7 @@ dialog h2{font-size:1.125rem;line-height:1.25;text-wrap:balance}
 .dlg-body{display:grid;gap:.5rem;color:var(--muted);overflow-wrap:anywhere}
 .dlg-body:empty{display:none}
 .actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem}
+@media (max-width:30rem){.nav{gap:0}.nav a{padding-inline:.5rem;gap:.3rem;font-size:.875rem}.tabs [role=tab]{padding-inline:.3rem;gap:.3rem;font-size:.8125rem}}
 @keyframes fade{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
@@ -210,6 +218,33 @@ function ask(o){return new Promise(res=>{
   d.returnValue='';d.showModal();
   if(o.input){inp.focus();inp.select()}else (o.danger?$('dlgCancel'):ok).focus();
 });}
+// Tabs mit Pfeiltasten, Pos1/Ende; die Panels haengen ueber aria-controls an den Tabs.
+function initTabs(){
+  const tabs=[...document.querySelectorAll('[role=tab]')];
+  function selectTab(t,focus){
+    tabs.forEach(x=>{const on=x===t;x.setAttribute('aria-selected',on);x.tabIndex=on?0:-1;$(x.getAttribute('aria-controls')).hidden=!on});
+    if(focus)t.focus();
+  }
+  tabs.forEach((t,i)=>{
+    t.onclick=()=>selectTab(t);
+    t.onkeydown=e=>{
+      let n=-1;
+      if(e.key==='ArrowRight')n=(i+1)%tabs.length;else if(e.key==='ArrowLeft')n=(i-1+tabs.length)%tabs.length;
+      else if(e.key==='Home')n=0;else if(e.key==='End')n=tabs.length-1;
+      if(n>=0){e.preventDefault();selectTab(tabs[n],true)}
+    };
+  });
+}
+// Befehl an den Roboter; then() holt danach den neuen Stand.
+async function sendCmd(body,label,btn,then){
+  if(btn){btn.disabled=true;btn.setAttribute('aria-busy','true')}
+  try{
+    const r=await j('api/command',POST(body));
+    if(r.ok===false)throw new Error(r.error||'Befehl abgelehnt');
+    toast(label+': gesendet');
+  }catch(e){toast(label+' fehlgeschlagen: '+e.message,'err')}
+  finally{if(btn){btn.disabled=false;btn.removeAttribute('aria-busy')}if(then)setTimeout(then,500)}
+}
 (function(){
   const root=document.documentElement,mq=matchMedia('(prefers-color-scheme: dark)'),btn=$('theme');
   const eff=()=>root.dataset.theme||(mq.matches?'dark':'light');
@@ -241,6 +276,7 @@ _SHELL = r"""<!doctype html>
   <nav class="nav" aria-label="Hauptnavigation">
     <a href="./"@@CUR_HOME@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-dock"/></svg>Übersicht</a>
     <a href="rooms"@@CUR_ROOMS@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-map"/></svg>Karte &amp; Räume</a>
+    <a href="diagnostics"@@CUR_DIAG@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-info"/></svg>Diagnose</a>
   </nav>
   <span class="pill" id="conn" data-s="unknown" role="status"><span class="dot"></span><span id="connText">Verbinde …</span></span>
   <button type="button" class="icon-btn" id="theme" aria-label="Darstellung wechseln"></button>
@@ -263,6 +299,7 @@ def _build_page(title: str, body_class: str, current: str, css: str, body: str, 
         .replace("@@BODYCLASS@@", body_class)
         .replace("@@CUR_HOME@@", ' aria-current="page"' if current == "home" else "")
         .replace("@@CUR_ROOMS@@", ' aria-current="page"' if current == "rooms" else "")
+        .replace("@@CUR_DIAG@@", ' aria-current="page"' if current == "diag" else "")
         .replace("@@SPRITE@@", _sprite())
         .replace("@@BODY@@", re.sub(r"@@i:([a-z-]+)@@", lambda m: _ic(m.group(1)), body))
         .replace("@@COMMON_JS@@", COMMON_JS)
@@ -306,23 +343,6 @@ _HOME_CSS = r"""
 .cmds .btn{grid-column:span 2;flex-direction:column;gap:.25rem;padding:.65rem .5rem;min-height:4rem}
 .cmds .btn.sec{grid-column:span 3;flex-direction:row;min-height:2.75rem}
 .params{display:grid;gap:.9rem}
-details.diag{padding:0;overflow:hidden}
-details.diag>summary{display:flex;align-items:center;gap:.6rem;padding:.9rem 1.1rem;cursor:pointer;font-weight:650;font-size:.9375rem;list-style:none}
-details.diag>summary::-webkit-details-marker{display:none}
-details.diag>summary::after{content:"";width:.5rem;height:.5rem;margin-left:auto;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .2s}
-details.diag[open]>summary::after{transform:rotate(-135deg)}
-details.diag>summary small{font-weight:400;color:var(--muted)}
-.diag-body{display:grid;gap:1.1rem;padding:0 1.1rem 1.1rem}
-.diag-tools{display:flex;flex-wrap:wrap;gap:.5rem}
-.diag-body h3{font-size:.8125rem;font-weight:650;color:var(--muted);margin-bottom:.4rem}
-.kv li{display:flex;flex-wrap:wrap;gap:.25rem 1rem;padding:.3rem 0;border-bottom:1px solid var(--line);font-size:.875rem}
-.kv li:last-child{border-bottom:0}
-.events{max-height:22rem;overflow:auto;border:1px solid var(--line);border-radius:var(--r-sm)}
-.events li{display:grid;grid-template-columns:4.5rem 1fr;gap:.1rem .75rem;padding:.4rem .7rem;border-bottom:1px solid var(--line);font-size:.8125rem}
-.events li:last-child{border-bottom:0}
-.events time{color:var(--muted)}
-.events b{font-family:var(--mono);font-weight:600}
-.events span{grid-column:2;color:var(--muted);font-family:var(--mono);overflow-wrap:anywhere}
 pre{padding:.7rem .8rem;border-radius:var(--r-sm);background:var(--surface-2);font:.8125rem/1.45 var(--mono);overflow:auto;max-height:16rem}
 """
 
@@ -376,22 +396,6 @@ _HOME_BODY = r"""<main class="wrap" id="main" tabindex="-1">
     </div>
   </section>
 
-  <details class="box diag wide" id="diagBox">
-    <summary>Diagnose &amp; Ereignisse <small id="diagSum"></small></summary>
-    <div class="diag-body">
-      <div class="diag-tools">
-        <button type="button" class="btn sm" id="refresh">@@i:refresh@@Aktualisieren</button>
-        <button type="button" class="btn sm" id="mapreq">@@i:map@@Karte anfordern</button>
-        <button type="button" class="btn sm" id="mapcheck">Karte prüfen</button>
-      </div>
-      <div class="alert err" id="diagErr" hidden>@@i:alert@@<div>Diagnose nicht verfügbar.</div></div>
-      <pre id="mapcheckout" hidden></pre>
-      <div><h3>Verbundene Clients</h3><ul class="kv" id="dClients"></ul></div>
-      <div><h3>Letzte Uploads</h3><ul class="kv" id="dUploads"></ul></div>
-      <div><h3>Ereignisse</h3><ul class="events" id="dEvents" aria-live="off"></ul></div>
-      <div><h3>Rohdaten (Properties)</h3><pre id="log"></pre></div>
-    </div>
-  </details>
 </div>
 </main>"""
 
@@ -439,22 +443,12 @@ function applyState(s,failed){
     }
   }
   if(s.mode&&document.activeElement!==modeSel)modeSel.value=s.mode;
-  const txt=JSON.stringify(s.props,null,1).slice(0,4000);
-  if($('log').textContent!==txt)$('log').textContent=txt;
 }
 async function tick(){
-  try{const s=await j('api/state?t='+Date.now());last=s;fails=0;applyState(s,false)}
+  try{const s=await j('api/state?t='+Date.now());if(s.state===undefined)throw new Error('ungültige Antwort');last=s;fails=0;applyState(s,false)}
   catch(e){fails++;applyState(last.state!==undefined?last:null,true)}
 }
-async function send(body,label,btn){
-  if(btn){btn.disabled=true;btn.setAttribute('aria-busy','true')}
-  try{
-    const r=await j('api/command',POST(body));
-    if(r.ok===false)throw new Error(r.error||'Befehl abgelehnt');
-    toast(label+': gesendet');
-  }catch(e){toast(label+' fehlgeschlagen: '+e.message,'err')}
-  finally{if(btn){btn.disabled=false;btn.removeAttribute('aria-busy')}setTimeout(tick,500)}
-}
+const send=(body,label,btn)=>sendCmd(body,label,btn,tick);
 document.querySelectorAll('button[data-cmd]').forEach(b=>b.onclick=()=>send({action:b.dataset.cmd},b.textContent.trim(),b));
 for(const [id,prop,label] of [['suction','SUCTION_LEVEL','Saugstärke'],['water','WATER_VOLUME','Wassermenge'],['mode','CLEANING_MODE','Modus']]){
   const el=$(id);
@@ -465,47 +459,7 @@ for(const [id,prop,label] of [['suction','SUCTION_LEVEL','Saugstärke'],['water'
     el.disabled=false;
   };
 }
-$('mapreq').onclick=async()=>{
-  const btn=$('mapreq');btn.disabled=true;
-  try{
-    const s=last.did!==undefined?last:await j('api/state');
-    const frame=JSON.stringify({req_type:1,frame_type:'I',force_type:1,time:Date.now()});
-    await send({method:'action',params:{did:String(s.did),siid:6,aiid:1,in:[{piid:2,value:frame}]}},'Karte anfordern');
-  }catch(e){toast('Karte anfordern fehlgeschlagen: '+e.message,'err')}
-  btn.disabled=false;setTimeout(diag,1000);
-};
-$('mapcheck').onclick=async()=>{
-  const out=$('mapcheckout');out.hidden=false;out.textContent='Prüfe …';
-  try{const r=await j('api/mapcheck');out.textContent=(r.ok?'Kartenblob gültig.\n':'Kartenblob nicht gültig: '+(r.error||'unbekannt')+'\n')+JSON.stringify(r,null,2)}
-  catch(e){out.textContent='Kartenprüfung fehlgeschlagen: '+e.message}
-};
-function fillList(ul,items){ul.replaceChildren(...items)}
-function li(text,cls){const e=document.createElement('li');e.textContent=text;if(cls)e.className=cls;return e}
-let diagSig='';
-async function diag(){
-  try{
-    const d=await j('api/diagnostics');
-    $('diagErr').hidden=true;
-    const sig=JSON.stringify(d);
-    if(sig===diagSig)return;diagSig=sig;
-    const ev=d.events||[];
-    $('diagSum').textContent=ev.length?'· '+ev.length+' Ereignisse, zuletzt '+ev[0].ts:'· keine Ereignisse';
-    fillList($('dClients'),(d.clients||[]).map(c=>li(c.client_id+'  '+(c.peer||'')+'  '+(c.topics||[]).join(', '))));
-    if(!(d.clients||[]).length)fillList($('dClients'),[li('keine MQTT-Clients')]);
-    const up=(d.uploads||[]).slice(0,10).map(u=>li(u.name+'  ·  '+(u.size/1024).toFixed(1)+' KB  ·  '+new Date(u.mtime*1000).toLocaleString()));
-    fillList($('dUploads'),up.length?up:[li('keine Uploads')]);
-    const rows=ev.slice(0,30).map(e=>{
-      const {ts,kind,...rest}=e;const row=document.createElement('li');
-      const t=document.createElement('time');t.textContent=ts;
-      const k=document.createElement('b');k.textContent=kind;
-      const r=document.createElement('span');r.textContent=JSON.stringify(rest).slice(0,220);
-      row.append(t,k,r);return row;
-    });
-    fillList($('dEvents'),rows.length?rows:[li('keine Ereignisse')]);
-  }catch(e){$('diagErr').hidden=false}
-}
-$('refresh').onclick=()=>{tick();diag()};
-poll(tick,3000);poll(diag,5000);
+poll(tick,3000);
 """
 
 PAGE = _build_page("Dreame Local", "home-page", "home", _HOME_CSS, _HOME_BODY, _HOME_JS)
@@ -533,9 +487,10 @@ body.rooms-page{min-height:100vh}
 .stage-msg{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:.6rem;padding:1.25rem;text-align:center;border:1px dashed var(--line-strong);border-radius:var(--r);background:var(--surface)}
 .stage-msg h2{font-size:1.0625rem;text-wrap:balance}
 .stage-msg p{color:var(--muted);max-width:28rem;overflow-wrap:anywhere}
-.actionbar{display:flex;flex-wrap:wrap;gap:.4rem}
-.actionbar .btn{flex:1 1 auto;min-width:0;padding-inline:.6rem;overflow-wrap:anywhere}
-@media (min-width:34rem){.actionbar .btn{flex:0 0 auto;white-space:nowrap}}
+.actionbar{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem}
+.actionbar .grp{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.4rem;margin-left:auto}
+.actionbar .btn{flex:0 1 auto;min-width:0;padding-inline:.6rem;overflow-wrap:anywhere}
+@media (min-width:24rem){.actionbar .btn{white-space:nowrap}}
 @media (max-height:34rem) and (orientation:landscape){.stage{position:static}.stage-body{height:75dvh}}
 
 #overlay{--u:1;position:absolute;inset:0;width:100%;height:100%;touch-action:none}
@@ -564,11 +519,6 @@ body.rooms-page{min-height:100vh}
 .cross{stroke:var(--ov-ink);stroke-width:2px;vector-effect:non-scaling-stroke}
 
 .panel{display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem;align-content:start;padding-top:.25rem}
-.tabs{display:flex;flex-wrap:wrap;gap:.25rem;padding:.25rem;background:var(--surface-2);border-radius:999px}
-.tabs [role=tab]{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;min-height:2.5rem;padding:.35rem .6rem;border:0;border-radius:999px;background:transparent;color:var(--muted);font:inherit;font-weight:650;font-size:.9375rem;cursor:pointer;transition:background-color .15s,color .15s}
-.tabs [role=tab]:hover{color:var(--ink)}
-@media (pointer:coarse){.tabs [role=tab]{min-height:2.75rem}}
-.tabs [role=tab][aria-selected=true]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
 .tabpanel{display:grid;grid-template-columns:minmax(0,1fr);gap:.9rem;align-content:start}
 .hint{color:var(--muted);font-size:.9375rem;text-wrap:pretty}
 .listhead{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem}
@@ -638,7 +588,10 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
   </div>
   <div class="actionbar" id="actionbar" role="toolbar" aria-label="Raumaktionen" aria-describedby="hint">
     <button type="button" class="btn primary" id="clean" disabled>@@i:play@@Räume reinigen</button>
-    <button type="button" class="btn" id="merge" disabled>@@i:merge@@Zusammenführen</button>
+    <div class="grp">
+      <button type="button" class="btn" id="split" aria-pressed="false" disabled>@@i:split@@Teilen</button>
+      <button type="button" class="btn" id="merge" disabled>@@i:merge@@Zusammenführen</button>
+    </div>
   </div>
 </section>
 
@@ -795,11 +748,10 @@ function buildRooms(){
       const b=document.createElement('button');b.type='button';b.className='btn sm quiet';b.dataset.act=kind;b.dataset.id=r.id;
       b.setAttribute('aria-label','„'+name+'“ '+label);b.title=label;b.innerHTML=ICON(icon);return b;
     };
-    const ren=act('rename','edit','umbenennen'),spl=act('split','split','teilen');
+    const ren=act('rename','edit','umbenennen');
     ren.onclick=()=>renameRoom(r.id);
-    spl.onclick=ev=>startSplit(r.id,ev.detail===0);
-    li.append(btn,ren,spl);lf.append(li);
-    roomEls.set(r.id,{r,g,t,btn,ren,spl,li,txt:null,on:false});
+    li.append(btn,ren);lf.append(li);
+    roomEls.set(r.id,{r,g,t,btn,ren,li,txt:null,on:false});
   }
   gRooms.append(gf);listEl.append(lf);
   renderLists();fitLabels();applyFilter();
@@ -913,20 +865,19 @@ function applySelection(){
   }
   put($('merge'),'disabled',off||!data||n!==2);
   put($('clean'),'disabled',off||!data||n===0);
-  for(const [id,e] of roomEls){
-    put(e.ren,'disabled',off);put(e.spl,'disabled',off);
-    const act=splitMode&&splitRoom===id;
-    attr(e.spl,'aria-pressed',act);attr(e.spl,'title',act?'Teilen abbrechen':'teilen');
-  }
+  for(const e of roomEls.values())put(e.ren,'disabled',off);
+  put($('split'),'disabled',off||!data||(n!==1&&!splitMode));
+  attr($('split'),'aria-pressed',splitMode);
   let tool='';
   if(splitMode)tool='Raum teilen: '+(splitPts.length?'zweiten':'ersten')+' Punkt der Linie setzen ('+(splitPts.length+1)+'/2).';
   else if(zoneMode)tool=ZONE_NAMES[zoneMode]+': '+(zonePts.length?'zweiten':'ersten')+' Punkt setzen ('+(zonePts.length+1)+'/2).';
   if(data||tool)setText($('maphint'),tool||(n?plural(n,'Raum','Räume')+' ausgewählt':'Räume antippen, um sie auszuwählen'));
   put($('toolCancel'),'hidden',!tool);
   setText(hint,splitMode?'Teilen aktiv: eine Linie quer durch „'+roomName(splitRoom)+'“ ziehen.'
-    :n===0?'Räume auf der Karte oder in der Liste auswählen. Umbenennen und Teilen gibt es pro Raum in der Liste.'
+    :n===0?'Räume auf der Karte oder in der Liste auswählen. Umbenennen steht bei jedem Raum in der Liste.'
+    :n===1?'Ein Raum ausgewählt: reinigen oder teilen. Zusammenführen geht nur mit genau zwei Räumen.'
     :n===2?'Zwei Räume ausgewählt: reinigen oder zusammenführen.'
-    :plural(n,'Raum','Räume')+' ausgewählt: reinigen. Zusammenführen geht nur mit genau zwei Räumen.');
+    :plural(n,'Raum','Räume')+' ausgewählt: reinigen. Teilen geht nur mit einem, Zusammenführen mit genau zwei Räumen.');
 }
 function applyZoneUI(){
   document.querySelectorAll('button[data-zone]').forEach(b=>attr(b,'aria-pressed',b.dataset.zone===zoneMode));
@@ -1181,6 +1132,7 @@ function startSplit(id,viaKeyboard){
   selected.clear();selected.add(id);
   setTool('split',viaKeyboard,id);
 }
+$('split').onclick=ev=>{if(splitMode||selected.size===1)startSplit(splitMode?splitRoom:[...selected][0],ev.detail===0)};
 $('merge').onclick=async()=>{
   if(selected.size!==2)return;
   const ids=[...selected];
@@ -1220,20 +1172,7 @@ $('reload').onclick=async()=>{
 };
 
 // ---- Tabs (Pfeiltasten, Pos1/Ende)
-const tabs=[...document.querySelectorAll('[role=tab]')];
-function selectTab(t,focus){
-  tabs.forEach(x=>{const on=x===t;x.setAttribute('aria-selected',on);x.tabIndex=on?0:-1;$(x.getAttribute('aria-controls')).hidden=!on});
-  if(focus)t.focus();
-}
-tabs.forEach((t,i)=>{
-  t.onclick=()=>selectTab(t);
-  t.onkeydown=e=>{
-    let n=-1;
-    if(e.key==='ArrowRight')n=(i+1)%tabs.length;else if(e.key==='ArrowLeft')n=(i-1+tabs.length)%tabs.length;
-    else if(e.key==='Home')n=0;else if(e.key==='End')n=tabs.length-1;
-    if(n>=0){e.preventDefault();selectTab(tabs[n],true)}
-  };
-});
+initTabs();
 
 // ---- Start
 applySelection();applyZoneUI();
@@ -1246,6 +1185,174 @@ poll(async()=>{
 """
 
 ROOMS_PAGE = _build_page("Karte &amp; Räume – Dreame Local", "rooms-page", "rooms", _ROOMS_CSS, _ROOMS_BODY, _ROOMS_JS)
+
+# ------------------------------------------------------------------ Diagnose
+_DIAG_CSS = r"""
+.wrap{max-width:62rem;margin:0 auto;padding:.5rem max(1rem,env(safe-area-inset-right)) 4rem max(1rem,env(safe-area-inset-left))}
+.dhead{display:grid;gap:.8rem;margin-bottom:1rem}
+.dhead h1{font-size:1.125rem;font-weight:650;line-height:1.3}
+.dhead h1 small{display:block;font-size:.875rem;font-weight:400;color:var(--muted)}
+@media (min-width:34rem){.dhead h1 small{display:inline;margin-left:.4rem}}
+.dtools{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.5rem}
+.dtools .grp{display:flex;flex-wrap:wrap;gap:.4rem}
+.dhead h2,.tabpanel h2{font-size:.8125rem;font-weight:650;color:var(--muted);margin-bottom:.4rem}
+#mapcheckout{max-height:16rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:.7rem .8rem;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);font:.8125rem/1.4 var(--mono)}
+.kv li{display:flex;flex-wrap:wrap;gap:.25rem 1rem;padding:.3rem 0;border-bottom:1px solid var(--line);font-size:.875rem;overflow-wrap:anywhere}
+.kv li:last-child{border-bottom:0}
+.tabs{margin-bottom:.9rem}
+.tabpanel{display:grid;grid-template-columns:minmax(0,1fr);gap:.8rem;align-content:start}
+.pbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem}
+.pbar .field{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .6rem}
+.pbar select{width:auto;min-width:5.5rem;max-width:100%}
+.switch{display:inline-flex;align-items:center;gap:.6rem;min-height:2.5rem;cursor:pointer;font-weight:600;font-size:.9375rem}
+.switch input{appearance:none;flex:none;width:2.5rem;height:1.5rem;margin:0;border-radius:99px;border:1px solid var(--line-strong);background:var(--surface-2);position:relative;cursor:pointer;transition:background-color .15s}
+.switch input::after{content:"";position:absolute;left:.15rem;top:.15rem;width:1rem;height:1rem;border-radius:50%;background:var(--ink);transition:transform .15s}
+.switch input:checked{background:var(--accent);border-color:var(--accent)}
+.switch input:checked::after{transform:translateX(1rem);background:var(--on-accent)}
+.tbl-wrap{border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);overflow:hidden}
+.tbl{width:100%;border-collapse:collapse;font-size:.875rem}
+.tbl th,.tbl td{padding:.45rem .7rem;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.tbl tr:last-child>*{border-bottom:0}
+.tbl thead th{font-size:.8125rem;font-weight:650;color:var(--muted);background:var(--surface-2)}
+.tbl th[scope=row]{font-weight:500;color:var(--muted);width:45%}
+.tbl .num{text-align:right;white-space:nowrap}
+.tbl td.mono{font-family:var(--mono);font-size:.8125rem}
+#log{margin:0;padding:.7rem .8rem;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);font:.8125rem/1.4 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.events{border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
+.events li{display:grid;grid-template-columns:4.5rem minmax(0,1fr);gap:.1rem .75rem;padding:.4rem .7rem;border-bottom:1px solid var(--line);font-size:.8125rem}
+.events li:last-child{border-bottom:0}
+.events time{color:var(--muted)}
+.events b{font-family:var(--mono);font-weight:600;overflow-wrap:anywhere}
+.events span{grid-column:2;min-width:0;color:var(--muted);font-family:var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.empty{padding:.8rem .2rem;color:var(--muted)}
+"""
+
+_DIAG_BODY = r"""<main class="wrap" id="main" tabindex="-1">
+<div class="dhead">
+  <h1>Diagnose &amp; Ereignisse <small id="diagSum"></small></h1>
+  <div class="dtools" role="toolbar" aria-label="Steuerung und Diagnose">
+    <div class="grp" role="group" aria-label="Steuerung">
+      <button type="button" class="btn sm primary" data-cmd="start">@@i:play@@Start</button>
+      <button type="button" class="btn sm" data-cmd="pause">@@i:pause@@Pause</button>
+      <button type="button" class="btn sm" data-cmd="return_to_base">@@i:dock@@Zur Basis</button>
+      <button type="button" class="btn sm" data-cmd="stop">@@i:stop@@Stop</button>
+      <button type="button" class="btn sm" data-cmd="locate">@@i:locate@@Finden</button>
+    </div>
+    <div class="grp" role="group" aria-label="Diagnose">
+      <button type="button" class="btn sm" id="refresh">@@i:refresh@@Aktualisieren</button>
+      <button type="button" class="btn sm" id="mapreq">@@i:map@@Karte anfordern</button>
+      <button type="button" class="btn sm" id="mapcheck">Karte prüfen</button>
+    </div>
+  </div>
+  <div class="alert err" id="diagErr" hidden>@@i:alert@@<div>Diagnose nicht verfügbar.</div></div>
+  <pre id="mapcheckout" hidden></pre>
+  <section aria-labelledby="h-cl"><h2 id="h-cl">Verbundene Clients</h2><ul class="kv" id="dClients"></ul></section>
+</div>
+
+<div class="tabs" role="tablist" aria-label="Diagnosebereiche">
+  <button type="button" role="tab" id="t-props" aria-controls="p-props" aria-selected="true">Eigenschaften</button>
+  <button type="button" role="tab" id="t-events" aria-controls="p-events" aria-selected="false" tabindex="-1">Ereignisse</button>
+  <button type="button" role="tab" id="t-uploads" aria-controls="p-uploads" aria-selected="false" tabindex="-1">Letzte Uploads</button>
+</div>
+
+<section class="tabpanel" role="tabpanel" id="p-props" aria-labelledby="t-props">
+  <div class="pbar"><h2>Eigenschaften (Properties)</h2>
+    <label class="switch"><input type="checkbox" role="switch" id="rawToggle">Unformatiert anzeigen</label></div>
+  <div class="tbl-wrap" id="propWrap"><table class="tbl"><caption class="sr-only">Eigenschaften des Roboters</caption>
+    <thead><tr><th scope="col">Eigenschaft</th><th scope="col">Wert</th></tr></thead><tbody id="propBody"></tbody></table></div>
+  <pre id="log" hidden></pre>
+</section>
+
+<section class="tabpanel" role="tabpanel" id="p-events" aria-labelledby="t-events" hidden>
+  <div class="pbar"><h2>Ereignisse</h2>
+    <div class="field"><label for="evCount">Anzeigen</label>
+      <select id="evCount"><option>25</option><option>50</option><option>100</option><option>250</option></select></div></div>
+  <ul class="events" id="dEvents" aria-live="off"></ul>
+</section>
+
+<section class="tabpanel" role="tabpanel" id="p-uploads" aria-labelledby="t-uploads" hidden>
+  <h2>Letzte Uploads</h2>
+  <div class="tbl-wrap" id="upWrap"><table class="tbl"><caption class="sr-only">Letzte Uploads</caption>
+    <thead><tr><th scope="col">Pfad</th><th scope="col" class="num">Größe</th><th scope="col">Datum &amp; Uhrzeit</th></tr></thead><tbody id="dUploads"></tbody></table></div>
+  <p class="empty" id="upEmpty" hidden>Keine Uploads vorhanden.</p>
+</section>
+</main>"""
+
+_DIAG_JS = r"""
+let last={},fails=0,diagData=null,diagSig='',propSig='';
+const nice=k=>{const t=String(k).toLowerCase().replace(/_/g,' ');return t.charAt(0).toUpperCase()+t.slice(1)};
+const cell=(tag,text,cls,scope)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;if(scope)e.scope=scope;return e};
+function valText(v){return v==null||v===''?'–':typeof v==='object'?JSON.stringify(v):String(v)}
+function applyState(s,failed){
+  setConn(s,failed);
+  if(!s)return;
+  $('ver').textContent=s.version?'v'+s.version:'';
+  const props=s.props||{},sig=JSON.stringify(props);
+  if(sig===propSig)return;propSig=sig;
+  $('propBody').replaceChildren(...Object.entries(props).map(([k,v])=>{
+    const tr=document.createElement('tr');tr.append(cell('th',nice(k),'','row'),cell('td',valText(v)));return tr}));
+  $('log').textContent=JSON.stringify(props,null,1);
+}
+async function tick(){
+  try{const s=await j('api/state?t='+Date.now());if(s.state===undefined)throw new Error('ungültige Antwort');last=s;fails=0;applyState(s,false)}
+  catch(e){fails++;applyState(last.state!==undefined?last:null,true)}
+}
+function fillList(ul,items){ul.replaceChildren(...items)}
+function li(text,cls){const e=document.createElement('li');e.textContent=text;if(cls)e.className=cls;return e}
+function sizeText(n){return n>=1048576?(n/1048576).toFixed(1)+' MB':(n/1024).toFixed(1)+' KB'}
+const WHEN=new Intl.DateTimeFormat('de-DE',{dateStyle:'short',timeStyle:'medium'});
+function renderEvents(){
+  if(!diagData)return;
+  const n=Number($('evCount').value)||25,ev=(diagData.events||[]).slice(0,n);
+  fillList($('dEvents'),ev.length?ev.map(e=>{
+    const {ts,kind,...rest}=e;const row=document.createElement('li');
+    const t=document.createElement('time');t.textContent=ts;
+    const k=document.createElement('b');k.textContent=kind;
+    const r=document.createElement('span');r.textContent=JSON.stringify(rest).slice(0,2000);
+    row.append(t,k,r);return row}):[li('keine Ereignisse')]);
+}
+async function diag(){
+  try{
+    const d=await j('api/diagnostics');
+    $('diagErr').hidden=true;
+    const sig=JSON.stringify(d);
+    if(sig===diagSig)return;diagSig=sig;diagData=d;
+    const ev=d.events||[];
+    $('diagSum').textContent=ev.length?'· '+ev.length+' Ereignisse, zuletzt '+ev[0].ts:'· keine Ereignisse';
+    fillList($('dClients'),(d.clients||[]).length?d.clients.map(c=>li(c.client_id+'  '+(c.peer||'')+'  '+(c.topics||[]).join(', '))):[li('keine MQTT-Clients')]);
+    const ups=(d.uploads||[]).slice(0,25);
+    $('upEmpty').hidden=!!ups.length;$('upWrap').hidden=!ups.length;
+    $('dUploads').replaceChildren(...ups.map(u=>{
+      const tr=document.createElement('tr');
+      tr.append(cell('td',u.name,'mono'),cell('td',sizeText(u.size),'num'),cell('td',WHEN.format(new Date(u.mtime*1000))));return tr}));
+    renderEvents();
+  }catch(e){$('diagErr').hidden=false}
+}
+initTabs();
+$('rawToggle').onchange=()=>{const raw=$('rawToggle').checked;$('log').hidden=!raw;$('propWrap').hidden=raw};
+try{const v=localStorage.getItem('dl-evcount');if(v&&[...$('evCount').options].some(o=>o.value===v))$('evCount').value=v}catch(e){}
+$('evCount').onchange=()=>{try{localStorage.setItem('dl-evcount',$('evCount').value)}catch(e){}renderEvents()};
+const send=(body,label,btn)=>sendCmd(body,label,btn,()=>{tick();diag()});
+document.querySelectorAll('button[data-cmd]').forEach(b=>b.onclick=()=>send({action:b.dataset.cmd},b.textContent.trim(),b));
+$('mapreq').onclick=async()=>{
+  const btn=$('mapreq');btn.disabled=true;
+  try{
+    const s=last.did!==undefined?last:await j('api/state');
+    const frame=JSON.stringify({req_type:1,frame_type:'I',force_type:1,time:Date.now()});
+    await send({method:'action',params:{did:String(s.did),siid:6,aiid:1,in:[{piid:2,value:frame}]}},'Karte anfordern');
+  }catch(e){toast('Karte anfordern fehlgeschlagen: '+e.message,'err')}
+  btn.disabled=false;setTimeout(diag,1000);
+};
+$('mapcheck').onclick=async()=>{
+  const out=$('mapcheckout');out.hidden=false;out.textContent='Prüfe …';
+  try{const r=await j('api/mapcheck');out.textContent=(r.ok?'Kartenblob gültig.\n':'Kartenblob nicht gültig: '+(r.error||'unbekannt')+'\n')+JSON.stringify(r,null,2)}
+  catch(e){out.textContent='Kartenprüfung fehlgeschlagen: '+e.message}
+};
+$('refresh').onclick=()=>{tick();diag()};
+poll(tick,3000);poll(diag,5000);
+"""
+
+DIAG_PAGE = _build_page("Diagnose &amp; Ereignisse – Dreame Local", "diag-page", "diag", _DIAG_CSS, _DIAG_BODY, _DIAG_JS)
 
 
 @web.middleware
@@ -1297,6 +1404,7 @@ class Web:
                 web.get("/api/diagnostics", self.diagnostics),
                 web.get("/api/mapcheck", self.mapcheck),
                 web.get("/rooms", self.rooms_page),
+                web.get("/diagnostics", self.diag_page),
                 web.get("/api/rooms", self.rooms_data),
                 web.get("/api/map.png", self.map_png),
                 web.post("/api/rooms/action", self.room_action),
@@ -1584,6 +1692,9 @@ class Web:
 
     async def rooms_page(self, request: web.Request) -> web.Response:
         return web.Response(text=ROOMS_PAGE, content_type="text/html")
+
+    async def diag_page(self, request: web.Request) -> web.Response:
+        return web.Response(text=DIAG_PAGE, content_type="text/html")
 
     async def rooms_data(self, request: web.Request) -> web.Response:
         m = await asyncio.to_thread(self._load_map)

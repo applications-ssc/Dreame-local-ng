@@ -6,7 +6,8 @@ import unittest
 SRC = (Path(__file__).resolve().parents[1] / "dreame_local" / "app" / "web.py").read_text()
 
 # ids, auf die Bedienung, Tests und Doku zugreifen: duerfen beim Umbau nicht verschwinden
-HOME_IDS = ["suction", "water", "mode", "refresh", "mapreq", "mapcheck", "log"]
+HOME_IDS = ["suction", "water", "mode"]
+DIAG_IDS = ["refresh", "mapreq", "mapcheck", "log", "propBody", "rawToggle", "evCount", "dEvents", "dClients", "dUploads"]
 HOME_CMDS = ["start", "pause", "stop", "return_to_base", "locate"]
 ROOMS_IDS = ["mapimg", "overlay", "roomlist", "merge", "clean", "reload", "request",
              "backup", "fastmap", "zoneSave", "zoneClean", "zoneClear"]
@@ -27,20 +28,20 @@ class UiStructureTests(unittest.TestCase):
             self.assertIn(f"'{endpoint}", SRC)
 
     def test_required_controls_exist(self):
-        for ident in HOME_IDS + ROOMS_IDS:
+        for ident in HOME_IDS + ROOMS_IDS + DIAG_IDS:
             self.assertRegex(SRC, rf'id="{ident}"', ident)
         for cmd in HOME_CMDS:
             self.assertIn(f'data-cmd="{cmd}"', SRC)
         for zone in ("nogo", "nomop", "wall", "clean"):
             self.assertIn(f'data-zone="{zone}"', SRC)
 
-    def test_rename_and_split_are_per_room_actions(self):
-        # Umbenennen/Teilen sitzen in jeder Zeile der Raumliste, nicht in der globalen Aktionsleiste.
-        self.assertIn("b.dataset.act=kind", SRC)
+    def test_rename_per_room_split_in_actionbar(self):
+        # Umbenennen sitzt in jeder Zeile der Raumliste; Teilen steht vor Zusammenfuehren in der Aktionsleiste.
         self.assertIn("act('rename','edit','umbenennen')", SRC)
-        self.assertIn("act('split','split','teilen')", SRC)
+        self.assertNotIn("act('split'", SRC)
         self.assertNotIn('id="rename"', SRC)
-        self.assertNotIn('id="split"', SRC)
+        self.assertLess(SRC.index('id="split"'), SRC.index('id="merge"'))
+        self.assertLess(SRC.index('id="clean"'), SRC.index('id="split"'))
 
     def test_selects_have_visible_labels(self):
         for select in ("suction", "water", "mode"):
@@ -76,6 +77,19 @@ class UiStructureTests(unittest.TestCase):
         self.assertIn("ZMAX", SRC)
         self.assertIn("function doubleTap", SRC)  # Doppeltippen: zurueck auf 1x
         self.assertIn("function pageScroll", SRC)  # ein Finger scrollt die Seite
+
+    def test_diagnostics_page(self):
+        # Diagnose & Ereignisse liegt auf eigener Seite mit Navigation, Kopfbereich und drei Tabs.
+        self.assertIn('web.get("/diagnostics"', SRC)
+        self.assertIn('href="diagnostics"', SRC)
+        self.assertNotIn('id="diagBox"', SRC)
+        tabs = re.findall(r'role="tab" id="t-(\w+)"', SRC)
+        self.assertEqual([t for t in tabs if t in ("props", "events", "uploads")], ["props", "events", "uploads"])
+        self.assertEqual(re.findall(r'<select id="evCount">(.*?)</select>', SRC, re.S)[0].count("<option>"), 4)
+        for n in (25, 50, 100, 250):
+            self.assertIn(f"<option>{n}</option>", SRC)
+        self.assertIn('role="switch" id="rawToggle"', SRC)
+        self.assertIn("Datum &amp; Uhrzeit", SRC)
 
 
 if __name__ == "__main__":
