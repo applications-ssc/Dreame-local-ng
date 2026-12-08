@@ -212,6 +212,7 @@ Kartenbereich, unabhängig von der HA-Karte:
   aufziehen, speichern und eine Zonenreinigung starten
 - **Karte anfordern**, **Karte sichern** und **Schnellkartierung**
 - Start/Pause/Stop, Saugstufe, Wassermenge und Modus auf der Hauptseite
+- Seite **Diagnose** (`/diagnostics`): Steuerung, Karte anfordern/prüfen, verbundene Clients sowie Tabs für Eigenschaften (formatiert oder unformatiert), Ereignisse (25/50/100/250) und letzte Uploads.
 - Stufenloser Zoom für große Karten (Pinch, Strg/Cmd + Mausrad, Knöpfe; zwei Finger verschieben die Karte, ein Finger scrollt die Seite, Doppeltippen setzt auf 1× zurück), Tastaturbedienung (Linien und Zonen lassen sich auch mit den
   Pfeiltasten setzen), helles/dunkles Design und Bestätigungsdialoge vor
   Zusammenführen, Teilen und dem Senden oder Löschen von Zonen
@@ -498,7 +499,7 @@ in `camera.*_map` without patching the integration's `map.py`.
 
 If the map is empty:
 
-1. Open the add-on Web UI (`http://<HA-IP>:8099`) and use **Karte prüfen**.
+1. Open the add-on Web UI (`http://<HA-IP>:8099`) and open the **Diagnose** page and use **Karte prüfen**.
 2. Check `/api/diagnostics` for `uploads`, `presigned_urls` and `upload`.
 3. Confirm that the robot can reach `8443` and that `upload_host`/`upload_port`
    are correct.
