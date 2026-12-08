@@ -20,8 +20,10 @@ Cloud-Ziele. Ein Mitschnitt auf der Roboter-IP entscheidet das.
 
 1. Capture starten (Standard 180 s, bricht selbst ab):
    ```sh
-   ROBOT_IP=192.168.x.y IFACE=eth1 ./tools/capture_request_map.sh 180
+   ROBOT_IP=192.168.10.50 IFACE=eth1 ./tools/capture_request_map.sh 180
    ```
+   (`192.168.10.50` und `eth1` durch die echte Roboter-IP und die Schnittstelle im
+   ROBO-LAN ersetzen; es muss eine IPv4-Adresse sein, kein Hostname.)
 2. Gleich danach in der Dreame-UI "Karte anfordern" drücken und **sofort** die
    Zeit notieren: `date -u +%Y-%m-%dT%H:%M:%SZ`
 3. Bis zum Ende des Captures warten (der Roboter braucht nach dem Befehl teils
