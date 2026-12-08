@@ -206,7 +206,7 @@ Das Add-on-Panel → **Karte & Räume** (oder `/rooms`) ist der vollständige
 Kartenbereich, unabhängig von der HA-Karte:
 
 - Live-Karte mit Roboterposition, gefahrener Spur, Räumen und Raumfarben
-- Räume auswählen, **umbenennen**, **zusammenführen**, per Linie **teilen**
+- Räume auswählen, **umbenennen** (pro Raum in der Liste), per Linie **teilen** und **zusammenführen** (Aktionsleiste unter der Karte)
   und **reinigen**
 - **Zonen**: Sperrzonen, Wisch-Verbote, virtuelle Wände und Reinigungszonen
   aufziehen, speichern und eine Zonenreinigung starten
