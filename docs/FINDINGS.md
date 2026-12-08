@@ -454,3 +454,86 @@ rendert deshalb mit `y = height - 1 - raw_y`. Das Add-on-WebUI macht das
 seit 0.6.2 genauso — inklusive Raum-Boxen, Roboterposition, Spur, Zonen
 und Klick-/Teilungskoordinaten. Ohne diese Spiegelung wirkt die Karte
 vertikal spiegelverkehrt.
+
+## 12. REQUEST_MAP-Upload Z60 (Capture 08.12.2026)
+
+Frage (Punkt 5): Lädt der MOVA Z60 Ultra Roller (`mova.vacuum.r9540h`, EU)
+nach `REQUEST_MAP` (siid 6 / aiid 1) zum lokalen Upload-Server oder direkt
+zur Cloud? Ablauf und Auswertung: `docs/CAPTURE-REQUEST-MAP.md`.
+
+**Ergebnis: Er lädt lokal hoch.** Es gibt keinen Cloud-Upload.
+
+Aufbau: Roboter und Nutzer in getrennten Netzen. Der Upload-Port ist per
+Docker `-p` an die Adresse im ROBO-LAN gebunden. Optionen: `upload_scheme=http`,
+`upload_http_port=19980`, `upload_port=18443` (HTTPS, ebenfalls veröffentlicht).
+Der Roboter reinigte während des Captures. Marker (Klick in der UI):
+14:26:02Z. Der Mitschnitt reichte bis ca. 14:29:20Z. Das Container-Log umfasst
+14:28:19Z–14:38:19Z.
+
+### Belege
+
+- **pcap:** Der Roboter hat im Fenster nur zwei Flows, beide zum Cloud-Ersatz-Host
+  (`<lan_ip>`). Es gibt keinen Flow zu einem anderen Ziel.
+  - `<lan_ip>:19980`, Beginn +24,8 s, 175,9 s lang, 2 412 927 B hoch, 6 061 B
+    runter, Einstufung `LOKALER-UPLOAD`. Die erste Request-Zeile ist
+    `PUT /iot/tmp/000000/ali_dreame/<uid>/<did>/1?…` (Klartext-HTTP).
+  - `<lan_ip>:19974`, Beginn +23,7 s, 143 755 B hoch, 47 494 B runter. Das ist
+    der veröffentlichte MOVA-MQTT-Port (TLS, Inhalt nicht eingesehen).
+- **Log:** 109-mal die Folge `-> PUT …` (Quelle Roboter, `curl/7.88.1`) →
+  `<- 200` → `Upload gespeichert` → `Karte archiviert`, von 14:28:25Z bis
+  14:38:18Z, im Abstand von median 5,0 s. Jede Datei ist 72 896–74 216 B groß.
+  Insgesamt sind es 8 040 356 B, verteilt auf Slot `0` (54×) und Slot `1` (55×).
+- **Abgleich pcap ↔ Log:** 2 412 927 B bei rund 73 KB je Datei sind etwa 33
+  Uploads. Bei einem 5-s-Takt über 176 s wären es etwa 35. Das passt
+  größenordnungsmäßig. Das Log deckt nur die letzten ca. 60 s des Mitschnitts ab
+  (11 Uploads, 802 728 B).
+- **Pfad:** `/data/uploads/ali_dreame/<uid>/<did>/<slot>` (mit UID, wie erwartet).
+  Das Archiv liegt unter `/data/map_archive/<did>/<slot>/<zeit>_00.bin`.
+
+### Kette Marker → Upload
+
+| Schritt | Befund |
+|---|---|
+| Marker 14:26:02Z | vom Nutzer notiert |
+| `Sync-Anfrage` / `Upload-URLs erzeugt` | 0 Zeilen im Log (14:28:19–14:38:19Z) |
+| Flow zu `<lan_ip>:19980` | ja, ab 14:26:26Z |
+| `Upload gespeichert` | ja, erste Zeile im Log 14:28:25Z (davor ist das Log leer) |
+
+Die Kette bricht an keiner Stelle ab. Dass `Sync-Anfrage`/`Upload-URLs erzeugt`
+fehlen, ist erwartbar: Alle PUTs nutzen dieselbe URL mit demselben
+`Expires`-Wert. Unser Code setzt `Expires = Erzeugungszeit + 3600`
+(`device.py`, `_upload_entry`). Die URL wurde danach um ca. 13:55Z ausgestellt,
+rund 30 Minuten vor dem Marker. Der Roboter nutzt also zwischengespeicherte
+URLs. Das passt zu "beim Start bzw. etwa stündlich" (Abschnitt 11). Die
+zugehörige Sync-Anfrage um ca. 13:55Z liegt außerhalb des gesicherten Logs und ist
+**nicht gesehen**.
+
+### Beobachtungen
+
+- Der Klick auf "Karte anfordern" ist **nicht isoliert**. Ein Dart-Client (vermutlich
+  die App) schickt `REQUEST_MAP` mit `{"req_type":1,"frame_type":"I","force_type":1}`
+  alle ca. 5 s (125 Aufrufe in 10 min, alle `code 0`). Zu 109 davon gehört ein
+  PUT, bei 16 gab es vor der nächsten Anforderung keinen (Ursache nicht untersucht).
+- Es sind nur die Slots **0 und 1** zu sehen. Die Slots 8, 9 und 9.frame (gespeicherte
+  Karte) kamen im Log nicht vor. Die Aussage gilt damit für den Live-Frame
+  (`req_type 1`, I-Frame), nicht für die gespeicherte Karte.
+- Die Ergebnis-Property 13 nennt jeweils den Slot, **in den nicht** hochgeladen
+  wird (109 von 109). Der PUT geht in den anderen Slot, sodass 0 und 1 abwechselnd
+  beschrieben werden.
+- Ob die Karte in der Dreame-UI und in HA (Tasshack) erscheint, ist aus dem Log
+  nicht ablesbar. Die 110 `GET /files/ali_dreame/<uid>/<did>/<slot>` (App, `okhttp/4.12.0`)
+  lieferten je nur 255 B und damit keine Kartendatei.
+
+### Analyzer-Fehlurteil
+
+`tools/analyze_capture.py` kennt als Broker-Port nur 19973. Der MOVA-Broker
+(19974) wurde deshalb als `CLOUD-UPLOAD?` gemeldet, mit dem Urteil "Grosse Uploads
+direkt zur Cloud: `<lan_ip>`". Das ist falsch: Das Ziel ist unser eigener Host
+und der Verkehr MQTT. Korrektur im Analyzer: separater PR.
+
+### Offen
+
+- Anzeige in der Dreame-UI und in HA bestätigen (Nutzer).
+- Log um ca. 13:55Z, um die Sync-Anfrage zu belegen (optional).
+- Capture für die gespeicherte Karte (Slots 8/9/9.frame), z. B. bei Roboter im
+  Dock und mit einem Befehl pro Capture.
