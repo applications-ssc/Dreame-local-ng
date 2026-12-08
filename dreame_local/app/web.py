@@ -20,416 +20,1232 @@ from mapview import render_png, room_bboxes
 
 log = logging.getLogger("web")
 
-PAGE = """<!doctype html>
+
+# ---------------------------------------------------------------- UI-Bausteine
+# Gemeinsame Teile beider Seiten (Icons, CSS, JS-Helfer, Seitenrahmen). Keine externen
+# Ressourcen: System-Schriften, Inline-SVG, relative URLs (Ingress-tauglich).
+_ICONS = {
+    "play": '<path d="M8 5.5v13l10.5-6.5z"/>',
+    "pause": '<path d="M8.5 5.5v13M15.5 5.5v13"/>',
+    "stop": '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/>',
+    "dock": '<path d="M4 11.5 12 5l8 6.5M6.5 10v8.5h11V10"/>',
+    "locate": '<circle cx="12" cy="12" r="3"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3"/>',
+    "refresh": '<path d="M19 8.5A7.5 7.5 0 0 0 6 7M5 4v3.5h3.5M5 15.5A7.5 7.5 0 0 0 18 17M19 20v-3.5h-3.5"/>',
+    "map": '<path d="M9 5 4 7v12l5-2 6 2 5-2V5l-5 2zM9 5v12M15 7v12"/>',
+    "sun": '<circle cx="12" cy="12" r="3.8"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/>',
+    "moon": '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5 7.5 7.5 0 1 0 19 14.5z"/>',
+    "check": '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+    "plus": '<path d="M12 5v14M5 12h14"/>',
+    "minus": '<path d="M5 12h14"/>',
+    "edit": '<path d="m5 19 1-4L15.5 5.5a2 2 0 0 1 3 3L9 18z"/>',
+    "merge": '<path d="M6 4.5c0 5 6 5 6 9.5v5.5M18 4.5c0 5-6 5-6 9.5"/>',
+    "split": '<path d="M4 12h16" stroke-dasharray="2 3"/><path d="m8 8 4-4 4 4M8 16l4 4 4-4"/>',
+    "trash": '<path d="M5 7h14M9.5 7V5h5v2M7 7l1 12h8l1-12"/>',
+    "x": '<path d="m6 6 12 12M18 6 6 18"/>',
+    "alert": '<path d="M12 4 3 19.5h18zM12 10v4.5M12 17.2v.1"/>',
+    "info": '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.1"/>',
+    "rooms": '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
+    "zones": '<rect x="4" y="6" width="16" height="12" rx="1.5" stroke-dasharray="3 2.5"/>',
+    "wall": '<path d="M4.5 18.5 19.5 5.5"/>',
+}
+
+
+def _sprite() -> str:
+    symbols = "".join(
+        f'<symbol id="i-{k}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" '
+        f'stroke-linecap="round" stroke-linejoin="round">{v}</symbol>'
+        for k, v in _ICONS.items()
+    )
+    return f'<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>{symbols}</defs></svg>'
+
+
+_DARK_VARS = r"""--bg:#14181c;--surface:#1c2127;--surface-2:#262c33;--line:#333b44;--line-strong:#78838e;--ink:#eceff2;--muted:#a4adb6;--accent:#5cc4dc;--accent-hover:#7ad2e6;--on-accent:#06242c;--accent-soft:#1d3b44;--accent-ink:#8fdcee;--ok:#62d08a;--warn:#f0b44c;--warn-soft:#3a2f14;--danger:#ff8a80;--on-danger:#2a0805;--danger-soft:#3d1f1d;--map-bg:#0f1317;--path:#ff9d5c;--focus:#8fdcee;--shadow:0 1px 2px rgb(0 0 0/.3),0 6px 18px rgb(0 0 0/.35);--scrim:rgb(0 0 0/.14);color-scheme:dark;"""
+
+BASE_CSS = r"""
+:root{
+  --bg:#f3f1ec;--surface:#fff;--surface-2:#ebe8e1;--line:#d9d5ca;--line-strong:#7d786c;
+  --ink:#1d2125;--muted:#565b61;--accent:#0b5f73;--accent-hover:#094d5f;--on-accent:#fff;--accent-soft:#d6eaf0;--accent-ink:#0b5f73;
+  --ok:#1b6e3c;--warn:#7a4f00;--warn-soft:#f6e8c8;--danger:#b3261e;--on-danger:#fff;--danger-soft:#f7dcd9;
+  --map-bg:#e4e1d9;--path:#c2410c;--focus:#0b5f73;--scrim:transparent;
+  --z-nogo:#c0182b;--z-nomop:#1f4eb4;--z-clean:#0f7a35;--ov-ink:#14181c;--ov-sel:#0b1d26;
+  --shadow:0 1px 2px rgb(20 24 28/.06),0 6px 18px rgb(20 24 28/.08);
+  --r:12px;--r-sm:8px;--hdr:3.5rem;
+  --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){@@DARK@@}}
+:root[data-theme=dark]{@@DARK@@}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.45 var(--font);font-variant-numeric:tabular-nums;accent-color:var(--accent)}
+:where(h1,h2,h3,p,ul,dl,dd,pre){margin:0}
+ul{padding:0;list-style:none}
+[hidden]{display:none!important}
+::selection{background:var(--accent-soft);color:var(--ink)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+*{scrollbar-color:var(--line-strong) transparent;scrollbar-width:thin}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:.5rem;top:-3rem;z-index:60;padding:.5rem .8rem;border-radius:var(--r-sm);background:var(--ink);color:var(--bg)}
+.skip:focus{top:.5rem}
+.ic{width:1.25rem;height:1.25rem;flex:none}
+.muted{color:var(--muted)}
+
+/* Kopfzeile */
+.top{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem .75rem;padding:.6rem max(1rem,env(safe-area-inset-right)) .4rem max(1rem,env(safe-area-inset-left))}
+.brand{display:flex;align-items:baseline;gap:.5rem;font-weight:650;letter-spacing:-.01em;margin-right:auto}
+.brand small{font-weight:400;font-size:.8125rem;color:var(--muted)}
+.nav{display:flex;flex-wrap:wrap;gap:.25rem;order:5;width:100%}
+.nav a{display:inline-flex;align-items:center;gap:.45rem;min-height:2.5rem;padding:.4rem .9rem;border-radius:999px;color:var(--muted);text-decoration:none;font-weight:600;font-size:.9375rem;transition:background-color .15s,color .15s}
+.nav a:hover{background:var(--surface-2);color:var(--ink)}
+.nav a[aria-current=page]{background:var(--accent-soft);color:var(--accent-ink)}
+.pill{display:inline-flex;align-items:center;gap:.5rem;padding:.3rem .75rem;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:.8125rem;font-weight:600}
+.dot{width:.6rem;height:.6rem;border-radius:50%;background:var(--muted);flex:none}
+.pill[data-s=online] .dot{background:var(--ok)}
+.pill[data-s=offline] .dot{background:var(--danger)}
+.pill[data-s=lost] .dot{background:var(--warn)}
+.icon-btn{display:inline-grid;place-items:center;width:2.5rem;height:2.5rem;border-radius:50%;border:1px solid transparent;background:transparent;color:var(--ink);cursor:pointer;transition:background-color .15s}
+.icon-btn:hover{background:var(--surface-2)}
+@media (min-width:44rem){
+  .top{flex-wrap:nowrap;height:var(--hdr);padding-top:0;padding-bottom:0}
+  .brand{margin-right:0}
+  .nav{order:0;width:auto;margin-right:auto;margin-left:.5rem}
+}
+
+/* Schaltflächen und Felder */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:2.5rem;padding:.45rem .95rem;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);font:inherit;font-weight:600;font-size:.9375rem;line-height:1.2;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background-color .15s,border-color .15s,color .15s,transform .15s}
+.btn:hover:not(:disabled){background:var(--surface-2)}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:disabled{color:var(--muted);border-color:var(--line);background:transparent;cursor:not-allowed;opacity:.8}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.primary:hover:not(:disabled){background:var(--accent-hover);border-color:var(--accent-hover)}
+.btn.primary:disabled{background:var(--surface-2);border-color:var(--line);color:var(--muted)}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:var(--on-danger)}
+.btn.danger:hover:not(:disabled){filter:brightness(.92)}
+.btn.quiet{border-color:transparent;background:transparent}
+.btn.quiet:hover:not(:disabled){background:var(--surface-2)}
+.btn.sm{min-height:2.125rem;padding:.25rem .65rem;font-size:.875rem}
+.btn[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
+.btn[aria-busy=true]{cursor:progress;opacity:.65}
+@media (pointer:coarse){.btn,.btn.sm{min-height:2.75rem}.icon-btn{width:2.75rem;height:2.75rem}.nav a{min-height:2.75rem}}
+.field{display:grid;gap:.3rem}
+.field label{font-size:.875rem;font-weight:600;color:var(--muted)}
+select,input[type=text],input[type=search]{width:100%;min-height:2.75rem;padding:.45rem .75rem;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);font:inherit;caret-color:var(--accent)}
+select:disabled{opacity:.6}
+
+/* Flächen, Hinweise, Meldungen */
+.box{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:1rem 1.1rem}
+.box>h2,.box-title{font-size:.9375rem;font-weight:650;margin-bottom:.8rem}
+.alert{display:flex;gap:.6rem;align-items:flex-start;padding:.7rem .9rem;border-radius:var(--r-sm);border:1px solid;font-size:.9375rem}
+.alert .ic{margin-top:.1rem}
+.alert.err{background:var(--danger-soft);border-color:var(--danger)}
+.alert.err .ic{color:var(--danger)}
+.alert.warn{background:var(--warn-soft);border-color:var(--warn)}
+.alert.warn .ic{color:var(--warn)}
+.toasts{position:fixed;left:50%;bottom:max(1rem,env(safe-area-inset-bottom));transform:translateX(-50%);display:grid;gap:.5rem;width:min(30rem,calc(100vw - 2rem));z-index:50;pointer-events:none}
+.toast{pointer-events:auto;display:flex;align-items:flex-start;gap:.6rem;padding:.7rem .75rem .7rem .9rem;border-radius:var(--r);background:var(--ink);color:var(--bg);box-shadow:var(--shadow);animation:rise .24s cubic-bezier(.16,1,.3,1)}
+.toast.err{background:var(--danger);color:var(--on-danger)}
+.toast span{flex:1;padding-top:.05rem;overflow-wrap:anywhere}
+.toast-x{display:grid;place-items:center;width:1.75rem;height:1.75rem;margin:-.2rem 0;border:0;border-radius:50%;background:transparent;color:inherit;cursor:pointer;opacity:.8}
+.toast-x:hover{opacity:1;background:rgb(127 127 127/.25)}
+@keyframes rise{from{opacity:0;transform:translateY(.75rem)}to{opacity:1;transform:none}}
+dialog{width:min(26rem,calc(100vw - 2rem));padding:0;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);box-shadow:0 24px 64px rgb(0 0 0/.35)}
+dialog::backdrop{background:rgb(12 16 20/.55)}
+dialog[open]{animation:rise .2s cubic-bezier(.16,1,.3,1)}
+dialog form{display:grid;gap:1rem;padding:1.25rem}
+dialog h2{font-size:1.125rem;line-height:1.25;text-wrap:balance}
+.dlg-body{display:grid;gap:.5rem;color:var(--muted);overflow-wrap:anywhere}
+.dlg-body:empty{display:none}
+.actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .toast,dialog[open]{animation-name:fade;animation-duration:.12s}
+  .btn:active:not(:disabled){transform:none}
+}
+"""
+
+BASE_CSS = BASE_CSS.replace("@@DARK@@", _DARK_VARS)
+
+COMMON_JS = r"""
+const $=id=>document.getElementById(id);
+async function j(url,opt){const r=await fetch(url,opt);const t=await r.text();try{return JSON.parse(t)}catch(e){throw new Error(r.ok?t.slice(0,200):'HTTP '+r.status)}}
+const setText=(el,t)=>{if(el.textContent!==t)el.textContent=t};
+// Nur schreiben, wenn sich etwas aendert: kein DOM-Rauschen bei jedem Poll.
+const put=(el,k,v)=>{if(el[k]!==v)el[k]=v};
+const attr=(el,k,v)=>{v=String(v);if(el.getAttribute(k)!==v)el.setAttribute(k,v)};
+const POST=body=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+const ICON=n=>'<svg class="ic" aria-hidden="true" focusable="false"><use href="#i-'+n+'"/></svg>';
+// Zyklisches Abfragen; pausiert im Hintergrund-Tab und holt beim Zurueckkehren sofort nach.
+function poll(fn,ms,lazy){
+  let t=null,busy=false;const cur=typeof ms==='function'?ms:()=>ms;
+  const run=async()=>{clearTimeout(t);if(!document.hidden&&!busy){busy=true;try{await fn()}catch(e){}busy=false}t=setTimeout(run,cur())};
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)run()});
+  if(lazy)t=setTimeout(run,cur());else run();
+  return {now:run};
+}
+function toast(msg,kind){
+  kind=kind||'ok';
+  const box=$('toasts'),t=document.createElement('div');
+  t.className='toast '+kind;
+  if(kind==='err')t.setAttribute('role','alert');
+  t.innerHTML=ICON(kind==='err'||kind==='warn'?'alert':kind==='info'?'info':'check');
+  const s=document.createElement('span');s.textContent=msg;t.append(s);
+  const x=document.createElement('button');x.type='button';x.className='toast-x';x.setAttribute('aria-label','Meldung schließen');x.innerHTML=ICON('x');x.onclick=()=>t.remove();t.append(x);
+  box.append(t);while(box.children.length>3)box.firstChild.remove();
+  if(kind!=='err')setTimeout(()=>t.remove(),kind==='warn'?8000:4500);
+}
+// Bestaetigungs-/Eingabedialog (natives <dialog>: Fokusfalle, Esc, Rueckgabe des Fokus).
+function ask(o){return new Promise(res=>{
+  const d=$('dlg'),ok=$('dlgOk'),inp=$('dlgInput');
+  $('dlgTitle').textContent=o.title;
+  const b=$('dlgBody');b.replaceChildren();
+  for(const line of [].concat(o.body||[])){const p=document.createElement('p');p.textContent=line;b.append(p)}
+  $('dlgField').hidden=!o.input;inp.required=!!o.input;
+  if(o.input){$('dlgLabel').textContent=o.input.label;inp.value=o.input.value||''}
+  ok.textContent=o.confirm||'OK';ok.className='btn '+(o.danger?'danger':'primary');
+  $('dlgCancel').onclick=()=>d.close('cancel');
+  d.onclick=e=>{if(e.target===d)d.close('cancel')};
+  d.onclose=()=>res(d.returnValue==='ok'?(o.input?inp.value.trim():true):null);
+  d.returnValue='';d.showModal();
+  if(o.input){inp.focus();inp.select()}else (o.danger?$('dlgCancel'):ok).focus();
+});}
+(function(){
+  const root=document.documentElement,mq=matchMedia('(prefers-color-scheme: dark)'),btn=$('theme');
+  const eff=()=>root.dataset.theme||(mq.matches?'dark':'light');
+  const paint=()=>{const dark=eff()==='dark';btn.setAttribute('aria-label',dark?'Helles Design verwenden':'Dunkles Design verwenden');btn.innerHTML=ICON(dark?'sun':'moon')};
+  btn.onclick=()=>{const n=eff()==='dark'?'light':'dark';root.dataset.theme=n;try{localStorage.setItem('dl-theme',n)}catch(e){}paint()};
+  mq.addEventListener('change',paint);paint();
+})();
+function setConn(s,failed){
+  const k=failed?'lost':(s&&s.online?'online':'offline');
+  attr($('conn'),'data-s',k);
+  setText($('connText'),{lost:'Add-on nicht erreichbar',online:'Roboter online',offline:'Roboter offline'}[k]);
+  attr($('conn'),'title',s&&s.clients&&s.clients.length?s.clients.map(c=>c.client_id).join(', '):'keine MQTT-Clients');
+}
+"""
+
+_SHELL = r"""<!doctype html>
 <html lang="de"><head><meta charset="utf-8">
 <meta http-equiv="cache-control" content="no-store">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dreame Local</title>
-<style>
-:root{color-scheme:light dark}
-body{font:15px/1.4 system-ui,sans-serif;margin:0;padding:16px;max-width:780px}
-h1{font-size:1.2rem;margin:.2rem 0 1rem}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-.card{background:#8882;border-radius:10px;padding:10px}
-.k{font-size:.75rem;opacity:.7;text-transform:uppercase;letter-spacing:.04em}
-.v{font-size:1.15rem;font-weight:600;margin-top:2px}
-button{font:inherit;padding:10px 14px;border-radius:10px;border:1px solid #8886;background:#8881;cursor:pointer}
-button:active{transform:scale(.97)}
-.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
-pre{background:#8881;padding:10px;border-radius:10px;overflow:auto;font-size:12px}
-input,select,textarea{font:inherit;padding:8px;border-radius:8px;border:1px solid #8886;background:transparent}
-.off{color:#e55}.on{color:#3c5}
-</style></head><body>
-<h1>Dreame Local Cloud <small id="ver" style="font-size:.7rem;opacity:.6"></small></h1>
-<div class="card"><span class="k">Verbindung</span><div class="v" id="conn">…</div>
-<div class="k" id="clients" style="margin-top:6px;text-transform:none;letter-spacing:0"></div></div>
-<div class="grid" id="cards" style="margin-top:8px"></div>
-<div class="row">
-  <button data-cmd="start">Start</button>
-  <button data-cmd="pause">Pause</button>
-  <button data-cmd="stop">Stop</button>
-  <button data-cmd="return_to_base">Zur Basis</button>
-  <button data-cmd="locate">Finden</button>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>@@TITLE@@</title>
+<script>try{var t=localStorage.getItem('dl-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>
+<style>@@CSS@@</style></head><body class="@@BODYCLASS@@">
+@@SPRITE@@
+<a class="skip" href="#main">Zum Inhalt springen</a>
+<header class="top">
+  <div class="brand">Dreame Local <small id="ver"></small></div>
+  <nav class="nav" aria-label="Hauptnavigation">
+    <a href="./"@@CUR_HOME@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-dock"/></svg>Übersicht</a>
+    <a href="rooms"@@CUR_ROOMS@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-map"/></svg>Karte &amp; Räume</a>
+  </nav>
+  <span class="pill" id="conn" data-s="unknown" role="status"><span class="dot"></span><span id="connText">Verbinde …</span></span>
+  <button type="button" class="icon-btn" id="theme" aria-label="Darstellung wechseln"></button>
+</header>
+@@BODY@@
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<dialog id="dlg" aria-labelledby="dlgTitle" aria-describedby="dlgBody"><form method="dialog">
+  <h2 id="dlgTitle"></h2><div class="dlg-body" id="dlgBody"></div>
+  <div class="field" id="dlgField" hidden><label for="dlgInput" id="dlgLabel"></label><input id="dlgInput" type="text" maxlength="60" autocomplete="off"></div>
+  <div class="actions"><button type="button" class="btn" id="dlgCancel">Abbrechen</button><button type="submit" class="btn primary" id="dlgOk" value="ok">OK</button></div>
+</form></dialog>
+<noscript><p style="padding:1rem">Diese Oberfläche benötigt JavaScript.</p></noscript>
+<script>@@COMMON_JS@@
+@@PAGE_JS@@</script></body></html>"""
+
+
+def _build_page(title: str, body_class: str, current: str, css: str, body: str, js: str) -> str:
+    html = (
+        _SHELL.replace("@@TITLE@@", title)
+        .replace("@@BODYCLASS@@", body_class)
+        .replace("@@CUR_HOME@@", ' aria-current="page"' if current == "home" else "")
+        .replace("@@CUR_ROOMS@@", ' aria-current="page"' if current == "rooms" else "")
+        .replace("@@SPRITE@@", _sprite())
+        .replace("@@BODY@@", re.sub(r"@@i:([a-z-]+)@@", lambda m: _ic(m.group(1)), body))
+        .replace("@@COMMON_JS@@", COMMON_JS)
+        .replace("@@PAGE_JS@@", js)
+        .replace("@@CSS@@", BASE_CSS + css)
+    )
+    return html
+
+
+def _ic(name: str) -> str:
+    return f'<svg class="ic" aria-hidden="true" focusable="false"><use href="#i-{name}"/></svg>'
+
+
+# ------------------------------------------------------------------ Übersicht
+_HOME_CSS = r"""
+.wrap{max-width:62rem;margin:0 auto;padding:.5rem max(1rem,env(safe-area-inset-right)) 4rem max(1rem,env(safe-area-inset-left))}
+.home{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:start}
+@media (min-width:52rem){.home{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}.home .wide{grid-column:1/-1}}
+.status{display:grid;gap:1rem}
+.state-line{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.state{font-size:1.75rem;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+.sub{color:var(--muted)}
+.live{width:.75rem;height:.75rem;border-radius:50%;background:var(--muted);flex:none}
+@media (prefers-reduced-motion:reduce){[data-ha=cleaning] .live{animation:none}}
+[data-ha=cleaning] .live{background:var(--ok);animation:breathe 2.4s ease-in-out infinite}
+[data-ha=docked] .live{background:var(--ok)}
+[data-ha=returning] .live,[data-ha=paused] .live{background:var(--warn)}
+[data-ha=error] .live{background:var(--danger)}
+@keyframes breathe{50%{box-shadow:0 0 0 .45rem transparent;opacity:.55}0%,100%{box-shadow:0 0 0 0 var(--ok);opacity:1}}
+.batt{display:flex;align-items:center;gap:.75rem}
+.batt strong{min-width:3.25rem;font-weight:650}
+.bar{flex:1;max-width:18rem;height:.625rem;border-radius:99px;background:var(--surface-2);border:1px solid var(--line);overflow:hidden}
+.bar>i{display:block;height:100%;width:0;border-radius:99px;background:var(--ok);transition:width .7s cubic-bezier(.16,1,.3,1)}
+.bar[data-low=true]>i{background:var(--danger)}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(7.5rem,1fr));gap:.75rem 1.25rem}
+.meta dt{font-size:.8125rem;color:var(--muted)}
+.meta dd{font-weight:600;overflow-wrap:anywhere}
+.meta .full{grid-column:1/-1}
+.stale .state,.stale .batt,.stale .meta{opacity:.5}
+.cmds{display:grid;grid-template-columns:repeat(6,1fr);gap:.5rem}
+.cmds .btn{grid-column:span 2;flex-direction:column;gap:.25rem;padding:.65rem .5rem;min-height:4rem}
+.cmds .btn.sec{grid-column:span 3;flex-direction:row;min-height:2.75rem}
+.params{display:grid;gap:.9rem}
+details.diag{padding:0;overflow:hidden}
+details.diag>summary{display:flex;align-items:center;gap:.6rem;padding:.9rem 1.1rem;cursor:pointer;font-weight:650;font-size:.9375rem;list-style:none}
+details.diag>summary::-webkit-details-marker{display:none}
+details.diag>summary::after{content:"";width:.5rem;height:.5rem;margin-left:auto;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .2s}
+details.diag[open]>summary::after{transform:rotate(-135deg)}
+details.diag>summary small{font-weight:400;color:var(--muted)}
+.diag-body{display:grid;gap:1.1rem;padding:0 1.1rem 1.1rem}
+.diag-tools{display:flex;flex-wrap:wrap;gap:.5rem}
+.diag-body h3{font-size:.8125rem;font-weight:650;color:var(--muted);margin-bottom:.4rem}
+.kv li{display:flex;flex-wrap:wrap;gap:.25rem 1rem;padding:.3rem 0;border-bottom:1px solid var(--line);font-size:.875rem}
+.kv li:last-child{border-bottom:0}
+.events{max-height:22rem;overflow:auto;border:1px solid var(--line);border-radius:var(--r-sm)}
+.events li{display:grid;grid-template-columns:4.5rem 1fr;gap:.1rem .75rem;padding:.4rem .7rem;border-bottom:1px solid var(--line);font-size:.8125rem}
+.events li:last-child{border-bottom:0}
+.events time{color:var(--muted)}
+.events b{font-family:var(--mono);font-weight:600}
+.events span{grid-column:2;color:var(--muted);font-family:var(--mono);overflow-wrap:anywhere}
+pre{padding:.7rem .8rem;border-radius:var(--r-sm);background:var(--surface-2);font:.8125rem/1.45 var(--mono);overflow:auto;max-height:16rem}
+"""
+
+_HOME_BODY = r"""<main class="wrap" id="main" tabindex="-1">
+<h1 class="sr-only">Übersicht</h1>
+<div class="home" id="home">
+  <div class="wide" style="display:grid;gap:.6rem" id="alerts">
+    <div class="alert warn" id="lostAlert" role="alert" hidden>@@i:alert@@<div><strong>Add-on nicht erreichbar.</strong> Die Anzeige zeigt den letzten bekannten Stand; der Abruf wird automatisch wiederholt.</div></div>
+    <div class="alert warn" id="offlineAlert" hidden>@@i:alert@@<div><strong>Roboter nicht verbunden.</strong> Er hat keine aktive Sitzung am lokalen Broker, Befehle erreichen ihn derzeit vermutlich nicht.</div></div>
+    <div class="alert err" id="errAlert" role="alert" hidden>@@i:alert@@<div id="errText"></div></div>
+  </div>
+
+  <section class="box status wide" id="status" aria-labelledby="stateLabel">
+    <div class="state-line" data-ha="">
+      <span class="live" aria-hidden="true"></span>
+      <div>
+        <p class="state" id="state"><span class="sr-only" id="stateLabel">Status: </span><span id="stateText">–</span></p>
+        <p class="sub" id="substate"></p>
+      </div>
+    </div>
+    <div class="batt"><span class="muted">Akku</span><strong id="battText">–</strong>
+      <div class="bar" id="battBar" role="meter" aria-label="Akkustand" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
+    <dl class="meta">
+      <div><dt>Gereinigte Fläche</dt><dd id="area">–</dd></div>
+      <div><dt>Reinigungszeit</dt><dd id="time">–</dd></div>
+      <div><dt>Firmware</dt><dd id="fw">–</dd></div>
+      <div class="full"><dt>MQTT-Clients</dt><dd id="clients">–</dd></div>
+    </dl>
+  </section>
+
+  <section class="box" aria-labelledby="h-cmd">
+    <h2 id="h-cmd">Steuerung</h2>
+    <div class="cmds">
+      <button type="button" class="btn primary" data-cmd="start">@@i:play@@Start</button>
+      <button type="button" class="btn" data-cmd="pause">@@i:pause@@Pause</button>
+      <button type="button" class="btn" data-cmd="return_to_base">@@i:dock@@Zur Basis</button>
+      <button type="button" class="btn sec" data-cmd="stop">@@i:stop@@Stop</button>
+      <button type="button" class="btn sec" data-cmd="locate">@@i:locate@@Finden</button>
+    </div>
+  </section>
+
+  <section class="box" aria-labelledby="h-par">
+    <h2 id="h-par">Reinigungsparameter</h2>
+    <div class="params">
+      <div class="field"><label for="suction">Saugstärke</label>
+        <select id="suction"><option value="">nicht gesetzt</option><option>quiet</option><option>standard</option><option>strong</option><option>turbo</option></select></div>
+      <div class="field"><label for="water">Wassermenge</label>
+        <select id="water"><option value="">nicht gesetzt</option><option>low</option><option>medium</option><option>high</option></select></div>
+      <div class="field"><label for="mode">Modus</label>
+        <select id="mode"><option value="">nicht gesetzt</option><option>sweeping</option><option>mopping</option><option>sweeping_and_mopping</option></select></div>
+    </div>
+  </section>
+
+  <details class="box diag wide" id="diagBox">
+    <summary>Diagnose &amp; Ereignisse <small id="diagSum"></small></summary>
+    <div class="diag-body">
+      <div class="diag-tools">
+        <button type="button" class="btn sm" id="refresh">@@i:refresh@@Aktualisieren</button>
+        <button type="button" class="btn sm" id="mapreq">@@i:map@@Karte anfordern</button>
+        <button type="button" class="btn sm" id="mapcheck">Karte prüfen</button>
+      </div>
+      <div class="alert err" id="diagErr" hidden>@@i:alert@@<div>Diagnose nicht verfügbar.</div></div>
+      <pre id="mapcheckout" hidden></pre>
+      <div><h3>Verbundene Clients</h3><ul class="kv" id="dClients"></ul></div>
+      <div><h3>Letzte Uploads</h3><ul class="kv" id="dUploads"></ul></div>
+      <div><h3>Ereignisse</h3><ul class="events" id="dEvents" aria-live="off"></ul></div>
+      <div><h3>Rohdaten (Properties)</h3><pre id="log"></pre></div>
+    </div>
+  </details>
 </div>
-<div class="row">
-  <select id="suction"><option value="">Saugstufe…</option><option>quiet</option><option>standard</option><option>strong</option><option>turbo</option></select>
-  <select id="water"><option value="">Wassermenge…</option><option>low</option><option>medium</option><option>high</option></select>
-  <select id="mode"><option value="">Modus…</option><option>sweeping</option><option>mopping</option><option>sweeping_and_mopping</option></select>
-</div>
-<div class="row"><button id="refresh">Aktualisieren</button>
-<button id="mapreq">Karte anfordern</button>
-<button id="mapcheck">Karte prüfen</button>
-<a href="rooms" style="align-self:center">Karte &amp; Räume →</a></div>
-<pre id="log"></pre>
-<h3 style="font-size:1rem">Diagnose</h3>
-<pre id="diag">…</pre>
-<script>
-async function j(p, opt){ const r = await fetch(p, opt); return r.json(); }
-function card(k,v){ return `<div class="card"><div class="k">${k}</div><div class="v">${v??'–'}</div></div>`; }
-async function tick(){
-  try {
-    const s = await j('api/state?t=' + Date.now());
-    document.getElementById('ver').textContent = s.version ? 'v' + s.version : '';
-    document.getElementById('conn').innerHTML = s.online ? '<span class="on">online</span>' : '<span class="off">offline</span>';
-    document.getElementById('clients').textContent = (s.clients || []).map(c => c.client_id).join(', ') || 'keine MQTT-Clients';
-    document.getElementById('cards').innerHTML = [
-      card('Akku', s.battery!=null ? s.battery+' %' : null),
-      card('Status', s.state), card('Fehler', s.error||'–'),
-      card('Fläche', s.cleaned_area), card('Zeit', s.cleaning_time!=null ? s.cleaning_time+' min' : null),
-      card('Saugen', s.suction), card('Wasser', s.water), card('Modus', s.mode),
-      card('Firmware', s.ver)
-    ].join('');
-    if(s.suction) document.getElementById('suction').value = s.suction;
-    if(s.water) document.getElementById('water').value = s.water;
-    const modeSel=document.getElementById('mode');
-    if(Array.isArray(s.mode_options)){
-      const want=s.mode_options.join('|');
-      if(modeSel.dataset.opts!==want){
-        modeSel.dataset.opts=want;
-        modeSel.innerHTML='<option value="">Modus…</option>'+s.mode_options.map(o=>'<option>'+o+'</option>').join('');
-      }
+</main>"""
+
+_HOME_JS = r"""
+const ST_DE={CHARGING:'Lädt',CHARGING_COMPLETED:'Voll geladen',SMART_CHARGING:'Lädt (smart)',IDLE:'Bereit',WAITING_FOR_TASK:'Wartet auf Auftrag',PAUSED:'Pausiert',
+  SWEEPING:'Saugt',MOPPING:'Wischt',SWEEPING_AND_MOPPING:'Saugt und wischt',RETURNING:'Fährt zur Basis',ERROR:'Fehler',WASHING:'Wäscht Wischpads',
+  DRYING:'Trocknet',AUTO_EMPTYING:'Leert Staubbehälter',UPGRADING:'Firmware-Update',SPOT_CLEANING:'Punktreinigung',SECOND_CLEANING:'Zweiter Durchgang',
+  RETURNING_TO_WASH:'Fährt zur Waschstation',ENTERING_DOCK:'Fährt in die Basis',LEAVING_DOCK:'Verlässt die Basis',UNKNOWN:'Unbekannt'};
+const SUB_DE={cleaning:'Reinigung läuft',docked:'An der Basis',returning:'Unterwegs zur Basis',paused:'Reinigung pausiert',idle:'Bereit',error:'Eingriff nötig'};
+let last={},fails=0;
+function fmt(v,u){return v!=null&&v!==''?v+u:'–'}
+function applyState(s,failed){
+  $('home').classList.toggle('stale',!!failed);
+  setConn(s,failed);
+  $('lostAlert').hidden=!failed;
+  if(!s)return;
+  $('ver').textContent=s.version?'v'+s.version:'';
+  $('offlineAlert').hidden=failed||!!s.online;
+  const raw=s.state||'UNKNOWN';
+  $('stateText').textContent=ST_DE[raw]||raw;
+  $('stateText').title=raw;
+  $('substate').textContent=SUB_DE[s.ha_state]||'';
+  document.querySelector('.state-line').dataset.ha=s.ha_state||'';
+  const b=s.battery;
+  $('battText').textContent=b!=null?b+' %':'–';
+  const bar=$('battBar');bar.firstElementChild.style.width=(b!=null?Math.max(0,Math.min(100,b)):0)+'%';
+  bar.dataset.low=b!=null&&b<20;
+  if(b!=null)bar.setAttribute('aria-valuenow',b);else bar.removeAttribute('aria-valuenow');
+  const err=s.error;
+  $('errAlert').hidden=!err;
+  if(err){const t=$('errText');t.replaceChildren();const st=document.createElement('strong');st.textContent='Fehler: ';t.append(st,err+(s.error_code!=null?' (Code '+s.error_code+')':''))}
+  $('area').textContent=fmt(s.cleaned_area,' m²');
+  $('time').textContent=s.cleaning_time!=null ? s.cleaning_time+' min' : '–';
+  $('fw').textContent=s.ver||'–';
+  $('clients').textContent=(s.clients||[]).map(c=>c.client_id).join(', ')||'keine';
+  for(const [id,key] of [['suction','suction'],['water','water']]){
+    const el=$(id);if(s[key]&&document.activeElement!==el)el.value=s[key];
+  }
+  const modeSel=$('mode');
+  if(Array.isArray(s.mode_options)){
+    const want=s.mode_options.join('|');
+    if(modeSel.dataset.opts!==want){
+      modeSel.dataset.opts=want;
+      modeSel.replaceChildren(new Option('nicht gesetzt',''),...s.mode_options.map(o=>new Option(o,o)));
     }
-    if(s.mode) modeSel.value = s.mode;
-    document.getElementById('log').textContent = JSON.stringify(s.props,null,1).slice(0,4000);
-  } catch(e){ document.getElementById('conn').textContent = 'Add-on nicht erreichbar'; }
+  }
+  if(s.mode&&document.activeElement!==modeSel)modeSel.value=s.mode;
+  const txt=JSON.stringify(s.props,null,1).slice(0,4000);
+  if($('log').textContent!==txt)$('log').textContent=txt;
 }
-document.querySelectorAll('button[data-cmd]').forEach(b=>b.onclick=async()=>{
-  await j('api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:b.dataset.cmd})});
-  setTimeout(tick,500);
-});
-for (const [id,prop] of [['suction','SUCTION_LEVEL'],['water','WATER_VOLUME'],['mode','CLEANING_MODE']]){
-  const el=document.getElementById(id);
-  el.onchange=async()=>{ if(!el.value) return;
-    await j('api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({set:prop,value:el.value})});
-    setTimeout(tick,500); };
+async function tick(){
+  try{const s=await j('api/state?t='+Date.now());last=s;fails=0;applyState(s,false)}
+  catch(e){fails++;applyState(last.state!==undefined?last:null,true)}
 }
-document.getElementById('mapreq').onclick=async()=>{
-  const s=await j('api/state');
-  const frame = JSON.stringify({req_type:1,frame_type:'I',force_type:1,time:Date.now()});
-  await j('api/command',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({method:'action',params:{did:String(s.did),siid:6,aiid:1,
-      in:[{piid:2,value:frame}]}})});
-  setTimeout(diag,1000);
+async function send(body,label,btn){
+  if(btn){btn.disabled=true;btn.setAttribute('aria-busy','true')}
+  try{
+    const r=await j('api/command',POST(body));
+    if(r.ok===false)throw new Error(r.error||'Befehl abgelehnt');
+    toast(label+': gesendet');
+  }catch(e){toast(label+' fehlgeschlagen: '+e.message,'err')}
+  finally{if(btn){btn.disabled=false;btn.removeAttribute('aria-busy')}setTimeout(tick,500)}
+}
+document.querySelectorAll('button[data-cmd]').forEach(b=>b.onclick=()=>send({action:b.dataset.cmd},b.textContent.trim(),b));
+for(const [id,prop,label] of [['suction','SUCTION_LEVEL','Saugstärke'],['water','WATER_VOLUME','Wassermenge'],['mode','CLEANING_MODE','Modus']]){
+  const el=$(id);
+  el.onchange=async()=>{
+    if(!el.value)return;
+    el.disabled=true;
+    await send({set:prop,value:el.value},label+' '+el.value);
+    el.disabled=false;
+  };
+}
+$('mapreq').onclick=async()=>{
+  const btn=$('mapreq');btn.disabled=true;
+  try{
+    const s=last.did!==undefined?last:await j('api/state');
+    const frame=JSON.stringify({req_type:1,frame_type:'I',force_type:1,time:Date.now()});
+    await send({method:'action',params:{did:String(s.did),siid:6,aiid:1,in:[{piid:2,value:frame}]}},'Karte anfordern');
+  }catch(e){toast('Karte anfordern fehlgeschlagen: '+e.message,'err')}
+  btn.disabled=false;setTimeout(diag,1000);
 };
+$('mapcheck').onclick=async()=>{
+  const out=$('mapcheckout');out.hidden=false;out.textContent='Prüfe …';
+  try{const r=await j('api/mapcheck');out.textContent=(r.ok?'Kartenblob gültig.\n':'Kartenblob nicht gültig: '+(r.error||'unbekannt')+'\n')+JSON.stringify(r,null,2)}
+  catch(e){out.textContent='Kartenprüfung fehlgeschlagen: '+e.message}
+};
+function fillList(ul,items){ul.replaceChildren(...items)}
+function li(text,cls){const e=document.createElement('li');e.textContent=text;if(cls)e.className=cls;return e}
+let diagSig='';
 async function diag(){
   try{
     const d=await j('api/diagnostics');
-    const lines=[];
-    lines.push('Clients:');
-    (d.clients||[]).forEach(c=>lines.push(`  ${c.client_id}  ${c.peer}  ${(c.topics||[]).join(', ')}`));
-    lines.push('', 'Uploads:');
-    (d.uploads||[]).slice(0,10).forEach(u=>lines.push(`  ${u.name}  ${u.size} B  ${new Date(u.mtime*1000).toLocaleString()}`));
-    lines.push('', 'Events:');
-    (d.events||[]).slice(0,30).forEach(e=>{
-      const {ts,kind,...rest}=e; lines.push(`  ${ts} ${kind} ${JSON.stringify(rest).slice(0,220)}`);
+    $('diagErr').hidden=true;
+    const sig=JSON.stringify(d);
+    if(sig===diagSig)return;diagSig=sig;
+    const ev=d.events||[];
+    $('diagSum').textContent=ev.length?'· '+ev.length+' Ereignisse, zuletzt '+ev[0].ts:'· keine Ereignisse';
+    fillList($('dClients'),(d.clients||[]).map(c=>li(c.client_id+'  '+(c.peer||'')+'  '+(c.topics||[]).join(', '))));
+    if(!(d.clients||[]).length)fillList($('dClients'),[li('keine MQTT-Clients')]);
+    const up=(d.uploads||[]).slice(0,10).map(u=>li(u.name+'  ·  '+(u.size/1024).toFixed(1)+' KB  ·  '+new Date(u.mtime*1000).toLocaleString()));
+    fillList($('dUploads'),up.length?up:[li('keine Uploads')]);
+    const rows=ev.slice(0,30).map(e=>{
+      const {ts,kind,...rest}=e;const row=document.createElement('li');
+      const t=document.createElement('time');t.textContent=ts;
+      const k=document.createElement('b');k.textContent=kind;
+      const r=document.createElement('span');r.textContent=JSON.stringify(rest).slice(0,220);
+      row.append(t,k,r);return row;
     });
-    document.getElementById('diag').textContent=lines.join('\\n');
-  }catch(e){ document.getElementById('diag').textContent='Diagnose nicht verfügbar'; }
+    fillList($('dEvents'),rows.length?rows:[li('keine Ereignisse')]);
+  }catch(e){$('diagErr').hidden=false}
 }
-document.getElementById('mapcheck').onclick=async()=>{
-  try {
-    const r=await j('api/mapcheck');
-    document.getElementById('diag').textContent=JSON.stringify(r,null,2);
-  }catch(e){ document.getElementById('diag').textContent='Kartenprüfung fehlgeschlagen'; }
-};
-document.getElementById('refresh').onclick=()=>{tick();diag();};
-diag(); setInterval(diag, 5000);
-tick(); setInterval(tick, 3000);
-</script></body></html>"""
+$('refresh').onclick=()=>{tick();diag()};
+poll(tick,3000);poll(diag,5000);
+"""
+
+PAGE = _build_page("Dreame Local", "home-page", "home", _HOME_CSS, _HOME_BODY, _HOME_JS)
 
 
-ROOMS_PAGE = """<!doctype html>
-<html lang="de"><head><meta charset="utf-8">
-<meta http-equiv="cache-control" content="no-store">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Karte &amp; Räume – Dreame Local</title>
-<style>
-:root{color-scheme:light dark}
-body{font:14px/1.4 system-ui,sans-serif;margin:0;padding:16px;max-width:1200px}
-h1{font-size:1.2rem;margin:.2rem 0 .2rem}
-a{color:#49a}
-.editor{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;margin-top:10px}
-.mapwrap{position:relative;flex:1 1 520px;min-width:300px;max-width:100%}
-#mapimg{width:100%;height:auto;display:block;border-radius:10px;background:#222}
-#overlay{position:absolute;inset:0;width:100%;height:100%}
-#overlay rect{cursor:pointer}
-#overlay text{pointer-events:none;font-size:9px;fill:#fff;font-weight:700;paint-order:stroke;stroke:#000;stroke-width:2px}
-.panel{flex:0 1 320px;min-width:260px}
-.card{background:#8882;border-radius:10px;padding:10px;margin-bottom:10px}
-.k{font-size:.72rem;opacity:.7;text-transform:uppercase;letter-spacing:.04em}
-button{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid #8886;background:#8881;cursor:pointer;margin:2px}
-button:disabled{opacity:.4;cursor:default}
-button.active{background:#49a;border-color:#49a;color:#fff}
-.room{display:flex;align-items:center;gap:8px;padding:6px;border-radius:8px;cursor:pointer;border:1px solid transparent}
-.room.sel{border-color:#49a;background:#49a2}
-.dot{width:12px;height:12px;border-radius:50%;flex:none}
-small{opacity:.7}
-#hint{min-height:2.5em;opacity:.8}
-#zonehint{min-height:2.5em;opacity:.8;margin-top:6px}
-</style></head><body>
-<h1>Karte &amp; Räume <small id="mapid"></small></h1>
-<a href="./">← Zurück</a>
-<div class="editor">
-  <div class="mapwrap">
-    <img id="mapimg" alt="Karte">
-    <svg id="overlay" preserveAspectRatio="none"></svg>
-  </div>
-  <div class="panel">
-    <div class="card"><div class="k">Status</div><div id="status">lade …</div></div>
-    <div class="card"><div class="k">Räume</div><div id="roomlist"></div></div>
-    <div class="card">
-      <div class="k">Zonen</div>
-      <div class="row">
-        <button data-zone="nogo">Sperrzone</button>
-        <button data-zone="nomop">Wisch-Verbot</button>
-        <button data-zone="wall">Virtuelle Wand</button>
-        <button data-zone="clean">Reinigungszone</button>
-      </div>
-      <div class="row">
-        <button id="zoneSave">Zonen speichern</button>
-        <button id="zoneClean" disabled>Bereich reinigen</button>
-        <button id="zoneClear">Alle Zonen löschen</button>
-      </div>
-      <div id="zonehint"></div>
+# ---------------------------------------------------------------- Karte & Räume
+_ROOMS_CSS = r"""
+body.rooms-page{min-height:100vh}
+.editor{display:flex;flex-direction:column;gap:.5rem;padding:0 max(.75rem,env(safe-area-inset-right)) 5rem max(.75rem,env(safe-area-inset-left))}
+.stage{display:flex;flex-direction:column;gap:.5rem;position:sticky;top:0;z-index:5;background:var(--bg);padding:.4rem 0 .5rem}
+.stage-bar{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-height:2.5rem}
+.maphint{flex:1 1 8rem;min-width:0;font-size:.9375rem;font-weight:600}
+.chip{display:inline-flex;align-items:center;gap:.4rem;padding:.2rem .6rem;border-radius:999px;background:var(--accent-soft);color:var(--accent-ink);font-size:.8125rem;font-weight:600;white-space:nowrap}
+.chip::before{content:"";width:.5rem;height:.5rem;border-radius:50%;background:currentColor;animation:breathe2 1.4s ease-in-out infinite}
+@keyframes breathe2{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.chip::before{animation:none}}
+.zoom{display:flex;align-items:center;flex:none}
+.zoom .btn{min-width:2.75rem}
+.stage-body{position:relative;height:36dvh;min-height:13rem}
+.viewport{position:absolute;inset:0;overflow:auto;touch-action:none;display:flex;background:var(--map-bg);border:1px solid var(--line);border-radius:var(--r);overscroll-behavior:contain}
+.zoomer{position:relative;flex:none;margin:auto;width:100%}
+#mapimg{display:block;width:100%;height:100%;opacity:0;transition:opacity .35s ease-out}
+#mapimg.ready{opacity:1}
+.zoomer::before{content:"";position:absolute;inset:0;background:var(--scrim);pointer-events:none}
+.stage-msg{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:.6rem;padding:1.25rem;text-align:center;border:1px dashed var(--line-strong);border-radius:var(--r);background:var(--surface)}
+.stage-msg h2{font-size:1.0625rem;text-wrap:balance}
+.stage-msg p{color:var(--muted);max-width:28rem;overflow-wrap:anywhere}
+.actionbar{display:flex;flex-wrap:wrap;gap:.4rem}
+.actionbar .btn{flex:1 1 auto;min-width:0;padding-inline:.6rem;overflow-wrap:anywhere}
+@media (min-width:34rem){.actionbar .btn{flex:0 0 auto;white-space:nowrap}}
+@media (max-height:34rem) and (orientation:landscape){.stage{position:static}.stage-body{height:75dvh}}
+
+#overlay{--u:1;position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#overlay.drawing{cursor:crosshair}
+#overlay:focus-visible{outline-offset:-3px}
+#overlay .room rect{fill:var(--c);fill-opacity:.22;stroke:rgb(0 0 0/.5);stroke-width:1px;vector-effect:non-scaling-stroke;cursor:pointer;transition:fill-opacity .12s}
+#overlay .room:hover rect{fill-opacity:.4}
+#overlay .room.sel rect{fill-opacity:.45;stroke:var(--ov-sel);stroke-width:3px}
+#overlay.drawing .room rect{cursor:crosshair}
+#overlay text{pointer-events:none;font:700 calc(var(--u)*12px)/1 var(--font);fill:#fff;paint-order:stroke;stroke:rgb(0 0 0/.8);stroke-width:calc(var(--u)*3px);stroke-linejoin:round;text-anchor:middle;dominant-baseline:central}
+#overlay .zone text{font-size:calc(var(--u)*11px);font-weight:650}
+.zone rect{vector-effect:non-scaling-stroke;stroke-width:2px;pointer-events:none}
+.z-nogo rect{fill:url(#hatch);stroke:var(--z-nogo)}
+.z-nomop rect{fill:color-mix(in srgb,var(--z-nomop) 25%,transparent);stroke:var(--z-nomop);stroke-dasharray:6 4}
+.z-clean rect{fill:color-mix(in srgb,var(--z-clean) 25%,transparent);stroke:var(--z-clean)}
+.zone line{vector-effect:non-scaling-stroke;pointer-events:none;stroke-linecap:round}
+.zone .halo{stroke:#fff;stroke-width:6px;stroke-opacity:.9}
+.zone .core{stroke:var(--ov-ink);stroke-width:3px}
+#pathLine{fill:none;stroke:var(--path);stroke-width:2px;stroke-opacity:.9;stroke-linejoin:round;vector-effect:non-scaling-stroke;pointer-events:none}
+#gRobot{pointer-events:none}
+#gRobot circle{fill:#fff;stroke:var(--ov-ink);stroke-width:2px;vector-effect:non-scaling-stroke}
+#gRobot path{fill:none;stroke:var(--ov-ink);stroke-width:2.5px;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+#gDraft{pointer-events:none}
+.dr{fill:rgb(255 255 255/.25);stroke:var(--ov-ink);stroke-width:2px;stroke-dasharray:5 4;vector-effect:non-scaling-stroke}
+.dr-pt{fill:var(--ov-ink);stroke:#fff;stroke-width:2px;vector-effect:non-scaling-stroke}
+.cross{stroke:var(--ov-ink);stroke-width:2px;vector-effect:non-scaling-stroke}
+
+.panel{display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem;align-content:start;padding-top:.25rem}
+.tabs{display:flex;flex-wrap:wrap;gap:.25rem;padding:.25rem;background:var(--surface-2);border-radius:999px}
+.tabs [role=tab]{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;min-height:2.5rem;padding:.35rem .6rem;border:0;border-radius:999px;background:transparent;color:var(--muted);font:inherit;font-weight:650;font-size:.9375rem;cursor:pointer;transition:background-color .15s,color .15s}
+.tabs [role=tab]:hover{color:var(--ink)}
+@media (pointer:coarse){.tabs [role=tab]{min-height:2.75rem}}
+.tabs [role=tab][aria-selected=true]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.tabpanel{display:grid;grid-template-columns:minmax(0,1fr);gap:.9rem;align-content:start}
+.hint{color:var(--muted);font-size:.9375rem;text-wrap:pretty}
+.listhead{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem}
+.listhead h2{flex:1;font-size:.9375rem;font-weight:650}
+.roomlist{display:grid;gap:.2rem}
+.roomlist li{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem}
+.roomlist .btn.sm{flex:none;padding-inline:.55rem}
+.rbtn{display:grid;grid-template-columns:auto 1fr auto 1.25rem;align-items:center;gap:.6rem;flex:1 1 9rem;min-width:0;min-height:2.75rem;padding:.35rem .7rem;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color .12s}
+.rbtn:hover{background:var(--surface-2)}
+.rbtn[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
+.rbtn .rn{overflow-wrap:anywhere;font-weight:550}
+.rbtn .rid{font-size:.8125rem;color:var(--muted)}
+.rbtn .chk{visibility:hidden}
+.rbtn[aria-pressed=true] .chk{visibility:visible}
+.rbtn .dot{width:.8rem;height:.8rem;background:var(--c)}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:.4rem}
+.tool{justify-content:flex-start}
+.sw{display:inline-block;width:1.1rem;height:1.1rem;border-radius:4px;border:2px solid;flex:none}
+.sw-nogo{border-color:var(--z-nogo);background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--z-nogo) 33%,transparent) 0 3px,transparent 3px 6px)}
+.sw-nomop{border:2px dashed var(--z-nomop);background:color-mix(in srgb,var(--z-nomop) 25%,transparent)}
+.sw-wall{border:0;border-top:3px solid var(--ink);border-radius:0;height:0;width:1.2rem;align-self:center;transform:rotate(-30deg)}
+.sw-clean{border-color:var(--z-clean);background:color-mix(in srgb,var(--z-clean) 25%,transparent)}
+.zonelist li{display:flex;align-items:center;gap:.6rem;min-height:2.5rem;border-bottom:1px solid var(--line)}
+.zonelist li:last-child{border-bottom:0}
+.zonelist li span.zl{flex:1}
+.stack{display:grid;gap:.5rem}
+.opt{display:grid;gap:.25rem}
+.opt p{font-size:.8125rem;color:var(--muted)}
+.btn.warn-text{color:var(--danger)}
+.btn.warn-text:disabled{color:var(--muted)}
+
+@media (min-width:60rem){
+  body.rooms-page{height:100vh;height:100dvh;overflow:hidden}
+  .editor{display:grid;grid-template-columns:minmax(0,1fr) 24rem;gap:1.25rem;height:calc(100vh - var(--hdr));height:calc(100dvh - var(--hdr));min-height:30rem;padding-bottom:1rem}
+  .stage{position:static;padding:0;min-height:0}
+  .stage-body{height:auto;flex:1;min-height:0}
+  .panel{overflow:auto;min-height:0;padding:.25rem .25rem 1rem 0}
+}
+"""
+
+_ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
+<h1 class="sr-only">Karte &amp; Räume</h1>
+<section class="stage" aria-label="Karte">
+  <div class="stage-bar">
+    <p class="maphint" id="maphint" aria-live="polite">Karte wird geladen …</p>
+    <span class="chip" id="sync" hidden>Karte wird aktualisiert …</span>
+    <button type="button" class="btn sm" id="toolCancel" hidden>@@i:x@@Abbrechen</button>
+    <div class="zoom" role="group" aria-label="Zoom">
+      <button type="button" class="btn sm quiet" id="zoomOut" aria-label="Verkleinern">@@i:minus@@</button>
+      <button type="button" class="btn sm quiet" id="zoomReset" aria-label="Zoom zurücksetzen">1×</button>
+      <button type="button" class="btn sm quiet" id="zoomIn" aria-label="Vergrößern">@@i:plus@@</button>
     </div>
-    <div class="card">
-      <div class="k">Aktionen</div>
-      <button id="rename" disabled>Umbenennen</button>
-      <button id="merge" disabled>Zusammenführen</button>
-      <button id="split" disabled>Teilen</button>
-      <button id="clean" disabled>Räume reinigen</button>
-      <button id="reload">Aktualisieren</button>
-      <div class="row" style="margin-top:8px">
-        <button id="request">Karte anfordern</button>
-        <button id="backup">Karte sichern</button>
-        <button id="fastmap">Schnellkartierung</button>
-      </div>
-      <div id="hint"></div>
-    </div>
   </div>
-</div>
-<script>
+  <div class="stage-body">
+    <div class="viewport" id="viewport" hidden>
+      <div class="zoomer" id="zoomer">
+        <img id="mapimg" alt="Karte der Wohnung" decoding="async" draggable="false">
+        <svg id="overlay" preserveAspectRatio="none" role="img" aria-label="Räume und Zonen auf der Karte" tabindex="-1">
+          <defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" style="stroke:var(--z-nogo)" stroke-width="2.4" stroke-opacity=".75"/></pattern></defs>
+          <g id="gRooms"></g><g id="gZones"></g><polyline id="pathLine"/>
+          <g id="gRobot" style="display:none"><circle r="7"/><path d="M9 0h10M15 -4l4 4-4 4"/></g>
+          <g id="gDraft"></g>
+        </svg>
+      </div>
+    </div>
+    <div class="stage-msg" id="stageMsg"><h2>Karte wird geladen …</h2></div>
+  </div>
+  <div class="actionbar" id="actionbar" role="toolbar" aria-label="Raumaktionen" aria-describedby="hint">
+    <button type="button" class="btn primary" id="clean" disabled>@@i:play@@Räume reinigen</button>
+    <button type="button" class="btn" id="merge" disabled>@@i:merge@@Zusammenführen</button>
+  </div>
+</section>
+
+<aside class="panel" aria-label="Werkzeuge">
+  <div class="alert warn" id="offlineAlert" hidden>@@i:alert@@<div><strong>Roboter nicht verbunden.</strong> Befehle erreichen ihn derzeit vermutlich nicht.</div></div>
+  <div class="tabs" role="tablist" aria-label="Bereiche">
+    <button type="button" role="tab" id="t-rooms" aria-controls="p-rooms" aria-selected="true">@@i:rooms@@Räume</button>
+    <button type="button" role="tab" id="t-zones" aria-controls="p-zones" aria-selected="false" tabindex="-1">@@i:zones@@Zonen</button>
+    <button type="button" role="tab" id="t-map" aria-controls="p-map" aria-selected="false" tabindex="-1">@@i:map@@Karte</button>
+  </div>
+
+  <section class="tabpanel" role="tabpanel" id="p-rooms" aria-labelledby="t-rooms">
+    <p class="hint" id="hint"></p>
+    <div class="listhead"><h2>Räume <span class="muted" id="roomCount"></span></h2>
+      <button type="button" class="btn sm quiet" id="selAll">Alle</button><button type="button" class="btn sm quiet" id="selNone">Keine</button></div>
+    <input type="search" id="roomFilter" placeholder="Raum suchen" aria-label="Räume filtern" autocomplete="off" hidden>
+    <ul class="roomlist" id="roomlist"></ul>
+    <p class="hint" id="roomEmpty" hidden>Keine Räume erkannt.</p>
+  </section>
+
+  <section class="tabpanel" role="tabpanel" id="p-zones" aria-labelledby="t-zones" hidden>
+    <p class="hint">Zonenart wählen, dann zwei Punkte auf der Karte setzen. Änderungen werden erst mit „Zonen speichern“ an den Roboter gesendet.</p>
+    <div class="tools" role="group" aria-label="Zonenart">
+      <button type="button" class="btn tool" data-zone="nogo" aria-pressed="false"><span class="sw sw-nogo"></span>Sperrzone</button>
+      <button type="button" class="btn tool" data-zone="nomop" aria-pressed="false"><span class="sw sw-nomop"></span>Wisch-Verbot</button>
+      <button type="button" class="btn tool" data-zone="wall" aria-pressed="false"><span class="sw sw-wall"></span>Virtuelle Wand</button>
+      <button type="button" class="btn tool" data-zone="clean" aria-pressed="false"><span class="sw sw-clean"></span>Reinigungszone</button>
+    </div>
+    <p class="hint" id="zonehint" aria-live="polite"></p>
+    <div><div class="listhead"><h2>Zonen auf der Karte</h2></div>
+      <ul class="zonelist" id="zonelist"></ul><p class="hint" id="zoneEmpty">Keine Zonen.</p></div>
+    <div class="stack">
+      <button type="button" class="btn" id="zoneSave">Zonen speichern</button>
+      <button type="button" class="btn" id="zoneClean" disabled>Bereich reinigen</button>
+      <button type="button" class="btn quiet warn-text" id="zoneClear">@@i:trash@@Alle Zonen löschen</button>
+    </div>
+  </section>
+
+  <section class="tabpanel" role="tabpanel" id="p-map" aria-labelledby="t-map" hidden>
+    <p class="hint" id="status">lade …</p>
+    <div class="opt"><button type="button" class="btn" id="reload">@@i:refresh@@Aktualisieren</button>
+      <p>Lädt Karte und Zonen neu. Ungesendete Zonenänderungen gehen dabei verloren.</p></div>
+    <div class="opt"><button type="button" class="btn" id="request">@@i:map@@Karte anfordern</button>
+      <p>Der Roboter wird gebeten, die aktuelle Karte hochzuladen.</p></div>
+    <div class="opt"><button type="button" class="btn" id="backup">Karte sichern</button>
+      <p>Legt eine Sicherung der aktuellen Karte an.</p></div>
+    <div class="opt"><button type="button" class="btn" id="fastmap">Schnellkartierung</button>
+      <p>Der Roboter fährt los und erstellt die Karte neu.</p></div>
+  </section>
+</aside>
+</main>"""
+
+_ROOMS_JS = r"""
 const palette=['#4c78a8','#f58518','#54a24b','#b279a2','#72b7b2','#e45756','#9d755d','#bab0ac'];
-let mapVer='', data=null, selected=new Set(), splitMode=false, splitPts=[];
-let zones={line:[],rect:[],mop:[]}, cleanZones=[], zoneMode=null, zonePts=[], zoneExtra={};
+let mapVer='',data=null,selected=new Set(),splitMode=false,splitPts=[],splitRoom=null;
+let zones={line:[],rect:[],mop:[]},cleanZones=[],zoneMode=null,zonePts=[],zoneExtra={},zonesDirty=false;
+let roomsSig='',zsig='',pathSig='',zkey='',dimKey='',inflight=false,pending=null,holdZones=0,zoomF=1,U=1,cursor=null,mouse=null,robotState={},loadFailed=false,imgFailed=false;
+const ZOOMS=[1,1.5,2,3,4,6,8],ZMAX=8;
 const ZONE_NAMES={nogo:'Sperrzone',nomop:'Wisch-Verbot',wall:'Virtuelle Wand',clean:'Reinigungszone'};
-const $=id=>document.getElementById(id);
-const img=$('mapimg'), overlay=$('overlay'), statusEl=$('status'), listEl=$('roomlist'), hint=$('hint');
+const img=$('mapimg'),overlay=$('overlay'),viewport=$('viewport'),zoomer=$('zoomer'),listEl=$('roomlist'),hint=$('hint');
+const gRooms=$('gRooms'),gZones=$('gZones'),gRobot=$('gRobot'),gDraft=$('gDraft'),pathLine=$('pathLine'),hatch=$('hatch');
+const roomEls=new Map();
+const NS='http://www.w3.org/2000/svg';
+const svg=(tag,a)=>{const n=document.createElementNS(NS,tag);for(const k in a)n.setAttribute(k,a[k]);return n};
+const plural=(n,one,many)=>n+' '+(n===1?one:many);
 
-async function j(url,opt){const r=await fetch(url,opt); const t=await r.text(); try{return JSON.parse(t)}catch(e){throw new Error(t.slice(0,300))}}
 function colorFor(id){return palette[(Number(id)-1+palette.length)%palette.length]}
 function toPx(x,y){return [(x-data.origin[0])/data.grid,data.height-1-(y-data.origin[1])/data.grid]}
 function toMap(px,py){return [Math.round(data.origin[0]+px*data.grid),Math.round(data.origin[1]+(data.height-1-py)*data.grid)]}
+function roomName(id){const r=((data&&data.rooms)||[]).find(x=>x.id===id);return (r&&r.name)||('Raum '+id)}
+function svgPt(ev){const p=overlay.createSVGPoint();p.x=ev.clientX;p.y=ev.clientY;const q=p.matrixTransform(overlay.getScreenCTM().inverse());return [Math.max(0,Math.min(data.width,q.x)),Math.max(0,Math.min(data.height,q.y))]}
 
+// ---- Laden
+function setStage(kind,msg){
+  const box=$('stageMsg');
+  put(viewport,'hidden',!!kind);put(box,'hidden',!kind);
+  if(!kind)return;
+  box.replaceChildren();
+  const h=document.createElement('h2'),p=document.createElement('p'),row=document.createElement('div');row.className='actions';
+  const btn=(label,fn,cls)=>{const b=document.createElement('button');b.type='button';b.className='btn '+(cls||'');b.textContent=label;b.onclick=fn;row.append(b)};
+  if(kind==='nomap'){
+    h.textContent='Noch keine Karte';p.textContent='Der Roboter hat noch keine Karte hochgeladen. Mit „Karte anfordern“ bittet das Add-on ihn darum.';
+    btn('Karte anfordern',requestMap,'primary');btn('Erneut prüfen',()=>load(true));
+    $('maphint').textContent='Keine Karte vorhanden';
+  }else{
+    h.textContent='Karte konnte nicht geladen werden';p.textContent=msg||'Unbekannter Fehler.';
+    btn('Erneut versuchen',()=>{mapVer='';load(true)},'primary');
+    $('maphint').textContent='Karte nicht verfügbar';
+  }
+  box.append(h,p,row);
+}
+function syncZones(){
+  const z=data.zones||{};
+  zones={line:(z.line||[]).map(a=>a.slice(0,4)),rect:(z.rect||[]).map(a=>a.slice(0,4)),mop:(z.mop||[]).map(a=>a.slice(0,4))};
+  zoneExtra={nocpt:z.nocpt||[],addcpt:z.addcpt||[]};
+  zsig=JSON.stringify(z);zkey='';
+}
 async function load(force){
   try{
-    data=await j('api/rooms?t='+Date.now());
-    if(!data.ok){statusEl.textContent=data.error||'Keine Kartendaten';return}
-    if(force){
-      const z=data.zones||{};
-      zones={
-        line:(z.line||[]).map(a=>a.slice(0,4)),
-        rect:(z.rect||[]).map(a=>a.slice(0,4)),
-        mop:(z.mop||[]).map(a=>a.slice(0,4))
-      };
-      zoneExtra={nocpt:z.nocpt||[],addcpt:z.addcpt||[]};
-      cleanZones=[];
-    }
-    $('mapid').textContent='Map '+data.map_id+' · '+data.width+'×'+data.height;
-    const ver=data.map_id+'-'+data.mtime+'-'+data.width+'x'+data.height;
-    if(ver!==mapVer){mapVer=ver; img.src='api/map.png?v='+encodeURIComponent(ver)}
-    overlay.setAttribute('viewBox',`0 0 ${data.width} ${data.height}`);
-    statusEl.textContent=(data.rooms||[]).length+' Räume geladen';
+    const d=await j('api/rooms?t='+Date.now());
+    loadFailed=false;
+    if(!d.ok){data=null;roomsSig='';setStage('nomap',d.error);renderLists();return}
+    data=d;
+    const nz=JSON.stringify(d.zones||{});
+    if(force){syncZones();cleanZones=[];zonesDirty=false;holdZones=0}
+    else if(!zonesDirty&&Date.now()>holdZones&&nz!==zsig)syncZones();
+    if(!imgFailed)setStage(null);
+    setText($('status'),(d.rooms||[]).length+' Räume geladen · Karte '+d.map_id+' · '+d.width+'×'+d.height);
+    const ver=d.map_id+'-'+d.mtime+'-'+d.width+'x'+d.height;
+    if(ver!==mapVer){mapVer=ver;imgFailed=false;img.src='api/map.png?v='+encodeURIComponent(ver)}
+    const dk=d.width+'x'+d.height;
+    if(dk!==dimKey){dimKey=dk;overlay.setAttribute('viewBox','0 0 '+d.width+' '+d.height);zoomer.style.aspectRatio=d.width+' / '+d.height;layoutMap()}
     render();
-  }catch(e){statusEl.textContent='Fehler: '+e.message}
+    checkPending();
+  }catch(e){
+    if(!data){setStage('error',e.message)}
+    else if(!loadFailed){toast('Aktualisierung fehlgeschlagen: '+e.message+' – neuer Versuch läuft.','warn')}
+    loadFailed=true;
+  }
 }
+img.addEventListener('load',()=>img.classList.add('ready'));
+img.addEventListener('error',()=>{imgFailed=true;setStage('error','Das Kartenbild konnte nicht geladen werden.')});
+
+// ---- Darstellung
 // Auswahl auf existierende Raeume beschraenken (z. B. nach Zusammenfuehren/Teilen).
 function pruneSelection(sel,rooms){const ids=new Set((rooms||[]).map(r=>r.id));for(const id of [...sel]) if(!ids.has(id)) sel.delete(id)}
 function render(){
   if(!data) return;
   pruneSelection(selected,data.rooms);
-  overlay.innerHTML='';
-  const NS='http://www.w3.org/2000/svg';
-  for(const r of data.rooms||[]){
-    const b=r.bbox;
-    const rect=document.createElementNS(NS,'rect');
-    rect.setAttribute('x',b[0]); rect.setAttribute('y',b[1]);
-    rect.setAttribute('width',Math.max(1,b[2]-b[0])); rect.setAttribute('height',Math.max(1,b[3]-b[1]));
-    rect.setAttribute('fill',(r.color||colorFor(r.id))+'33');
-    rect.setAttribute('stroke',selected.has(r.id)?'#fff':'#0008');
-    rect.setAttribute('stroke-width',selected.has(r.id)?2:1);
-    rect.addEventListener('click',ev=>{ if(splitMode||zoneMode) return; ev.stopPropagation(); toggle(r.id)});
-    overlay.appendChild(rect);
-    const t=document.createElementNS(NS,'text');
-    t.setAttribute('x',(b[0]+b[2])/2); t.setAttribute('y',(b[1]+b[3])/2);
-    t.setAttribute('text-anchor','middle'); t.setAttribute('dominant-baseline','middle');
-    t.textContent=r.name||('Raum '+r.id);
-    overlay.appendChild(t);
-  }
-  if(data.path && data.path.length>1){
-    const pl=document.createElementNS(NS,'polyline');
-    pl.setAttribute('points',data.path.map(p=>p[0]+','+p[1]).join(' '));
-    pl.setAttribute('fill','none'); pl.setAttribute('stroke','#ffd166');
-    pl.setAttribute('stroke-width',1.3); pl.setAttribute('stroke-opacity','0.9');
-    overlay.appendChild(pl);
-  }
-  if(data.robot){
-    const r=data.robot;
-    const c=document.createElementNS(NS,'circle');
-    c.setAttribute('cx',r.px); c.setAttribute('cy',r.py); c.setAttribute('r',3);
-    c.setAttribute('fill','#fff'); c.setAttribute('stroke','#111'); c.setAttribute('stroke-width',1);
-    overlay.appendChild(c);
-    const l=document.createElementNS(NS,'line');
-    l.setAttribute('x1',r.px); l.setAttribute('y1',r.py);
-    l.setAttribute('x2',r.px+Math.cos(r.a*Math.PI/180)*7);
-    l.setAttribute('y2',r.py-Math.sin(r.a*Math.PI/180)*7);
-    l.setAttribute('stroke','#111'); l.setAttribute('stroke-width',1.5);
-    overlay.appendChild(l);
-  }
-  const drawRectZone=(area,stroke,fill,dash)=>{
-    const a=toPx(area[0],area[1]), b=toPx(area[2],area[3]);
-    const x=Math.min(a[0],b[0]), y=Math.min(a[1],b[1]);
-    const w=Math.max(0.5,Math.abs(b[0]-a[0])), h=Math.max(0.5,Math.abs(b[1]-a[1]));
-    const el=document.createElementNS(NS,'rect');
-    el.setAttribute('x',x); el.setAttribute('y',y);
-    el.setAttribute('width',w); el.setAttribute('height',h);
-    el.setAttribute('fill',fill); el.setAttribute('stroke',stroke);
-    el.setAttribute('stroke-width',1.5); el.setAttribute('pointer-events','none');
-    if(dash) el.setAttribute('stroke-dasharray','3 2');
-    overlay.appendChild(el);
-  };
-  const drawLineZone=(line,stroke,dash)=>{
-    const a=toPx(line[0],line[1]), b=toPx(line[2],line[3]);
-    const el=document.createElementNS(NS,'line');
-    el.setAttribute('x1',a[0]); el.setAttribute('y1',a[1]);
-    el.setAttribute('x2',b[0]); el.setAttribute('y2',b[1]);
-    el.setAttribute('stroke',stroke); el.setAttribute('stroke-width',2);
-    el.setAttribute('pointer-events','none');
-    if(dash) el.setAttribute('stroke-dasharray','3 2');
-    overlay.appendChild(el);
-  };
-  for(const z of zones.rect) drawRectZone(z,'#e45756','#e4575633',false);
-  for(const z of zones.mop) drawRectZone(z,'#f58518','#f5851833',false);
-  for(const z of zones.line) drawLineZone(z,'#ffffff',false);
-  for(const z of cleanZones) drawRectZone(z,'#54a24b','#54a24b33',true);
-  if(zonePts.length===1){
-    const c=document.createElementNS(NS,'circle');
-    c.setAttribute('cx',zonePts[0][0]); c.setAttribute('cy',zonePts[0][1]);
-    c.setAttribute('r',2); c.setAttribute('fill','#fff'); overlay.appendChild(c);
-  }
-  if(splitPts.length===1){
-    const c=document.createElementNS(NS,'circle');
-    c.setAttribute('cx',splitPts[0][0]); c.setAttribute('cy',splitPts[0][1]);
-    c.setAttribute('r',2); c.setAttribute('fill','#fff'); overlay.appendChild(c);
-  }
-  listEl.innerHTML='';
-  for(const r of data.rooms||[]){
-    const div=document.createElement('div');
-    div.className='room'+(selected.has(r.id)?' sel':'');
-    div.innerHTML=`<span class="dot" style="background:${r.color||colorFor(r.id)}"></span><span>${r.name||('Raum '+r.id)}</span><small>#${r.id}</small>`;
-    div.onclick=()=>toggle(r.id);
-    listEl.appendChild(div);
-  }
-  $('rename').disabled=selected.size!==1;
-  $('merge').disabled=selected.size!==2;
-  $('split').disabled=selected.size!==1;
-  $('clean').disabled=selected.size===0;
-  $('zoneClean').disabled=cleanZones.length===0;
-  $('split').textContent=splitMode?'Teilen abbrechen':'Teilen';
-  document.querySelectorAll('button[data-zone]').forEach(b=>b.classList.toggle('active',b.dataset.zone===zoneMode));
-  hint.textContent=splitMode?'Zwei Punkte auf der Karte anklicken, um den Raum zu teilen.':'Räume anklicken, um sie auszuwählen.';
-  $('zonehint').textContent=zoneMode
-    ? ZONE_NAMES[zoneMode]+': zwei Punkte auf der Karte anklicken.'
-    : (zones.rect.length+' Sperrzonen, '+zones.mop.length+' Wisch-Verbote, '+zones.line.length+' virtuelle Wände, '+cleanZones.length+' Reinigungszonen');
+  const rs=(data.rooms||[]).map(r=>r.id+':'+(r.name||'')+':'+(r.color||'')+':'+r.bbox.join(',')).join('|');
+  if(rs!==roomsSig){roomsSig=rs;buildRooms()}
+  drawPath();drawRobot();
+  if(drawZones())renderZoneList();
+  applySelection();applyZoneUI();drawDraft();
 }
-function toggle(id){if(selected.has(id))selected.delete(id);else selected.add(id);render()}
-overlay.addEventListener('click',ev=>{
-  if(!data) return;
-  const p=overlay.createSVGPoint(); p.x=ev.clientX; p.y=ev.clientY;
-  const q=p.matrixTransform(overlay.getScreenCTM().inverse());
-  const px=Math.max(0,Math.min(data.width,q.x)), py=Math.max(0,Math.min(data.height,q.y));
+function buildRooms(){
+  gRooms.replaceChildren();listEl.replaceChildren();roomEls.clear();
+  const gf=document.createDocumentFragment(),lf=document.createDocumentFragment();
+  for(const r of data.rooms||[]){
+    const color=r.color||colorFor(r.id),b=r.bbox,name=r.name||('Raum '+r.id);
+    const g=svg('g',{class:'room','data-id':r.id});
+    const rect=svg('rect',{x:b[0],y:b[1],width:Math.max(1,b[2]-b[0]),height:Math.max(1,b[3]-b[1])});
+    rect.style.setProperty('--c',color);
+    const t=svg('text',{x:(b[0]+b[2])/2,y:(b[1]+b[3])/2});
+    const title=svg('title',{});title.textContent=name+' (#'+r.id+')';
+    g.append(title,rect,t);gf.append(g);
+    const li=document.createElement('li');
+    const btn=document.createElement('button');btn.type='button';btn.className='rbtn';btn.setAttribute('aria-pressed','false');btn.dataset.id=r.id;
+    btn.style.setProperty('--c',color);
+    btn.innerHTML='<span class="dot"></span><span class="rn"></span><span class="rid"></span>'+ICON('check').replace('class="ic"','class="ic chk"');
+    btn.querySelector('.rn').textContent=name;btn.querySelector('.rid').textContent='#'+r.id;
+    btn.onclick=()=>toggle(r.id);
+    const act=(kind,icon,label)=>{
+      const b=document.createElement('button');b.type='button';b.className='btn sm quiet';b.dataset.act=kind;b.dataset.id=r.id;
+      b.setAttribute('aria-label','„'+name+'“ '+label);b.title=label;b.innerHTML=ICON(icon);return b;
+    };
+    const ren=act('rename','edit','umbenennen'),spl=act('split','split','teilen');
+    ren.onclick=()=>renameRoom(r.id);
+    spl.onclick=ev=>startSplit(r.id,ev.detail===0);
+    li.append(btn,ren,spl);lf.append(li);
+    roomEls.set(r.id,{r,g,t,btn,ren,spl,li,txt:null,on:false});
+  }
+  gRooms.append(gf);listEl.append(lf);
+  renderLists();fitLabels();applyFilter();
+}
+function renderLists(){
+  const n=data?(data.rooms||[]).length:0;
+  $('roomCount').textContent=n?'('+n+')':'';
+  put($('roomEmpty'),'hidden',n>0);
+  put($('roomFilter'),'hidden',n<=12);
+  if(n<=12)$('roomFilter').value='';
+  if(!data){
+    gRooms.replaceChildren();listEl.replaceChildren();roomEls.clear();selected.clear();
+    if(zoneMode||splitMode)setTool(null);
+    applySelection();applyZoneUI();
+  }
+}
+function fitLabels(){
+  for(const e of roomEls.values()){
+    const r=e.r,w=(r.bbox[2]-r.bbox[0])/U,h=(r.bbox[3]-r.bbox[1])/U,name=r.name||('Raum '+r.id);
+    let txt='';
+    if(h>=16){
+      const fit=Math.floor((w-8)/7.4);
+      if(fit>=name.length)txt=name;
+      else if(fit>=8)txt=name.slice(0,fit-1)+'…';
+      else if(w>=String(r.id).length*8+10)txt=String(r.id);
+    }
+    if(txt!==e.txt){e.txt=txt;e.t.textContent=txt}
+  }
+}
+function layoutMap(){
+  if(!data)return;
+  const vw=viewport.clientWidth,vh=viewport.clientHeight;
+  if(!vw||!vh)return;
+  const fit=Math.max(120,Math.min(vw-2,(vh-2)*data.width/data.height));
+  const w=fit*zoomF;
+  zoomer.style.width=w+'px';
+  U=data.width/w;
+  overlay.style.setProperty('--u',U);
+  hatch.setAttribute('patternTransform','rotate(45) scale('+U+')');
+  zkey='';
+  fitLabels();drawRobot();
+  if(data.rooms)render2();
+}
+function render2(){if(drawZones())renderZoneList();drawDraft()}
+function drawPath(){
+  const p=data.path||[];
+  const sig=p.length+':'+(p.length?p[p.length-1].join(','):'');
+  if(sig===pathSig)return;pathSig=sig;
+  pathLine.setAttribute('points',p.map(a=>a[0].toFixed(1)+','+a[1].toFixed(1)).join(' '));
+}
+function drawRobot(){
+  const r=data&&data.robot;
+  if(!r){gRobot.style.display='none';return}
+  gRobot.style.display='';
+  const tf='translate('+r.px+' '+r.py+') rotate('+(-r.a)+') scale('+U+')';
+  if(gRobot.getAttribute('transform')!==tf)gRobot.setAttribute('transform',tf);
+}
+function drawZones(){
+  const key=JSON.stringify([zones,cleanZones,U.toFixed(3)]);
+  if(key===zkey)return false;zkey=key;
+  const kids=[];
+  const rectZone=(a,kind,i)=>{
+    const p=toPx(a[0],a[1]),q=toPx(a[2],a[3]),g=svg('g',{class:'zone z-'+kind});
+    const x=Math.min(p[0],q[0]),y=Math.min(p[1],q[1]),w=Math.max(.5,Math.abs(q[0]-p[0])),h=Math.max(.5,Math.abs(q[1]-p[1]));
+    g.append(svg('rect',{x,y,width:w,height:h}));
+    const label=ZONE_NAMES[kind]+' '+(i+1);
+    if(w/U>=label.length*6.6+8&&h/U>=18){const t=svg('text',{x:x+w/2,y:y+11*U});t.textContent=label;g.append(t)}
+    kids.push(g);
+  };
+  zones.rect.forEach((a,i)=>rectZone(a,'nogo',i));
+  zones.mop.forEach((a,i)=>rectZone(a,'nomop',i));
+  cleanZones.forEach((a,i)=>rectZone(a,'clean',i));
+  zones.line.forEach(l=>{
+    const p=toPx(l[0],l[1]),q=toPx(l[2],l[3]),g=svg('g',{class:'zone z-wall'});
+    const at={x1:p[0],y1:p[1],x2:q[0],y2:q[1]};
+    g.append(svg('line',Object.assign({class:'halo'},at)),svg('line',Object.assign({class:'core'},at)));
+    kids.push(g);
+  });
+  gZones.replaceChildren(...kids);
+  return true;
+}
+function drawDraft(){
+  const drawing=!!(zoneMode||splitMode),pts=zoneMode?zonePts:splitPts;
+  const kbd=drawing&&cursor&&document.activeElement===overlay;
+  const tip=kbd?cursor:mouse,kids=[];
+  if(drawing&&pts.length){
+    const a=pts[0],b=pts.length>1?pts[1]:tip;
+    kids.push(svg('circle',{class:'dr-pt',cx:a[0],cy:a[1],r:4*U}));
+    if(b){
+      if(zoneMode&&zoneMode!=='wall')kids.push(svg('rect',{class:'dr',x:Math.min(a[0],b[0]),y:Math.min(a[1],b[1]),width:Math.abs(b[0]-a[0]),height:Math.abs(b[1]-a[1])}));
+      else kids.push(svg('line',{class:'dr',x1:a[0],y1:a[1],x2:b[0],y2:b[1]}));
+    }
+  }
+  if(kbd){const L=9*U;kids.push(svg('line',{class:'cross',x1:cursor[0]-L,y1:cursor[1],x2:cursor[0]+L,y2:cursor[1]}),svg('line',{class:'cross',x1:cursor[0],y1:cursor[1]-L,x2:cursor[0],y2:cursor[1]+L}))}
+  gDraft.replaceChildren(...kids);
+}
+let raf=0;
+function draftSoon(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;drawDraft()})}
+
+// ---- Auswahl und Zustand der Bedienelemente
+function toggle(id){
+  if(splitMode)setTool(null);
+  if(selected.has(id))selected.delete(id);else selected.add(id);
+  applySelection();
+}
+function applySelection(){
+  const n=selected.size,off=inflight;
+  for(const [id,e] of roomEls){
+    const on=selected.has(id);
+    if(on!==e.on){e.on=on;e.g.classList.toggle('sel',on);e.btn.setAttribute('aria-pressed',on)}
+  }
+  put($('merge'),'disabled',off||!data||n!==2);
+  put($('clean'),'disabled',off||!data||n===0);
+  for(const [id,e] of roomEls){
+    put(e.ren,'disabled',off);put(e.spl,'disabled',off);
+    const act=splitMode&&splitRoom===id;
+    attr(e.spl,'aria-pressed',act);attr(e.spl,'title',act?'Teilen abbrechen':'teilen');
+  }
+  let tool='';
+  if(splitMode)tool='Raum teilen: '+(splitPts.length?'zweiten':'ersten')+' Punkt der Linie setzen ('+(splitPts.length+1)+'/2).';
+  else if(zoneMode)tool=ZONE_NAMES[zoneMode]+': '+(zonePts.length?'zweiten':'ersten')+' Punkt setzen ('+(zonePts.length+1)+'/2).';
+  if(data||tool)setText($('maphint'),tool||(n?plural(n,'Raum','Räume')+' ausgewählt':'Räume antippen, um sie auszuwählen'));
+  put($('toolCancel'),'hidden',!tool);
+  setText(hint,splitMode?'Teilen aktiv: eine Linie quer durch „'+roomName(splitRoom)+'“ ziehen.'
+    :n===0?'Räume auf der Karte oder in der Liste auswählen. Umbenennen und Teilen gibt es pro Raum in der Liste.'
+    :n===2?'Zwei Räume ausgewählt: reinigen oder zusammenführen.'
+    :plural(n,'Raum','Räume')+' ausgewählt: reinigen. Zusammenführen geht nur mit genau zwei Räumen.');
+}
+function applyZoneUI(){
+  document.querySelectorAll('button[data-zone]').forEach(b=>attr(b,'aria-pressed',b.dataset.zone===zoneMode));
+  const nz=zones.rect.length+zones.mop.length+zones.line.length;
+  put($('zoneClean'),'disabled',inflight||cleanZones.length===0);
+  setText($('zoneClean'),'Bereich reinigen'+(cleanZones.length?' ('+cleanZones.length+')':''));
+  put($('zoneSave'),'disabled',inflight||!data);
+  $('zoneSave').classList.toggle('primary',zonesDirty);
+  put($('zoneClear'),'disabled',inflight||(nz===0&&cleanZones.length===0));
+  setText($('zonehint'),zoneMode?ZONE_NAMES[zoneMode]+': '+(zonePts.length?'zweiten':'ersten')+' Punkt auf der Karte setzen.'
+    :zonesDirty?'Es gibt Änderungen, die noch nicht an den Roboter gesendet wurden.':'Die Zonen entsprechen dem Stand des Roboters.');
+  put($('zoneEmpty'),'hidden',nz+cleanZones.length>0);
+}
+function renderZoneList(){
+  const items=[];
+  const mk=(kind,list,i)=>{
+    const li=document.createElement('li');
+    const sw=document.createElement('span');sw.className='sw sw-'+kind;
+    const t=document.createElement('span');t.className='zl';
+    const label=ZONE_NAMES[kind]+' '+(i+1);
+    t.textContent=label+(kind==='clean'?' (nur für diese Reinigung)':'');
+    const b=document.createElement('button');b.type='button';b.className='btn sm quiet';
+    b.setAttribute('aria-label',label+' entfernen');b.innerHTML=ICON('trash');
+    b.onclick=()=>{list.splice(i,1);if(kind!=='clean')zonesDirty=true;zkey='';render2();renderZoneList();applyZoneUI()};
+    li.append(sw,t,b);items.push(li);
+  };
+  zones.rect.forEach((_,i)=>mk('nogo',zones.rect,i));
+  zones.mop.forEach((_,i)=>mk('nomop',zones.mop,i));
+  zones.line.forEach((_,i)=>mk('wall',zones.line,i));
+  cleanZones.forEach((_,i)=>mk('clean',cleanZones,i));
+  $('zonelist').replaceChildren(...items);
+}
+function applyFilter(){
+  const q=$('roomFilter').value.trim().toLowerCase();
+  for(const e of roomEls.values()){const name=(e.r.name||'Raum '+e.r.id).toLowerCase();e.li.hidden=!!q&&!name.includes(q)&&!('#'+e.r.id).includes(q)}
+}
+$('roomFilter').oninput=applyFilter;
+$('selAll').onclick=()=>{for(const [id,e] of roomEls)if(!e.li.hidden)selected.add(id);applySelection()};
+$('selNone').onclick=()=>{selected.clear();if(splitMode)setTool(null);applySelection()};
+
+// ---- Zeichenwerkzeuge (Teilen, Zonen)
+function setTool(kind,viaKeyboard,id){
+  zonePts=[];splitPts=[];
+  splitMode=kind==='split';splitRoom=splitMode?id:null;zoneMode=kind&&kind!=='split'?kind:null;
+  const drawing=!!kind;
+  overlay.classList.toggle('drawing',drawing);
+  overlay.tabIndex=drawing?0:-1;
+  overlay.setAttribute('role',drawing?'application':'img');
+  overlay.setAttribute('aria-label',drawing?'Zeichenfläche. Pfeiltasten bewegen den Punkt, Umschalt plus Pfeiltasten springen weiter, Eingabetaste setzt ihn, Escape bricht ab.':'Räume und Zonen auf der Karte');
+  if(drawing&&data){
+    if(!cursor)cursor=[data.width/2,data.height/2];
+    if(viaKeyboard)overlay.focus({preventScroll:true});
+  }
+  applySelection();applyZoneUI();drawDraft();
+}
+$('toolCancel').onclick=()=>setTool(null);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(zoneMode||splitMode)&&!$('dlg').open)setTool(null)});
+function placePoint(px,py){
   if(zoneMode){
     zonePts.push([px,py]);
     if(zonePts.length===2){
-      const a=toMap(zonePts[0][0],zonePts[0][1]);
-      const b=toMap(zonePts[1][0],zonePts[1][1]);
-      if(zoneMode==='wall'){
-        zones.line.push([a[0],a[1],b[0],b[1]]);
+      const a=toMap(zonePts[0][0],zonePts[0][1]),b=toMap(zonePts[1][0],zonePts[1][1]);
+      if(Math.hypot(b[0]-a[0],b[1]-a[1])<2*data.grid){
+        zonePts=[];toast('Die beiden Punkte liegen zu dicht beieinander. Bitte erneut setzen.','warn');
       }else{
-        const area=[a[0],a[1],b[0],b[1]];
-        if(zoneMode==='nogo') zones.rect.push(area);
-        else if(zoneMode==='nomop') zones.mop.push(area);
-        else cleanZones.push(area);
+        const kind=zoneMode;
+        if(kind==='wall')zones.line.push([a[0],a[1],b[0],b[1]]);
+        else{
+          const area=[a[0],a[1],b[0],b[1]];
+          if(kind==='nogo')zones.rect.push(area);else if(kind==='nomop')zones.mop.push(area);else cleanZones.push(area);
+        }
+        if(kind!=='clean')zonesDirty=true;
+        zkey='';zonePts=[];setTool(null);render2();renderZoneList();applyZoneUI();
+        toast(ZONE_NAMES[kind]+' hinzugefügt'+(kind==='clean'?'. „Bereich reinigen“ startet die Reinigung.':'. Mit „Zonen speichern“ an den Roboter senden.'),'info');
+        return;
       }
-      zonePts=[]; zoneMode=null;
     }
-    render(); return;
+  }else if(splitMode&&splitRoom!=null){
+    splitPts.push([px,py]);
+    if(splitPts.length===2){confirmSplit();return}
   }
-  if(!splitMode||selected.size!==1) return;
-  splitPts.push([px,py]);
-  if(splitPts.length===2){
-    const [a,b]=splitPts;
-    const A=toMap(a[0],a[1]), B=toMap(b[0],b[1]);
-    const line=[A[0],A[1],B[0],B[1]];
-    post({action:'split', id:[...selected][0], line});
-    splitPts=[]; splitMode=false;
-  }
-  render();
-});
-async function post(body){
-  statusEl.textContent='Sende …';
-  try{
-    const r=await j('api/rooms/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-    statusEl.textContent=r.ok?'Befehl gesendet – Karte wird aktualisiert …':('Fehler: '+(r.error||'unbekannt'));
-    if(r.ok&&(body.action==='merge'||body.action==='split')){selected.clear();splitMode=false;splitPts=[];render()}
-    setTimeout(load,2500);
-  }catch(e){statusEl.textContent='Fehler: '+e.message}
+  applySelection();applyZoneUI();drawDraft();
 }
-$('rename').onclick=()=>{
-  if(selected.size!==1) return;
-  const id=[...selected][0];
-  const r=(data.rooms||[]).find(x=>x.id===id)||{};
-  const name=prompt('Neuer Raumname:',r.name||('Raum '+id));
-  if(name!==null&&name.trim()!=='') post({action:'rename',id,name:name.trim()});
-};
-$('merge').onclick=()=>{
-  if(selected.size!==2) return;
-  const ids=[...selected];
-  if(confirm('Räume '+ids.join(' + ')+' zusammenführen?')) post({action:'merge',ids});
-};
-$('split').onclick=()=>{ if(selected.size!==1) return; zoneMode=null; zonePts=[]; splitMode=!splitMode; splitPts=[]; render(); };
-document.querySelectorAll('button[data-zone]').forEach(b=>b.onclick=()=>{
-  splitMode=false; splitPts=[]; zonePts=[];
-  zoneMode = zoneMode===b.dataset.zone ? null : b.dataset.zone;
-  render();
+async function confirmSplit(){
+  const id=splitRoom,A=toMap(splitPts[0][0],splitPts[0][1]),B=toMap(splitPts[1][0],splitPts[1][1]);
+  drawDraft();
+  if(Math.hypot(B[0]-A[0],B[1]-A[1])<2*data.grid){splitPts=[];toast('Die beiden Punkte liegen zu dicht beieinander. Bitte erneut setzen.','warn');applySelection();drawDraft();return}
+  const ok=await ask({title:'Raum teilen?',body:['„'+roomName(id)+'“ (#'+id+') wird entlang der gezeichneten Linie in zwei Räume geteilt.','Die Karte wird auf dem Roboter geändert und lässt sich nicht einfach zurücknehmen.'],confirm:'Raum teilen',danger:true});
+  splitPts=[];
+  if(ok){splitMode=false;setTool(null);post({action:'split',id,line:[A[0],A[1],B[0],B[1]]},'Teilen')}
+  else{toast('Teilen abgebrochen, die Linie wurde verworfen.','info');applySelection();drawDraft()}
+}
+overlay.addEventListener('click',ev=>{
+  if(!data)return;
+  if(!(zoneMode||splitMode)){
+    const g=ev.target.closest&&ev.target.closest('g.room');
+    if(g)toggle(Number(g.dataset.id));
+    return;
+  }
+  const p=svgPt(ev);placePoint(p[0],p[1]);
 });
-$('zoneSave').onclick=()=>post({action:'zones',walls:zones.line,zones:zones.rect,no_mops:zones.mop,extras:zoneExtra});
-$('zoneClean').onclick=()=>{
-  if(cleanZones.length===0) return;
-  if(confirm(cleanZones.length+' Reinigungszone(n) jetzt reinigen?')) post({action:'zone_clean',areas:cleanZones});
+overlay.addEventListener('pointermove',ev=>{
+  if(!data||!(zoneMode||splitMode)||ev.pointerType==='touch')return;
+  mouse=svgPt(ev);draftSoon();
+});
+overlay.addEventListener('pointerleave',()=>{mouse=null;draftSoon()});
+overlay.addEventListener('keydown',ev=>{
+  if(!data||!(zoneMode||splitMode)||!cursor)return;
+  const step=data.width/(ev.shiftKey?20:100);
+  if(ev.key==='ArrowLeft')cursor[0]-=step;else if(ev.key==='ArrowRight')cursor[0]+=step;
+  else if(ev.key==='ArrowUp')cursor[1]-=step;else if(ev.key==='ArrowDown')cursor[1]+=step;
+  else if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();placePoint(cursor[0],cursor[1]);return}
+  else return;
+  ev.preventDefault();
+  cursor[0]=Math.max(0,Math.min(data.width,cursor[0]));cursor[1]=Math.max(0,Math.min(data.height,cursor[1]));
+  drawDraft();
+});
+overlay.addEventListener('focus',drawDraft);overlay.addEventListener('blur',drawDraft);
+
+// ---- Zoom: stufenlos 1x..8x, Fokuspunkt bleibt unter Finger bzw. Zeiger
+function zoomUi(){
+  $('zoomReset').textContent=(Math.round(zoomF*10)/10)+'×';
+  $('zoomOut').disabled=zoomF<=1.001;$('zoomIn').disabled=zoomF>=ZMAX-.001;
+}
+// Kartenanteil (mx,my) unter dem Bildschirmpunkt (cx,cy) halten, nachdem sich der Faktor aendert
+function zoomAnchor(f,mx,my,cx,cy){
+  f=Math.max(1,Math.min(ZMAX,f));
+  if(Math.abs(f-zoomF)>1e-4){zoomF=f;layoutMap();zoomUi()}
+  const r=zoomer.getBoundingClientRect();
+  viewport.scrollLeft+=r.left+mx*r.width-cx;viewport.scrollTop+=r.top+my*r.height-cy;
+}
+function fracAt(cx,cy){const r=zoomer.getBoundingClientRect();return [(cx-r.left)/r.width,(cy-r.top)/r.height]}
+function zoomAbout(f,cx,cy){const m=fracAt(cx,cy);zoomAnchor(f,m[0],m[1],cx,cy)}
+function zoomCentre(f){const r=viewport.getBoundingClientRect();zoomAbout(f,r.left+r.width/2,r.top+r.height/2)}
+$('zoomIn').onclick=()=>zoomCentre(ZOOMS.find(z=>z>zoomF*1.01)||ZMAX);
+$('zoomOut').onclick=()=>zoomCentre([...ZOOMS].reverse().find(z=>z<zoomF/1.01)||1);
+$('zoomReset').onclick=()=>zoomCentre(1);
+$('zoomOut').disabled=true;
+// Strg/Cmd + Mausrad und Trackpad-Pinch (kommt als Strg+Rad); normales Rad scrollt weiter
+viewport.addEventListener('wheel',ev=>{
+  if(!data||!(ev.ctrlKey||ev.metaKey))return;
+  ev.preventDefault();
+  const dy=Math.max(-50,Math.min(50,ev.deltaMode===1?ev.deltaY*16:ev.deltaY));
+  zoomAbout(zoomF*Math.exp(-dy*.008),ev.clientX,ev.clientY);
+},{passive:false});
+// Touch: ein Finger scrollt die Seite (Tippen bleibt Tippen), zwei Finger zoomen und verschieben,
+// Doppeltippen setzt auf 1x zurueck (nicht beim Zeichnen: dort sind es zwei Punkte)
+let vel=0,flingRaf=0,lastTap=null,lastMove=0;
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+function pageScroll(dy,t){
+  cancelAnimationFrame(flingRaf);
+  document.scrollingElement.scrollTop-=dy;
+  const dt=Math.max(1,t-lastMove);vel=lastMove&&dt<80?.6*vel+.4*(dy/dt):0;lastMove=t;
+}
+function pageFling(){
+  lastMove=0;if(reduced.matches||Math.abs(vel)<.15){vel=0;return}
+  let last=performance.now();
+  const step=now=>{const dt=Math.min(40,now-last);last=now;document.scrollingElement.scrollTop-=vel*dt;vel*=Math.pow(.95,dt/16);
+    if(Math.abs(vel)>.03)flingRaf=requestAnimationFrame(step);else vel=0};
+  flingRaf=requestAnimationFrame(step);
+}
+function doubleTap(x,y){
+  const n=performance.now();
+  if(lastTap&&n-lastTap.t<320&&Math.hypot(x-lastTap.x,y-lastTap.y)<30){
+    lastTap=null;
+    if(!(zoneMode||splitMode)&&zoomF>1.001){noClick=true;zoomCentre(1)}
+    return;
+  }
+  lastTap={t:n,x,y};
+}
+const tp=new Map();let tg=null,noClick=false;
+const tmid=()=>{const a=[...tp.values()];return a.length<2?null:{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)||1}};
+function tgStart(){
+  const m=tmid();
+  if(m){const f=fracAt(m.x,m.y);tg={k:2,d:m.d,f0:zoomF,mx:f[0],my:f[1]};noClick=true}
+  else if(tp.size===1){const q=[...tp.values()][0];tg={k:1,x:q.x,y:q.y,sx:q.x,sy:q.y,t0:performance.now(),moved:false}}
+  else tg=null;
+}
+viewport.addEventListener('pointerdown',ev=>{
+  if(ev.pointerType!=='touch'||!data)return;
+  if(!tp.size){noClick=false;cancelAnimationFrame(flingRaf);vel=0}
+  tp.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});tgStart();
+});
+viewport.addEventListener('pointermove',ev=>{
+  const q=tp.get(ev.pointerId);if(!q||!tg)return;
+  q.x=ev.clientX;q.y=ev.clientY;
+  if(tg.k===2){const m=tmid();if(m)zoomAnchor(tg.f0*m.d/tg.d,tg.mx,tg.my,m.x,m.y)}
+  else{
+    const dx=q.x-tg.x,dy=q.y-tg.y;
+    if(!tg.moved&&Math.hypot(dx,dy)<8)return;
+    tg.moved=noClick=true;pageScroll(dy,ev.timeStamp);tg.x=q.x;tg.y=q.y;
+  }
+});
+const tpEnd=ev=>{
+  if(!tp.has(ev.pointerId))return;
+  const one=tp.size===1&&tg&&tg.k===1&&!tg.moved&&ev.type==='pointerup'&&performance.now()-tg.t0<350;
+  const fling=tp.size===1&&tg&&tg.k===1&&tg.moved&&ev.type==='pointerup';
+  tp.delete(ev.pointerId);tgStart();if(tg&&tg.k===1)tg.moved=true;
+  if(!tp.size)setTimeout(()=>{noClick=false},350);
+  if(fling)pageFling();
+  if(one)doubleTap(ev.clientX,ev.clientY);
 };
-$('zoneClear').onclick=()=>{
-  if(!confirm('Alle gespeicherten Zonen auf der Karte löschen?')) return;
-  zones={line:[],rect:[],mop:[]}; cleanZones=[]; zonePts=[]; zoneMode=null;
-  render();
-  post({action:'zones',walls:[],zones:[],no_mops:[],extras:zoneExtra});
-};
-$('clean').onclick=()=>{
-  if(selected.size===0) return;
-  const ids=[...selected];
-  if(confirm('Räume '+ids.join(', ')+' jetzt reinigen?')) post({action:'clean',ids});
-};
-$('request').onclick=async()=>{
+viewport.addEventListener('pointerup',tpEnd);viewport.addEventListener('pointercancel',tpEnd);
+window.addEventListener('blur',()=>{tp.clear();tg=null});
+viewport.addEventListener('click',ev=>{if(noClick){ev.stopPropagation();ev.preventDefault();noClick=false}},true);
+let rz=0;new ResizeObserver(()=>{cancelAnimationFrame(rz);rz=requestAnimationFrame(layoutMap)}).observe(viewport);
+
+// ---- Befehle
+function stateSig(){return mapVer+'|'+roomsSig+'|'+JSON.stringify((data&&data.zones)||{})}
+function startPending(){pending={sig:stateSig(),until:Date.now()+25000};$('sync').hidden=false;poller.now()}
+function checkPending(){
+  if(!pending)return;
+  if(stateSig()!==pending.sig){
+    pending=null;$('sync').hidden=true;holdZones=0;
+    if(!zonesDirty){syncZones();render()}
+    toast('Karte aktualisiert.');
+  }else if(Date.now()>pending.until){
+    pending=null;$('sync').hidden=true;holdZones=0;
+    toast('Der Roboter hat noch keine neue Karte geliefert. „Karte anfordern“ fragt sie erneut ab.','warn');
+  }
+}
+async function post(body,label){
+  inflight=true;applySelection();applyZoneUI();
+  try{
+    const r=await j('api/rooms/action',POST(body));
+    if(!r.ok)throw new Error(r.error||'unbekannt');
+    if(body.action==='merge'||body.action==='split'){selected.clear();splitMode=false;splitPts=[]}
+    if(['merge','split','rename','zones','request_map'].includes(body.action)){toast(label+': an den Roboter gesendet. Die Karte aktualisiert sich, sobald er antwortet.');startPending()}
+    else toast(label+': an den Roboter gesendet.');
+    return true;
+  }catch(e){
+    toast(label+' fehlgeschlagen: '+e.message,'err');return false;
+  }finally{inflight=false;render()}
+}
+function requestMap(){
   const frame=JSON.stringify({req_type:1,frame_type:'I',force_type:1,time:Date.now()});
-  await post({action:'request_map',frame});
+  return post({action:'request_map',frame},'Karte anfordern');
+}
+const settings=()=>'Saugstärke '+(robotState.suction||'–')+', Wassermenge '+(robotState.water||'–');
+$('clean').onclick=async()=>{
+  if(selected.size===0)return;
+  const ids=[...selected];
+  const ok=await ask({title:plural(ids.length,'Raum','Räume')+' reinigen?',body:[ids.map(roomName).join(', '),'Es gelten die aktuellen Einstellungen des Roboters: '+settings()+'.'],confirm:'Reinigung starten'});
+  if(ok)post({action:'clean',ids},'Raumreinigung');
 };
-$('backup').onclick=()=>post({action:'backup_map'});
-$('fastmap').onclick=()=>{
-  if(confirm('Schnellkartierung starten?')) post({action:'fast_map'});
+async function renameRoom(id){
+  const name=await ask({title:'Raum umbenennen',input:{label:'Neuer Raumname',value:roomName(id)},confirm:'Umbenennen'});
+  if(name)post({action:'rename',id,name},'Umbenennen');
+}
+function startSplit(id,viaKeyboard){
+  if(splitMode&&splitRoom===id){setTool(null);return}
+  selected.clear();selected.add(id);
+  setTool('split',viaKeyboard,id);
+}
+$('merge').onclick=async()=>{
+  if(selected.size!==2)return;
+  const ids=[...selected];
+  const ok=await ask({title:'Räume zusammenführen?',body:['„'+roomName(ids[0])+'“ (#'+ids[0]+') und „'+roomName(ids[1])+'“ (#'+ids[1]+') werden zu einem Raum.','Die Karte wird auf dem Roboter geändert und lässt sich nicht einfach zurücknehmen.'],confirm:'Zusammenführen',danger:true});
+  if(ok)post({action:'merge',ids},'Zusammenführen');
 };
-$('reload').onclick=()=>load(true);
-load(true); setInterval(()=>load(false),5000);
-</script></body></html>"""
+document.querySelectorAll('button[data-zone]').forEach(b=>b.onclick=ev=>setTool(zoneMode===b.dataset.zone?null:b.dataset.zone,ev.detail===0));
+$('zoneSave').onclick=async()=>{
+  const ok=await ask({title:'Zonen an den Roboter senden?',body:[[plural(zones.rect.length,'Sperrzone','Sperrzonen'),plural(zones.mop.length,'Wisch-Verbot','Wisch-Verbote'),plural(zones.line.length,'virtuelle Wand','virtuelle Wände')].join(', ')+'.','Die Zonen auf dem Roboter werden durch diese Liste ersetzt.'],confirm:'Zonen senden'});
+  if(!ok)return;
+  if(await post({action:'zones',walls:zones.line,zones:zones.rect,no_mops:zones.mop,extras:zoneExtra},'Zonen speichern')){zonesDirty=false;holdZones=Date.now()+25000;render()}
+};
+$('zoneClean').onclick=async()=>{
+  if(cleanZones.length===0)return;
+  const ok=await ask({title:plural(cleanZones.length,'Reinigungszone','Reinigungszonen')+' reinigen?',body:['Es gelten die aktuellen Einstellungen des Roboters: '+settings()+'.'],confirm:'Reinigung starten'});
+  if(ok)post({action:'zone_clean',areas:cleanZones},'Zonenreinigung');
+};
+$('zoneClear').onclick=async()=>{
+  const ok=await ask({title:'Alle Zonen löschen?',body:['Sperrzonen, Wisch-Verbote und virtuelle Wände werden entfernt. Dazu wird sofort eine leere Zonenliste an den Roboter gesendet.'],confirm:'Alle Zonen löschen',danger:true});
+  if(!ok)return;
+  if(await post({action:'zones',walls:[],zones:[],no_mops:[],extras:zoneExtra},'Zonen löschen')){
+    zones={line:[],rect:[],mop:[]};cleanZones=[];zonesDirty=false;holdZones=Date.now()+25000;zkey='';setTool(null);render();renderZoneList();
+  }
+};
+$('request').onclick=requestMap;
+$('backup').onclick=()=>post({action:'backup_map'},'Karte sichern');
+$('fastmap').onclick=async()=>{
+  const ok=await ask({title:'Schnellkartierung starten?',body:['Der Roboter startet eine Schnellkartierung und fährt dafür los.'],confirm:'Schnellkartierung starten'});
+  if(ok)post({action:'fast_map'},'Schnellkartierung');
+};
+$('reload').onclick=async()=>{
+  if(zonesDirty){
+    const ok=await ask({title:'Ungesendete Zonen verwerfen?',body:['Beim Aktualisieren werden die Zonen vom Roboter neu geladen. Deine Änderungen gehen verloren.'],confirm:'Verwerfen und aktualisieren',danger:true});
+    if(!ok)return;
+  }
+  setTool(null);load(true);
+};
+
+// ---- Tabs (Pfeiltasten, Pos1/Ende)
+const tabs=[...document.querySelectorAll('[role=tab]')];
+function selectTab(t,focus){
+  tabs.forEach(x=>{const on=x===t;x.setAttribute('aria-selected',on);x.tabIndex=on?0:-1;$(x.getAttribute('aria-controls')).hidden=!on});
+  if(focus)t.focus();
+}
+tabs.forEach((t,i)=>{
+  t.onclick=()=>selectTab(t);
+  t.onkeydown=e=>{
+    let n=-1;
+    if(e.key==='ArrowRight')n=(i+1)%tabs.length;else if(e.key==='ArrowLeft')n=(i-1+tabs.length)%tabs.length;
+    else if(e.key==='Home')n=0;else if(e.key==='End')n=tabs.length-1;
+    if(n>=0){e.preventDefault();selectTab(tabs[n],true)}
+  };
+});
+
+// ---- Start
+applySelection();applyZoneUI();
+load(true);
+const poller=poll(()=>load(false),()=>pending?2000:5000,true);
+poll(async()=>{
+  try{const s=await j('api/state?t='+Date.now());robotState=s;setConn(s,false);setText($('ver'),s.version?'v'+s.version:'');put($('offlineAlert'),'hidden',!!s.online)}
+  catch(e){setConn(null,true)}
+},5000);
+"""
+
+ROOMS_PAGE = _build_page("Karte &amp; Räume – Dreame Local", "rooms-page", "rooms", _ROOMS_CSS, _ROOMS_BODY, _ROOMS_JS)
 
 
 @web.middleware

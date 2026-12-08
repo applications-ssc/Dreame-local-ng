@@ -212,6 +212,9 @@ Kartenbereich, unabhängig von der HA-Karte:
   aufziehen, speichern und eine Zonenreinigung starten
 - **Karte anfordern**, **Karte sichern** und **Schnellkartierung**
 - Start/Pause/Stop, Saugstufe, Wassermenge und Modus auf der Hauptseite
+- Stufenloser Zoom für große Karten (Pinch, Strg/Cmd + Mausrad, Knöpfe; zwei Finger verschieben die Karte, ein Finger scrollt die Seite, Doppeltippen setzt auf 1× zurück), Tastaturbedienung (Linien und Zonen lassen sich auch mit den
+  Pfeiltasten setzen), helles/dunkles Design und Bestätigungsdialoge vor
+  Zusammenführen, Teilen und dem Senden oder Löschen von Zonen
 
 Die Raum-/Zonenbefehle nutzen dieselbe `UPDATE_MAP_DATA`-Action
 (`siid 6, aiid 2`) wie die Dreame-Integration. Die HA-Karte ist damit für
