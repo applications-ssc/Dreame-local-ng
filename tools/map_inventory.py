@@ -2,6 +2,8 @@
 """Karten-Inventar eines Upload-Verzeichnisses (Slots 9 und 9.frame).
 
 Aufruf: python3 tools/map_inventory.py /data/uploads/ali_dreame/<uid>/<did>
+        python3 tools/map_inventory.py /data/map_archive/<did>
+        python3 tools/map_inventory.py --keys <Datei>   (alle JSON-Schluessel einer Karte)
 Gibt pro Karte Map-ID, Frame-Typ, Groesse, ris/fsm/rpur und Raumanzahl aus.
 Keine Zugangsdaten; nur Karten-Metadaten.
 """
@@ -28,7 +30,7 @@ def decode(blob):
         "frame_type": chr(raw[4]) if 32 < raw[4] < 127 else raw[4],
         "size": f"{w}x{h}",
         "ris": info.get("ris"), "fsm": info.get("fsm"), "rpur": info.get("rpur"),
-        "pixel": pixels, "json_keys": sorted(info)[:25],
+        "pixel": pixels, "json_keys": sorted(info),
         "rooms": len(rooms) if isinstance(rooms, (dict, list)) else None,
     }
 
@@ -48,6 +50,52 @@ def main(root):
     g = root / "9.frame"
     if g.is_file():
         print("9.frame:", decode(g.read_text()))
+
+
+def describe_value(v, depth=0):
+    """Kurzbeschreibung eines JSON-Werts: Typ, Laenge, kleine Werte im Klartext."""
+    if isinstance(v, dict):
+        inner = ", ".join(f"{k}: {describe_value(x, depth + 1)}" for k, x in list(v.items())[:12]) if depth < 2 else "..."
+        return f"dict[{len(v)}]{{{inner}}}"
+    if isinstance(v, list):
+        return f"list[{len(v)}]" + (f" z.B. {describe_value(v[0], depth + 1)}" if v and depth < 2 else "")
+    if isinstance(v, str):
+        return f"str[{len(v)}]" if len(v) > 40 else repr(v)
+    return repr(v)
+
+
+def keys(path):
+    """Alle JSON-Schluessel einer Karten-Datei (Slot 9, 9.frame, Archiv *.bin) mit Werte-Kurzform."""
+    raw = Path(path).read_bytes()
+    try:
+        import bz2
+        raw = bz2.decompress(raw)
+        print("bzip2 entpackt:", len(raw), "Byte")
+    except Exception:
+        pass
+    try:
+        data = json.loads(raw)
+        print("JSON:", describe_value(data))
+        for e in (data.get("mapstr") or []) if isinstance(data, dict) else []:
+            blob = e.get("map")
+            if blob:
+                print("  mapstr-Eintrag:", {k: v for k, v in e.items() if k != "map"})
+                keys_of_frame(blob)
+        return
+    except Exception:
+        pass
+    keys_of_frame(raw.decode(errors="replace"))
+
+
+def keys_of_frame(blob):
+    t = blob.strip().replace("_", "/").replace("-", "+")
+    raw = zlib.decompress(base64.b64decode(t + "=" * (-len(t) % 4)))
+    w = int.from_bytes(raw[19:21], "little")
+    h = int.from_bytes(raw[21:23], "little")
+    info = json.loads(raw[27 + w * h:].decode("utf8"))
+    print(f"  Karten-Frame {w}x{h}, JSON-Schluessel ({len(info)}):")
+    for k in sorted(info):
+        print(f"    {k}: {describe_value(info[k])}")
 
 
 def archive(path):
@@ -71,4 +119,8 @@ def archive(path):
 
 
 if __name__ == "__main__":
-    (archive if "map_archive" in sys.argv[1] else main)(sys.argv[1])
+    arg = sys.argv[1]
+    if len(sys.argv) > 2 and sys.argv[1] == "--keys":
+        keys(sys.argv[2])
+    else:
+        (archive if "map_archive" in arg else main)(arg)
