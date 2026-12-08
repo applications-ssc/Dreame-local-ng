@@ -19,12 +19,16 @@ def decode(blob):
     except Exception:
         info = {}
     rooms = info.get("seg_inf") or {}
+    from collections import Counter
+    pix = Counter(raw[27:27 + w * h])
+    pixels = {"n_werte": len(pix), "haeufigste": [v for v, _ in pix.most_common(12)]}
     return {
         "map_id": int.from_bytes(raw[0:2], "little"),
         "frame_id": int.from_bytes(raw[2:4], "little"),
         "frame_type": chr(raw[4]) if 32 < raw[4] < 127 else raw[4],
         "size": f"{w}x{h}",
         "ris": info.get("ris"), "fsm": info.get("fsm"), "rpur": info.get("rpur"),
+        "pixel": pixels, "json_keys": sorted(info)[:25],
         "rooms": len(rooms) if isinstance(rooms, (dict, list)) else None,
     }
 
