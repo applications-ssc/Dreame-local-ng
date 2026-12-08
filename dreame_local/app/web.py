@@ -17,6 +17,7 @@ from aiohttp import web
 import events
 from device import Device, MODE, SUCTION, WATER, upload_root
 import backups
+import roomattrs
 from mapview import render_png, room_bboxes
 
 log = logging.getLogger("web")
@@ -529,6 +530,7 @@ body.rooms-page{min-height:100vh}
 .roomlist{display:grid;gap:.2rem}
 .roomlist li{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem}
 .roomlist .btn.sm{flex:none;padding-inline:.55rem}
+.rattr{flex:1 1 100%;padding:0 .6rem .35rem 1.6rem;font-size:.8125rem;color:var(--muted);overflow-wrap:anywhere}
 .rbtn{display:grid;grid-template-columns:auto 1fr auto 1.25rem;align-items:center;gap:.6rem;flex:1 1 9rem;min-width:0;min-height:2.75rem;padding:.35rem .7rem;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color .12s}
 .rbtn:hover{background:var(--surface-2)}
 .rbtn[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
@@ -724,7 +726,7 @@ function pruneSelection(sel,rooms){const ids=new Set((rooms||[]).map(r=>r.id));f
 function render(){
   if(!data) return;
   pruneSelection(selected,data.rooms);
-  const rs=(data.rooms||[]).map(r=>r.id+':'+(r.name||'')+':'+(r.color||'')+':'+r.bbox.join(',')).join('|');
+  const rs=(data.rooms||[]).map(r=>r.id+':'+(r.name||'')+':'+(r.color||'')+':'+r.bbox.join(',')+':'+JSON.stringify(r.attrs||{})).join('|');
   if(rs!==roomsSig){roomsSig=rs;buildRooms()}
   drawPath();drawRobot();
   if(drawZones())renderZoneList();
@@ -753,7 +755,12 @@ function buildRooms(){
     };
     const ren=act('rename','edit','umbenennen');
     ren.onclick=()=>renameRoom(r.id);
-    li.append(btn,ren);lf.append(li);
+    li.append(btn,ren);
+    const at=r.attrs||{},parts=[];
+    if(at.floor)parts.push(at.floor+(at.direction&&at.floor==='Holz'?' ('+at.direction+')':''));
+    for(const x of at.settings||[])parts.push(x.label+' '+x.value+(x.sure?'':' (?)'));
+    if(parts.length){const d=document.createElement('div');d.className='rattr';d.textContent=parts.join(' · ');d.title='(?) = Zuordnung noch nicht belegt';li.append(d)}
+    lf.append(li);
     roomEls.set(r.id,{r,g,t,btn,ren,li,txt:null,on:false});
   }
   gRooms.append(gf);listEl.append(lf);
@@ -1701,6 +1708,32 @@ class Web:
         except OSError:
             pass
 
+    def _cleanset(self):
+        """cleanset aus dem neuesten Live-/Protokoll-Frame (Slot 0 oder 1); None, wenn keiner da ist."""
+        root = upload_root(self.data_dir, self.dev.uid, self.dev.did)
+        best = None
+        for name in ("0", "1"):
+            try:
+                st = (root / name).stat()
+            except OSError:
+                continue
+            if best is None or st.st_mtime_ns > best[0]:
+                best = (st.st_mtime_ns, st.st_size, root / name)
+        if best is None:
+            return None
+        key = (str(best[2]), best[0], best[1])
+        if getattr(self, "_cleanset_key", None) == key:
+            return self._cleanset_val
+        value = None
+        try:
+            decoded = self._decode_map_text(best[2].read_text(errors="replace"))
+            if decoded:
+                value = decoded[3].get("cleanset")
+        except Exception:
+            value = None
+        self._cleanset_key, self._cleanset_val = key, value
+        return value
+
     def _room_list(self, m):
         raw, width, height = m["raw"], m["width"], m["height"]
         origin_x, origin_y = m["origin"][0], m["origin"][1]
@@ -1711,6 +1744,10 @@ class Web:
         if bboxes is None:
             bboxes = m["_bboxes"] = room_bboxes(img, width, height)
         palette = ['#4c78a8', '#f58518', '#54a24b', '#b279a2', '#72b7b2', '#e45756', '#9d755d', '#bab0ac']
+        try:
+            attrs = roomattrs.room_attributes(m.get("info") or {}, self._cleanset())
+        except Exception:
+            attrs = {}
         rooms = []
         for rid, b in sorted(bboxes.items()):
             # Rohbild ist von unten nach oben gespeichert; die Integration
@@ -1719,7 +1756,8 @@ class Web:
             display_bbox = [b[0], height - 1 - b[3], b[2], height - 1 - b[1]]
             rooms.append({
                 "id": rid,
-                "name": names.get(str(rid)) or f"Raum {rid}",
+                "attrs": attrs.get(rid) or {},
+                "name": names.get(str(rid)) or (attrs.get(rid) or {}).get("name") or f"Raum {rid}",
                 "color": palette[(rid - 1) % len(palette)],
                 "bbox": display_bbox,
                 "center": [(display_bbox[0] + display_bbox[2]) / 2, (display_bbox[1] + display_bbox[3]) / 2],
