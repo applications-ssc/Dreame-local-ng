@@ -46,5 +46,25 @@ def main(root):
         print("9.frame:", decode(g.read_text()))
 
 
+def archive(path):
+    """Archiv-Ordner (/data/map_archive/<did>): pro Slot neuester Stand, Art und Groesse."""
+    for slot in sorted(Path(path).iterdir(), key=lambda p: (len(p.name), p.name)):
+        files = sorted(slot.glob("*.bin"))
+        if not files:
+            continue
+        raw = files[-1].read_bytes()
+        kind = "?"
+        try:
+            d = json.loads(raw)
+            kind = "JSON " + (f"Schluessel {sorted(d)[:6]}" if isinstance(d, dict) else f"Liste[{len(d)}]")
+        except Exception:
+            try:
+                info = decode(raw.decode())
+                kind = f"Karten-Frame {info}"
+            except Exception:
+                kind = f"Binaer/Text, Anfang: {raw[:40]!r}"
+        print(f"Slot {slot.name}: {len(files)} Staende, neuester {len(raw)} Byte, {kind}")
+
+
 if __name__ == "__main__":
-    main(sys.argv[1])
+    (archive if "map_archive" in sys.argv[1] else main)(sys.argv[1])
