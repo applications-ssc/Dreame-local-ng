@@ -74,6 +74,8 @@ class UiStructureTests(unittest.TestCase):
         self.assertIn("addEventListener('pointerdown'", SRC)  # Touch: Pinch und Ziehen
         self.assertIn("touch-action:none", SRC)
         self.assertIn("ZMAX", SRC)
+        self.assertIn("function doubleTap", SRC)  # Doppeltippen: zurueck auf 1x
+        self.assertIn("function pageScroll", SRC)  # ein Finger scrollt die Seite
 
 
 if __name__ == "__main__":

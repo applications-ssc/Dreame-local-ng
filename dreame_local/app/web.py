@@ -1072,18 +1072,42 @@ viewport.addEventListener('wheel',ev=>{
   const dy=Math.max(-50,Math.min(50,ev.deltaMode===1?ev.deltaY*16:ev.deltaY));
   zoomAbout(zoomF*Math.exp(-dy*.008),ev.clientX,ev.clientY);
 },{passive:false});
-// Touch: ein Finger zieht die Karte (Tippen bleibt Tippen), zwei Finger zoomen und verschieben
+// Touch: ein Finger scrollt die Seite (Tippen bleibt Tippen), zwei Finger zoomen und verschieben,
+// Doppeltippen setzt auf 1x zurueck (nicht beim Zeichnen: dort sind es zwei Punkte)
+let vel=0,flingRaf=0,lastTap=null,lastMove=0;
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+function pageScroll(dy,t){
+  cancelAnimationFrame(flingRaf);
+  document.scrollingElement.scrollTop-=dy;
+  const dt=Math.max(1,t-lastMove);vel=lastMove&&dt<80?.6*vel+.4*(dy/dt):0;lastMove=t;
+}
+function pageFling(){
+  lastMove=0;if(reduced.matches||Math.abs(vel)<.15){vel=0;return}
+  let last=performance.now();
+  const step=now=>{const dt=Math.min(40,now-last);last=now;document.scrollingElement.scrollTop-=vel*dt;vel*=Math.pow(.95,dt/16);
+    if(Math.abs(vel)>.03)flingRaf=requestAnimationFrame(step);else vel=0};
+  flingRaf=requestAnimationFrame(step);
+}
+function doubleTap(x,y){
+  const n=performance.now();
+  if(lastTap&&n-lastTap.t<320&&Math.hypot(x-lastTap.x,y-lastTap.y)<30){
+    lastTap=null;
+    if(!(zoneMode||splitMode)&&zoomF>1.001){noClick=true;zoomCentre(1)}
+    return;
+  }
+  lastTap={t:n,x,y};
+}
 const tp=new Map();let tg=null,noClick=false;
 const tmid=()=>{const a=[...tp.values()];return a.length<2?null:{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)||1}};
 function tgStart(){
   const m=tmid();
   if(m){const f=fracAt(m.x,m.y);tg={k:2,d:m.d,f0:zoomF,mx:f[0],my:f[1]};noClick=true}
-  else if(tp.size===1){const q=[...tp.values()][0];tg={k:1,x:q.x,y:q.y,moved:false}}
+  else if(tp.size===1){const q=[...tp.values()][0];tg={k:1,x:q.x,y:q.y,sx:q.x,sy:q.y,t0:performance.now(),moved:false}}
   else tg=null;
 }
 viewport.addEventListener('pointerdown',ev=>{
   if(ev.pointerType!=='touch'||!data)return;
-  if(!tp.size)noClick=false;
+  if(!tp.size){noClick=false;cancelAnimationFrame(flingRaf);vel=0}
   tp.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});tgStart();
 });
 viewport.addEventListener('pointermove',ev=>{
@@ -1093,10 +1117,18 @@ viewport.addEventListener('pointermove',ev=>{
   else{
     const dx=q.x-tg.x,dy=q.y-tg.y;
     if(!tg.moved&&Math.hypot(dx,dy)<8)return;
-    tg.moved=noClick=true;viewport.scrollLeft-=dx;viewport.scrollTop-=dy;tg.x=q.x;tg.y=q.y;
+    tg.moved=noClick=true;pageScroll(dy,ev.timeStamp);tg.x=q.x;tg.y=q.y;
   }
 });
-const tpEnd=ev=>{if(!tp.delete(ev.pointerId))return;tgStart();if(tg&&tg.k===1)tg.moved=true;if(!tp.size)setTimeout(()=>{noClick=false},350)};
+const tpEnd=ev=>{
+  if(!tp.has(ev.pointerId))return;
+  const one=tp.size===1&&tg&&tg.k===1&&!tg.moved&&ev.type==='pointerup'&&performance.now()-tg.t0<350;
+  const fling=tp.size===1&&tg&&tg.k===1&&tg.moved&&ev.type==='pointerup';
+  tp.delete(ev.pointerId);tgStart();if(tg&&tg.k===1)tg.moved=true;
+  if(!tp.size)setTimeout(()=>{noClick=false},350);
+  if(fling)pageFling();
+  if(one)doubleTap(ev.clientX,ev.clientY);
+};
 viewport.addEventListener('pointerup',tpEnd);viewport.addEventListener('pointercancel',tpEnd);
 window.addEventListener('blur',()=>{tp.clear();tg=null});
 viewport.addEventListener('click',ev=>{if(noClick){ev.stopPropagation();ev.preventDefault();noClick=false}},true);
