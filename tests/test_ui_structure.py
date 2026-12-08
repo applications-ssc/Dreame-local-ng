@@ -1,0 +1,65 @@
+"""Strukturregeln der Web-UI (ohne aiohttp, wie test_ui_selects per Quelltext gelesen)."""
+from pathlib import Path
+import re
+import unittest
+
+SRC = (Path(__file__).resolve().parents[1] / "dreame_local" / "app" / "web.py").read_text()
+
+# ids, auf die Bedienung, Tests und Doku zugreifen: duerfen beim Umbau nicht verschwinden
+HOME_IDS = ["suction", "water", "mode", "refresh", "mapreq", "mapcheck", "log"]
+HOME_CMDS = ["start", "pause", "stop", "return_to_base", "locate"]
+ROOMS_IDS = ["mapimg", "overlay", "roomlist", "rename", "merge", "split", "clean", "reload", "request",
+             "backup", "fastmap", "zoneSave", "zoneClean", "zoneClear"]
+
+
+class UiStructureTests(unittest.TestCase):
+    def test_no_external_resources(self):
+        # Keine CDN-Schriften/-Skripte: nur data:-, relative und Namespace-URLs.
+        urls = re.findall(r"""(?:src|href)=["'](https?:[^"']+)""", SRC)
+        urls += re.findall(r"@import\s+url\(\s*['\"]?(https?:[^)'\"]+)", SRC)
+        self.assertEqual(urls, [])
+
+    def test_urls_are_relative(self):
+        # Reverse-Proxy/Ingress: fetch('api/...') statt fetch('/api/...'), keine absoluten Seitenlinks.
+        self.assertEqual(re.findall(r"""(?:j|fetch)\(\s*['"`]/""", SRC), [])
+        self.assertEqual(re.findall(r"""(?:href|src|action)=["']/(?!/)""", SRC), [])
+        for endpoint in ("api/state", "api/diagnostics", "api/mapcheck", "api/command", "api/rooms", "api/rooms/action", "api/map.png"):
+            self.assertIn(f"'{endpoint}", SRC)
+
+    def test_required_controls_exist(self):
+        for ident in HOME_IDS + ROOMS_IDS:
+            self.assertRegex(SRC, rf'id="{ident}"', ident)
+        for cmd in HOME_CMDS:
+            self.assertIn(f'data-cmd="{cmd}"', SRC)
+        for zone in ("nogo", "nomop", "wall", "clean"):
+            self.assertIn(f'data-zone="{zone}"', SRC)
+
+    def test_selects_have_visible_labels(self):
+        for select in ("suction", "water", "mode"):
+            self.assertRegex(SRC, rf'<label for="{select}">')
+
+    def test_mode_select_is_rebuilt_from_mode_options(self):
+        self.assertIn("s.mode_options", SRC)
+        self.assertIn("modeSel.dataset.opts", SRC)
+
+    def test_map_image_reloaded_only_on_version_change(self):
+        self.assertRegex(SRC, r"if\(ver!==mapVer\)\{mapVer=ver;[^}]*img\.src=")
+        self.assertEqual(SRC.count("img.src="), 1)
+
+    def test_destructive_actions_use_confirmation_dialog(self):
+        for call in ("title:'Räume zusammenführen?'", "title:'Raum teilen?'", "title:'Zonen an den Roboter senden?'",
+                     "title:'Alle Zonen löschen?'"):
+            self.assertIn(call, SRC)
+        self.assertNotRegex(SRC, r"\bconfirm\(|\bprompt\(|\balert\(")
+
+    def test_reduced_motion_respected(self):
+        self.assertIn("prefers-reduced-motion:reduce", SRC)
+
+    def test_dark_and_light_themes(self):
+        self.assertIn("prefers-color-scheme:dark", SRC)
+        self.assertIn("[data-theme=dark]", SRC)
+        self.assertIn("[data-theme=light]", SRC)
+
+
+if __name__ == "__main__":
+    unittest.main()
