@@ -34,13 +34,13 @@ class UiStructureTests(unittest.TestCase):
         for zone in ("nogo", "nomop", "wall", "clean"):
             self.assertIn(f'data-zone="{zone}"', SRC)
 
-    def test_rename_and_split_are_per_room_actions(self):
-        # Umbenennen/Teilen sitzen in jeder Zeile der Raumliste, nicht in der globalen Aktionsleiste.
-        self.assertIn("b.dataset.act=kind", SRC)
+    def test_rename_per_room_split_in_actionbar(self):
+        # Umbenennen sitzt in jeder Zeile der Raumliste; Teilen steht vor Zusammenfuehren in der Aktionsleiste.
         self.assertIn("act('rename','edit','umbenennen')", SRC)
-        self.assertIn("act('split','split','teilen')", SRC)
+        self.assertNotIn("act('split'", SRC)
         self.assertNotIn('id="rename"', SRC)
-        self.assertNotIn('id="split"', SRC)
+        self.assertLess(SRC.index('id="split"'), SRC.index('id="merge"'))
+        self.assertLess(SRC.index('id="clean"'), SRC.index('id="split"'))
 
     def test_selects_have_visible_labels(self):
         for select in ("suction", "water", "mode"):

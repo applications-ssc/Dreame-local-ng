@@ -533,9 +533,10 @@ body.rooms-page{min-height:100vh}
 .stage-msg{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:.6rem;padding:1.25rem;text-align:center;border:1px dashed var(--line-strong);border-radius:var(--r);background:var(--surface)}
 .stage-msg h2{font-size:1.0625rem;text-wrap:balance}
 .stage-msg p{color:var(--muted);max-width:28rem;overflow-wrap:anywhere}
-.actionbar{display:flex;flex-wrap:wrap;gap:.4rem}
-.actionbar .btn{flex:1 1 auto;min-width:0;padding-inline:.6rem;overflow-wrap:anywhere}
-@media (min-width:34rem){.actionbar .btn{flex:0 0 auto;white-space:nowrap}}
+.actionbar{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem}
+.actionbar .grp{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.4rem;margin-left:auto}
+.actionbar .btn{flex:0 1 auto;min-width:0;padding-inline:.6rem;overflow-wrap:anywhere}
+@media (min-width:24rem){.actionbar .btn{white-space:nowrap}}
 @media (max-height:34rem) and (orientation:landscape){.stage{position:static}.stage-body{height:75dvh}}
 
 #overlay{--u:1;position:absolute;inset:0;width:100%;height:100%;touch-action:none}
@@ -638,7 +639,10 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
   </div>
   <div class="actionbar" id="actionbar" role="toolbar" aria-label="Raumaktionen" aria-describedby="hint">
     <button type="button" class="btn primary" id="clean" disabled>@@i:play@@Räume reinigen</button>
-    <button type="button" class="btn" id="merge" disabled>@@i:merge@@Zusammenführen</button>
+    <div class="grp">
+      <button type="button" class="btn" id="split" aria-pressed="false" disabled>@@i:split@@Teilen</button>
+      <button type="button" class="btn" id="merge" disabled>@@i:merge@@Zusammenführen</button>
+    </div>
   </div>
 </section>
 
@@ -795,11 +799,10 @@ function buildRooms(){
       const b=document.createElement('button');b.type='button';b.className='btn sm quiet';b.dataset.act=kind;b.dataset.id=r.id;
       b.setAttribute('aria-label','„'+name+'“ '+label);b.title=label;b.innerHTML=ICON(icon);return b;
     };
-    const ren=act('rename','edit','umbenennen'),spl=act('split','split','teilen');
+    const ren=act('rename','edit','umbenennen');
     ren.onclick=()=>renameRoom(r.id);
-    spl.onclick=ev=>startSplit(r.id,ev.detail===0);
-    li.append(btn,ren,spl);lf.append(li);
-    roomEls.set(r.id,{r,g,t,btn,ren,spl,li,txt:null,on:false});
+    li.append(btn,ren);lf.append(li);
+    roomEls.set(r.id,{r,g,t,btn,ren,li,txt:null,on:false});
   }
   gRooms.append(gf);listEl.append(lf);
   renderLists();fitLabels();applyFilter();
@@ -913,20 +916,19 @@ function applySelection(){
   }
   put($('merge'),'disabled',off||!data||n!==2);
   put($('clean'),'disabled',off||!data||n===0);
-  for(const [id,e] of roomEls){
-    put(e.ren,'disabled',off);put(e.spl,'disabled',off);
-    const act=splitMode&&splitRoom===id;
-    attr(e.spl,'aria-pressed',act);attr(e.spl,'title',act?'Teilen abbrechen':'teilen');
-  }
+  for(const e of roomEls.values())put(e.ren,'disabled',off);
+  put($('split'),'disabled',off||!data||(n!==1&&!splitMode));
+  attr($('split'),'aria-pressed',splitMode);
   let tool='';
   if(splitMode)tool='Raum teilen: '+(splitPts.length?'zweiten':'ersten')+' Punkt der Linie setzen ('+(splitPts.length+1)+'/2).';
   else if(zoneMode)tool=ZONE_NAMES[zoneMode]+': '+(zonePts.length?'zweiten':'ersten')+' Punkt setzen ('+(zonePts.length+1)+'/2).';
   if(data||tool)setText($('maphint'),tool||(n?plural(n,'Raum','Räume')+' ausgewählt':'Räume antippen, um sie auszuwählen'));
   put($('toolCancel'),'hidden',!tool);
   setText(hint,splitMode?'Teilen aktiv: eine Linie quer durch „'+roomName(splitRoom)+'“ ziehen.'
-    :n===0?'Räume auf der Karte oder in der Liste auswählen. Umbenennen und Teilen gibt es pro Raum in der Liste.'
+    :n===0?'Räume auf der Karte oder in der Liste auswählen. Umbenennen steht bei jedem Raum in der Liste.'
+    :n===1?'Ein Raum ausgewählt: reinigen oder teilen. Zusammenführen geht nur mit genau zwei Räumen.'
     :n===2?'Zwei Räume ausgewählt: reinigen oder zusammenführen.'
-    :plural(n,'Raum','Räume')+' ausgewählt: reinigen. Zusammenführen geht nur mit genau zwei Räumen.');
+    :plural(n,'Raum','Räume')+' ausgewählt: reinigen. Teilen geht nur mit einem, Zusammenführen mit genau zwei Räumen.');
 }
 function applyZoneUI(){
   document.querySelectorAll('button[data-zone]').forEach(b=>attr(b,'aria-pressed',b.dataset.zone===zoneMode));
@@ -1181,6 +1183,7 @@ function startSplit(id,viaKeyboard){
   selected.clear();selected.add(id);
   setTool('split',viaKeyboard,id);
 }
+$('split').onclick=ev=>{if(splitMode||selected.size===1)startSplit(splitMode?splitRoom:[...selected][0],ev.detail===0)};
 $('merge').onclick=async()=>{
   if(selected.size!==2)return;
   const ids=[...selected];
