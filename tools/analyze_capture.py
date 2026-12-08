@@ -22,7 +22,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 
 LOCAL_UPLOAD_PORTS = {19980, 8443}
-BROKER_PORT = 19973
+BROKER_PORTS = {19973, 19974}  # MQTT-Broker (Dreame 19973, MOVA im Compose oft 19974)
 BIG_UPLOAD = 20_000  # Bytes vom Roboter, ab hier "Kartenupload-verdaechtig"
 
 
@@ -204,22 +204,24 @@ def analyze(path: str, robot: str):
     return flows, dns
 
 
-def classify(fl: Flow, local_ip: str) -> str:
+def classify(fl: Flow, local_ip: str, broker_ports=BROKER_PORTS) -> str:
     if fl.dst == local_ip and fl.dport in LOCAL_UPLOAD_PORTS:
         return "LOKALER-UPLOAD"
-    if fl.dst == local_ip and fl.dport == BROKER_PORT:
+    if fl.dst == local_ip and fl.dport in broker_ports:
         return "LOKALER-BROKER"
+    if local_ip and fl.dst == local_ip:
+        return "LOKAL-SONSTIGES"  # eigener Host, nie "Cloud"
     if fl.up >= BIG_UPLOAD:
         return "CLOUD-UPLOAD?"
     return "sonstiges"
 
 
-def verdict(flows, local_ip: str, t0: float | None, window: float) -> list[str]:
+def verdict(flows, local_ip: str, t0: float | None, window: float, broker_ports=BROKER_PORTS) -> list[str]:
     def in_window(fl: Flow) -> bool:
         return t0 is None or t0 - 5 <= fl.first <= t0 + window
 
-    local = [f for f in flows.values() if classify(f, local_ip) == "LOKALER-UPLOAD" and f.up and in_window(f)]
-    cloud = [f for f in flows.values() if classify(f, local_ip) == "CLOUD-UPLOAD?" and in_window(f)]
+    local = [f for f in flows.values() if classify(f, local_ip, broker_ports) == "LOKALER-UPLOAD" and f.up and in_window(f)]
+    cloud = [f for f in flows.values() if classify(f, local_ip, broker_ports) == "CLOUD-UPLOAD?" and in_window(f)]
     lines = []
     if local:
         total = sum(f.up for f in local)
@@ -243,9 +245,12 @@ def main(argv=None) -> int:
     ap.add_argument("--robot", required=True, help="IP des Roboters")
     ap.add_argument("--local-ip", default="", help="IP des Cloud-Ersatz-Hosts im ROBO-LAN (lan_ip)")
     ap.add_argument("--marker", help="Zeitpunkt des REQUEST_MAP (ISO, UTC, z. B. 2026-12-08T10:15:30Z)")
+    ap.add_argument("--broker-port", type=int, action="append", default=[],
+                    help="zusaetzlicher lokaler MQTT-Broker-Port (Standard: 19973, 19974); mehrfach moeglich")
     ap.add_argument("--window", type=float, default=120, help="Sekunden nach dem Marker (Standard 120)")
     a = ap.parse_args(argv)
 
+    broker_ports = BROKER_PORTS | set(a.broker_port)
     flows, dns = analyze(a.pcap, a.robot)
     if not flows:
         print("Keine Pakete des Roboters gefunden – --robot/Schnittstelle pruefen.")
@@ -261,10 +266,10 @@ def main(argv=None) -> int:
     for fl in sorted(flows.values(), key=lambda f: f.first):
         name = fl.sni or dns.get(fl.dst, "")
         print(f"{fl.first - ref:7.1f} {fl.last - fl.first:6.1f} {fl.dst + ':' + str(fl.dport):<24} "
-              f"{name[:34]:<34} {fl.up:9d} {fl.down:9d}  {classify(fl, a.local_ip)}"
+              f"{name[:34]:<34} {fl.up:9d} {fl.down:9d}  {classify(fl, a.local_ip, broker_ports)}"
               + (f"  [{fl.http}]" if fl.http else ""))
     print()
-    for line in verdict(flows, a.local_ip, t0, a.window):
+    for line in verdict(flows, a.local_ip, t0, a.window, broker_ports):
         print(line)
     return 0
 
