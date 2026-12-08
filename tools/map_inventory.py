@@ -3,7 +3,7 @@
 
 Aufruf: python3 tools/map_inventory.py /data/uploads/ali_dreame/<uid>/<did>
         python3 tools/map_inventory.py /data/map_archive/<did>
-        python3 tools/map_inventory.py --keys <Datei>   (alle JSON-Schluessel einer Karte)
+        python3 tools/map_inventory.py --keys <Datei>   [cleanset,rism,...] (alle JSON-Schluessel; Werte der genannten Schluessel voll, rism rekursiv)
 Gibt pro Karte Map-ID, Frame-Typ, Groesse, ris/fsm/rpur und Raumanzahl aus.
 Keine Zugangsdaten; nur Karten-Metadaten.
 """
@@ -64,7 +64,7 @@ def describe_value(v, depth=0):
     return repr(v)
 
 
-def keys(path):
+def keys(path, show=()):
     """Alle JSON-Schluessel einer Karten-Datei (Slot 9, 9.frame, Archiv *.bin) mit Werte-Kurzform."""
     raw = Path(path).read_bytes()
     try:
@@ -80,22 +80,32 @@ def keys(path):
             blob = e.get("map")
             if blob:
                 print("  mapstr-Eintrag:", {k: v for k, v in e.items() if k != "map"})
-                keys_of_frame(blob)
+                keys_of_frame(blob, show)
         return
     except Exception:
         pass
-    keys_of_frame(raw.decode(errors="replace"))
+    keys_of_frame(raw.decode(errors="replace"), show)
 
 
-def keys_of_frame(blob):
+def keys_of_frame(blob, show=(), indent="  "):
     t = blob.strip().replace("_", "/").replace("-", "+")
     raw = zlib.decompress(base64.b64decode(t + "=" * (-len(t) % 4)))
     w = int.from_bytes(raw[19:21], "little")
     h = int.from_bytes(raw[21:23], "little")
     info = json.loads(raw[27 + w * h:].decode("utf8"))
-    print(f"  Karten-Frame {w}x{h}, JSON-Schluessel ({len(info)}):")
+    print(f"{indent}Karten-Frame {w}x{h}, map_id {int.from_bytes(raw[0:2], 'little')}, JSON-Schluessel ({len(info)}):")
     for k in sorted(info):
-        print(f"    {k}: {describe_value(info[k])}")
+        print(f"{indent}  {k}: {describe_value(info[k])}")
+    for k in show:
+        if k in info and k != "rism":
+            print(f"{indent}VOLL {k}: {json.dumps(info[k], ensure_ascii=False)[:3000]}")
+    rism = info.get("rism")
+    if "rism" in show and isinstance(rism, str):
+        print(f"{indent}rism (eingebettete gespeicherte Karte):")
+        try:
+            keys_of_frame(rism, show, indent + "    ")
+        except Exception as exc:
+            print(f"{indent}  rism nicht lesbar: {exc}")
 
 
 def archive(path):
@@ -121,6 +131,6 @@ def archive(path):
 if __name__ == "__main__":
     arg = sys.argv[1]
     if len(sys.argv) > 2 and sys.argv[1] == "--keys":
-        keys(sys.argv[2])
+        keys(sys.argv[2], tuple(sys.argv[3].split(",")) if len(sys.argv) > 3 else ())
     else:
         (archive if "map_archive" in arg else main)(arg)
