@@ -525,7 +525,7 @@ body.rooms-page{min-height:100vh}
 .zoom{display:flex;align-items:center;flex:none}
 .zoom .btn{min-width:2.75rem}
 .stage-body{position:relative;height:36dvh;min-height:13rem}
-.viewport{position:absolute;inset:0;overflow:auto;display:flex;background:var(--map-bg);border:1px solid var(--line);border-radius:var(--r);overscroll-behavior:contain}
+.viewport{position:absolute;inset:0;overflow:auto;touch-action:none;display:flex;background:var(--map-bg);border:1px solid var(--line);border-radius:var(--r);overscroll-behavior:contain}
 .zoomer{position:relative;flex:none;margin:auto;width:100%}
 #mapimg{display:block;width:100%;height:100%;opacity:0;transition:opacity .35s ease-out}
 #mapimg.ready{opacity:1}
@@ -538,7 +538,7 @@ body.rooms-page{min-height:100vh}
 @media (min-width:34rem){.actionbar .btn{flex:0 0 auto;white-space:nowrap}}
 @media (max-height:34rem) and (orientation:landscape){.stage{position:static}.stage-body{height:75dvh}}
 
-#overlay{--u:1;position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation}
+#overlay{--u:1;position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #overlay.drawing{cursor:crosshair}
 #overlay:focus-visible{outline-offset:-3px}
 #overlay .room rect{fill:var(--c);fill-opacity:.22;stroke:rgb(0 0 0/.5);stroke-width:1px;vector-effect:non-scaling-stroke;cursor:pointer;transition:fill-opacity .12s}
@@ -695,8 +695,8 @@ _ROOMS_JS = r"""
 const palette=['#4c78a8','#f58518','#54a24b','#b279a2','#72b7b2','#e45756','#9d755d','#bab0ac'];
 let mapVer='',data=null,selected=new Set(),splitMode=false,splitPts=[],splitRoom=null;
 let zones={line:[],rect:[],mop:[]},cleanZones=[],zoneMode=null,zonePts=[],zoneExtra={},zonesDirty=false;
-let roomsSig='',zsig='',pathSig='',zkey='',dimKey='',inflight=false,pending=null,holdZones=0,zoomIdx=0,U=1,cursor=null,mouse=null,robotState={},loadFailed=false,imgFailed=false;
-const ZOOMS=[1,1.5,2,3,4,6];
+let roomsSig='',zsig='',pathSig='',zkey='',dimKey='',inflight=false,pending=null,holdZones=0,zoomF=1,U=1,cursor=null,mouse=null,robotState={},loadFailed=false,imgFailed=false;
+const ZOOMS=[1,1.5,2,3,4,6,8],ZMAX=8;
 const ZONE_NAMES={nogo:'Sperrzone',nomop:'Wisch-Verbot',wall:'Virtuelle Wand',clean:'Reinigungszone'};
 const img=$('mapimg'),overlay=$('overlay'),viewport=$('viewport'),zoomer=$('zoomer'),listEl=$('roomlist'),hint=$('hint');
 const gRooms=$('gRooms'),gZones=$('gZones'),gRobot=$('gRobot'),gDraft=$('gDraft'),pathLine=$('pathLine'),hatch=$('hatch');
@@ -834,7 +834,7 @@ function layoutMap(){
   const vw=viewport.clientWidth,vh=viewport.clientHeight;
   if(!vw||!vh)return;
   const fit=Math.max(120,Math.min(vw-2,(vh-2)*data.width/data.height));
-  const w=fit*ZOOMS[zoomIdx];
+  const w=fit*zoomF;
   zoomer.style.width=w+'px';
   U=data.width/w;
   overlay.style.setProperty('--u',U);
@@ -1046,19 +1046,60 @@ overlay.addEventListener('keydown',ev=>{
 });
 overlay.addEventListener('focus',drawDraft);overlay.addEventListener('blur',drawDraft);
 
-// ---- Zoom
-function setZoom(i){
-  i=Math.max(0,Math.min(ZOOMS.length-1,i));if(i===zoomIdx)return;
-  const cx=(viewport.scrollLeft+viewport.clientWidth/2)/zoomer.offsetWidth,cy=(viewport.scrollTop+viewport.clientHeight/2)/zoomer.offsetHeight;
-  zoomIdx=i;layoutMap();
-  viewport.scrollLeft=cx*zoomer.offsetWidth-viewport.clientWidth/2;viewport.scrollTop=cy*zoomer.offsetHeight-viewport.clientHeight/2;
-  $('zoomReset').textContent=ZOOMS[i]+'×';
-  $('zoomOut').disabled=i===0;$('zoomIn').disabled=i===ZOOMS.length-1;
+// ---- Zoom: stufenlos 1x..8x, Fokuspunkt bleibt unter Finger bzw. Zeiger
+function zoomUi(){
+  $('zoomReset').textContent=(Math.round(zoomF*10)/10)+'×';
+  $('zoomOut').disabled=zoomF<=1.001;$('zoomIn').disabled=zoomF>=ZMAX-.001;
 }
-$('zoomIn').onclick=()=>setZoom(zoomIdx+1);
-$('zoomOut').onclick=()=>setZoom(zoomIdx-1);
-$('zoomReset').onclick=()=>setZoom(0);
+// Kartenanteil (mx,my) unter dem Bildschirmpunkt (cx,cy) halten, nachdem sich der Faktor aendert
+function zoomAnchor(f,mx,my,cx,cy){
+  f=Math.max(1,Math.min(ZMAX,f));
+  if(Math.abs(f-zoomF)>1e-4){zoomF=f;layoutMap();zoomUi()}
+  const r=zoomer.getBoundingClientRect();
+  viewport.scrollLeft+=r.left+mx*r.width-cx;viewport.scrollTop+=r.top+my*r.height-cy;
+}
+function fracAt(cx,cy){const r=zoomer.getBoundingClientRect();return [(cx-r.left)/r.width,(cy-r.top)/r.height]}
+function zoomAbout(f,cx,cy){const m=fracAt(cx,cy);zoomAnchor(f,m[0],m[1],cx,cy)}
+function zoomCentre(f){const r=viewport.getBoundingClientRect();zoomAbout(f,r.left+r.width/2,r.top+r.height/2)}
+$('zoomIn').onclick=()=>zoomCentre(ZOOMS.find(z=>z>zoomF*1.01)||ZMAX);
+$('zoomOut').onclick=()=>zoomCentre([...ZOOMS].reverse().find(z=>z<zoomF/1.01)||1);
+$('zoomReset').onclick=()=>zoomCentre(1);
 $('zoomOut').disabled=true;
+// Strg/Cmd + Mausrad und Trackpad-Pinch (kommt als Strg+Rad); normales Rad scrollt weiter
+viewport.addEventListener('wheel',ev=>{
+  if(!data||!(ev.ctrlKey||ev.metaKey))return;
+  ev.preventDefault();
+  const dy=Math.max(-50,Math.min(50,ev.deltaMode===1?ev.deltaY*16:ev.deltaY));
+  zoomAbout(zoomF*Math.exp(-dy*.008),ev.clientX,ev.clientY);
+},{passive:false});
+// Touch: ein Finger zieht die Karte (Tippen bleibt Tippen), zwei Finger zoomen und verschieben
+const tp=new Map();let tg=null,noClick=false;
+const tmid=()=>{const a=[...tp.values()];return a.length<2?null:{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)||1}};
+function tgStart(){
+  const m=tmid();
+  if(m){const f=fracAt(m.x,m.y);tg={k:2,d:m.d,f0:zoomF,mx:f[0],my:f[1]};noClick=true}
+  else if(tp.size===1){const q=[...tp.values()][0];tg={k:1,x:q.x,y:q.y,moved:false}}
+  else tg=null;
+}
+viewport.addEventListener('pointerdown',ev=>{
+  if(ev.pointerType!=='touch'||!data)return;
+  if(!tp.size)noClick=false;
+  tp.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});tgStart();
+});
+viewport.addEventListener('pointermove',ev=>{
+  const q=tp.get(ev.pointerId);if(!q||!tg)return;
+  q.x=ev.clientX;q.y=ev.clientY;
+  if(tg.k===2){const m=tmid();if(m)zoomAnchor(tg.f0*m.d/tg.d,tg.mx,tg.my,m.x,m.y)}
+  else{
+    const dx=q.x-tg.x,dy=q.y-tg.y;
+    if(!tg.moved&&Math.hypot(dx,dy)<8)return;
+    tg.moved=noClick=true;viewport.scrollLeft-=dx;viewport.scrollTop-=dy;tg.x=q.x;tg.y=q.y;
+  }
+});
+const tpEnd=ev=>{if(!tp.delete(ev.pointerId))return;tgStart();if(tg&&tg.k===1)tg.moved=true;if(!tp.size)setTimeout(()=>{noClick=false},350)};
+viewport.addEventListener('pointerup',tpEnd);viewport.addEventListener('pointercancel',tpEnd);
+window.addEventListener('blur',()=>{tp.clear();tg=null});
+viewport.addEventListener('click',ev=>{if(noClick){ev.stopPropagation();ev.preventDefault();noClick=false}},true);
 let rz=0;new ResizeObserver(()=>{cancelAnimationFrame(rz);rz=requestAnimationFrame(layoutMap)}).observe(viewport);
 
 // ---- Befehle

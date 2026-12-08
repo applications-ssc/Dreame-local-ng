@@ -68,6 +68,13 @@ class UiStructureTests(unittest.TestCase):
         self.assertIn("[data-theme=dark]", SRC)
         self.assertIn("[data-theme=light]", SRC)
 
+    def test_map_zoom_gestures(self):
+        self.assertIn("viewport.addEventListener('wheel'", SRC)  # Strg/Cmd + Rad, Trackpad-Pinch
+        self.assertIn("{passive:false}", SRC)
+        self.assertIn("addEventListener('pointerdown'", SRC)  # Touch: Pinch und Ziehen
+        self.assertIn("touch-action:none", SRC)
+        self.assertIn("ZMAX", SRC)
+
 
 if __name__ == "__main__":
     unittest.main()
