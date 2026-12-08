@@ -64,15 +64,51 @@ def describe_value(v, depth=0):
     return repr(v)
 
 
-def keys(path, show=()):
-    """Alle JSON-Schluessel einer Karten-Datei (Slot 9, 9.frame, Archiv *.bin) mit Werte-Kurzform."""
-    raw = Path(path).read_bytes()
+def sniff(raw):
+    """Unbekannte Binaerdaten beschreiben: Magic, Archiv-Inhalt, Textanfang."""
+    import io, tarfile, zipfile
+    print("  Groesse:", len(raw), "Byte; Anfang (hex):", raw[:32].hex(" "))
+    print("  Anfang (Text):", repr(raw[:80]))
+    if raw[:4] == b"PK\x03\x04":
+        z = zipfile.ZipFile(io.BytesIO(raw))
+        for i in z.infolist()[:40]:
+            print("  zip:", i.filename, i.file_size)
+        return
     try:
-        import bz2
-        raw = bz2.decompress(raw)
-        print("bzip2 entpackt:", len(raw), "Byte")
+        t = tarfile.open(fileobj=io.BytesIO(raw))
+        for m in t.getmembers()[:40]:
+            print("  tar:", m.name, m.size)
+        return
     except Exception:
         pass
+    if raw[:16] == b"SQLite format 3\x00":
+        print("  SQLite-Datenbank")
+    elif raw[:2] == b"\x1f\x8b":
+        print("  gzip")
+    elif raw[:3] == b"BZh":
+        print("  bzip2 (verschachtelt)")
+
+
+def keys(path, show=()):
+    """Alle JSON-Schluessel einer Karten-Datei (Slot 9, 9.frame, Archiv *.bin) mit Werte-Kurzform.
+
+    bzip2- und gzip-Daten (Slots 100 bis 102) werden entpackt; ist der Inhalt kein
+    JSON oder Karten-Frame, wird er mit sniff() beschrieben.
+    """
+    raw = Path(path).read_bytes()
+    import bz2, gzip
+    for _ in range(3):
+        try:
+            if raw[:3] == b"BZh":
+                raw = bz2.decompress(raw)
+            elif raw[:2] == b"\x1f\x8b":
+                raw = gzip.decompress(raw)
+            else:
+                break
+            print("entpackt:", len(raw), "Byte")
+        except Exception as exc:
+            print("Entpacken fehlgeschlagen:", exc)
+            break
     try:
         data = json.loads(raw)
         print("JSON:", describe_value(data))
@@ -84,7 +120,10 @@ def keys(path, show=()):
         return
     except Exception:
         pass
-    keys_of_frame(raw.decode(errors="replace"), show)
+    try:
+        keys_of_frame(raw.decode(), show)
+    except Exception:
+        sniff(raw)
 
 
 def keys_of_frame(blob, show=(), indent="  "):
