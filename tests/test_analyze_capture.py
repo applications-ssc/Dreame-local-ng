@@ -82,6 +82,29 @@ class AnalyzeCaptureTests(unittest.TestCase):
         self.assertEqual(ac.classify(flows[("tcp", LOCAL, 19973)], LOCAL), "LOKALER-BROKER")
         self.assertIn("Kein grosser Upload", v[0])
 
+    def test_mova_broker_port_is_not_cloud(self):
+        """Regression: MOVA-Broker (19974) zusammen mit lokalem Upload ergab 'Cloud'."""
+        pk = [(T0 + 1, tcp(ROBOT, LOCAL, 40010, 19974, b"\x30" * 40000)),
+              (T0 + 1.5, tcp(ROBOT, LOCAL, 40010, 19974, b"\x30" * 40000)),
+              (T0 + 2, tcp(ROBOT, LOCAL, 40011, 19980, b"PUT /iot/tmp/000000/ali_dreame/u/d/1 HTTP/1.1\r\n")),
+              (T0 + 3, tcp(ROBOT, LOCAL, 40011, 19980, b"x" * 30000))]
+        flows, _, v = self.run_capture(pk, t0=T0)
+        self.assertEqual(ac.classify(flows[("tcp", LOCAL, 19974)], LOCAL), "LOKALER-BROKER")
+        self.assertTrue(any("LOKAL" in line for line in v))
+        self.assertFalse(any("Cloud" in line for line in v))
+
+    def test_unknown_port_on_own_host_is_not_cloud(self):
+        pk = [(T0 + 1, tcp(ROBOT, LOCAL, 40012, 12345, b"\x30" * 50000))]
+        flows, _, v = self.run_capture(pk, t0=T0)
+        self.assertEqual(ac.classify(flows[("tcp", LOCAL, 12345)], LOCAL), "LOKAL-SONSTIGES")
+        self.assertIn("Kein grosser Upload", v[0])
+
+    def test_extra_broker_port_option(self):
+        pk = [(T0 + 1, tcp(ROBOT, LOCAL, 40013, 19999, b"\x30" * 100))]
+        flows, _, _ = self.run_capture(pk, t0=T0)
+        fl = flows[("tcp", LOCAL, 19999)]
+        self.assertEqual(ac.classify(fl, LOCAL, {19999}), "LOKALER-BROKER")
+
     def test_traffic_before_marker_window_is_ignored(self):
         pk = [(T0 - 600, tcp(ROBOT, CLOUD, 40003, 443, b"\x17" * 50000))]
         _, _, v = self.run_capture(pk, t0=T0)

@@ -34,6 +34,8 @@ Cloud-Ziele. Ein Mitschnitt auf der Roboter-IP entscheidet das.
    python3 tools/analyze_capture.py robo-....pcap --robot $ROBOT_IP \
        --local-ip <lan_ip> --marker 2026-12-08T10:15:30Z
    ```
+   Die Broker-Ports 19973 und 19974 (MOVA) kennt der Analyzer; weitere Ports
+   mit `--broker-port <port>` angeben, damit MQTT-Verkehr nicht als Upload zählt.
 5. Parallel die Container-Logs sichern (`docker logs --since 10m <container>`):
    Zeilen `Sync-Anfrage: _sync.gen_tmp_presigned_url`, `Upload-URLs erzeugt`,
    `-> PUT …` und `Upload gespeichert`.
