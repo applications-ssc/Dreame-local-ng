@@ -284,6 +284,40 @@ async def amain() -> int:
     # dev_start fest. Gefundene ID merken, sonst beim naechsten Frame erneut.
     saved_map_id = _saved_map_id()
 
+    # Wird nach dem Anlegen der API gesetzt (liefert die gespeicherte Karte
+    # im Format der Integration, mit Raeumen).
+    saved_blob_fn: list = []
+
+    def _restored_i_frame(raw: bytearray) -> str:
+        """Roboter-I-Frame durch die aufbereitete gespeicherte Karte ersetzen.
+
+        Ein unveraenderter Live-I-Frame hat weder ris=2 noch fsm=1; die
+        Integration baut damit _map_data neu auf und zeigt nur Umriss und
+        Teilfaerbung. Frame-ID, Position und Zeitstempel bleiben die des
+        eingehenden Frames, damit folgende P-Frames passen.
+        """
+        if not saved_blob_fn:
+            return ""
+        blob = saved_blob_fn[0]()
+        if not blob:
+            return ""
+        text = blob.replace("_", "/").replace("-", "+")
+        out = bytearray(zlib.decompress(base64.b64decode(text + "=" * (-len(text) % 4))))
+        out[2:11] = raw[2:11]
+        ow = int.from_bytes(out[19:21], "little")
+        oh = int.from_bytes(out[21:23], "little")
+        try:
+            lw = int.from_bytes(raw[19:21], "little")
+            lh = int.from_bytes(raw[21:23], "little")
+            ts = json.loads(bytes(raw[27 + lw * lh:]).decode("utf8")).get("timestamp_ms")
+            if ts:
+                info = json.loads(bytes(out[27 + ow * oh:]).decode("utf8"))
+                info["timestamp_ms"] = ts
+                out = out[:27 + ow * oh] + json.dumps(info, separators=(",", ":")).encode("utf8")
+        except Exception:
+            pass
+        return base64.b64encode(zlib.compress(bytes(out), 9)).decode("ascii")
+
     def map_transform(topic: str, payload: bytes) -> bytes:
         nonlocal saved_map_id
         if "/status/" not in topic:
@@ -326,6 +360,15 @@ async def amain() -> int:
                             pass
                 except Exception:
                     pass
+                if raw[4] == ord("I"):
+                    try:
+                        restored = _restored_i_frame(raw)
+                    except Exception:
+                        restored = ""
+                    if restored:
+                        param["value"] = restored
+                        changed = True
+                        continue
                 raw[0:2] = saved_map_id.to_bytes(2, "little")
                 param["value"] = base64.b64encode(zlib.compress(bytes(raw), 9)).decode("ascii")
                 changed = True
@@ -392,6 +435,7 @@ async def amain() -> int:
         public_host=lan_ip,
         mac=str(opts.get("mac") or ""),
     )
+    saved_blob_fn.append(api._live_map_blob)
 
     async def safe_upload() -> None:
         try:

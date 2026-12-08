@@ -16,6 +16,8 @@ from aiohttp import web
 
 import events
 from device import Device, MODE, SUCTION, WATER, upload_root
+import backups
+import roomattrs
 from mapview import render_png, room_bboxes
 
 log = logging.getLogger("web")
@@ -276,6 +278,7 @@ _SHELL = r"""<!doctype html>
   <nav class="nav" aria-label="Hauptnavigation">
     <a href="./"@@CUR_HOME@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-dock"/></svg>Übersicht</a>
     <a href="rooms"@@CUR_ROOMS@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-map"/></svg>Karte &amp; Räume</a>
+    <a href="backups"@@CUR_BACKUPS@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-map"/></svg>Sicherungen</a>
     <a href="diagnostics"@@CUR_DIAG@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-info"/></svg>Diagnose</a>
   </nav>
   <span class="pill" id="conn" data-s="unknown" role="status"><span class="dot"></span><span id="connText">Verbinde …</span></span>
@@ -299,6 +302,7 @@ def _build_page(title: str, body_class: str, current: str, css: str, body: str, 
         .replace("@@BODYCLASS@@", body_class)
         .replace("@@CUR_HOME@@", ' aria-current="page"' if current == "home" else "")
         .replace("@@CUR_ROOMS@@", ' aria-current="page"' if current == "rooms" else "")
+        .replace("@@CUR_BACKUPS@@", ' aria-current="page"' if current == "backups" else "")
         .replace("@@CUR_DIAG@@", ' aria-current="page"' if current == "diag" else "")
         .replace("@@SPRITE@@", _sprite())
         .replace("@@BODY@@", re.sub(r"@@i:([a-z-]+)@@", lambda m: _ic(m.group(1)), body))
@@ -526,6 +530,7 @@ body.rooms-page{min-height:100vh}
 .roomlist{display:grid;gap:.2rem}
 .roomlist li{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem}
 .roomlist .btn.sm{flex:none;padding-inline:.55rem}
+.rattr{flex:1 1 100%;padding:0 .6rem .35rem 1.6rem;font-size:.8125rem;color:var(--muted);overflow-wrap:anywhere}
 .rbtn{display:grid;grid-template-columns:auto 1fr auto 1.25rem;align-items:center;gap:.6rem;flex:1 1 9rem;min-width:0;min-height:2.75rem;padding:.35rem .7rem;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color .12s}
 .rbtn:hover{background:var(--surface-2)}
 .rbtn[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
@@ -721,7 +726,7 @@ function pruneSelection(sel,rooms){const ids=new Set((rooms||[]).map(r=>r.id));f
 function render(){
   if(!data) return;
   pruneSelection(selected,data.rooms);
-  const rs=(data.rooms||[]).map(r=>r.id+':'+(r.name||'')+':'+(r.color||'')+':'+r.bbox.join(',')).join('|');
+  const rs=(data.rooms||[]).map(r=>r.id+':'+(r.name||'')+':'+(r.color||'')+':'+r.bbox.join(',')+':'+JSON.stringify(r.attrs||{})).join('|');
   if(rs!==roomsSig){roomsSig=rs;buildRooms()}
   drawPath();drawRobot();
   if(drawZones())renderZoneList();
@@ -750,7 +755,12 @@ function buildRooms(){
     };
     const ren=act('rename','edit','umbenennen');
     ren.onclick=()=>renameRoom(r.id);
-    li.append(btn,ren);lf.append(li);
+    li.append(btn,ren);
+    const at=r.attrs||{},parts=[];
+    if(at.floor)parts.push(at.floor+(at.direction&&at.floor==='Holz'?' ('+at.direction+')':''));
+    for(const x of at.settings||[])parts.push(x.label+' '+x.value+(x.sure?'':' (?)'));
+    if(parts.length){const d=document.createElement('div');d.className='rattr';d.textContent=parts.join(' · ');d.title='(?) = Zuordnung noch nicht belegt';li.append(d)}
+    lf.append(li);
     roomEls.set(r.id,{r,g,t,btn,ren,li,txt:null,on:false});
   }
   gRooms.append(gf);listEl.append(lf);
@@ -1352,6 +1362,46 @@ $('refresh').onclick=()=>{tick();diag()};
 poll(tick,3000);poll(diag,5000);
 """
 
+# ------------------------------------------------------------------ Sicherungen
+_BACKUPS_CSS = r"""
+.wrap{max-width:62rem;margin:0 auto;padding:.5rem max(1rem,env(safe-area-inset-right)) 4rem max(1rem,env(safe-area-inset-left))}
+.wrap h1{font-size:1.125rem;font-weight:650;margin-bottom:.4rem}
+.wrap p.hint{color:var(--muted);font-size:.875rem;margin-bottom:1rem}
+.bk{display:grid;gap:.6rem;margin-bottom:1rem}
+.bk-row{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center}
+.bk-row b{font-weight:650}
+.bk img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--map-bg,var(--surface-2))}
+"""
+_BACKUPS_BODY = r"""
+<main id="main" class="wrap">
+  <h1>Kartensicherungen</h1>
+  <p class="hint">Vom Roboter hochgeladene Sicherungen der Karte (Archiv-Slots 100 und höher). Nur Ansicht, nichts wird zurückgespielt.</p>
+  <div id="list" aria-live="polite">Lade …</div>
+</main>
+"""
+_BACKUPS_JS = r"""
+(async function(){
+  const list=document.getElementById('list');
+  let items=[];
+  try{items=await (await fetch('api/backups')).json()}catch(e){list.textContent='Sicherungen nicht verfügbar.';return}
+  if(!items.length){list.textContent='Keine Sicherungen im Archiv gefunden.';return}
+  list.textContent='';
+  items.forEach(function(b){
+    const box=document.createElement('section');box.className='box bk';
+    const row=document.createElement('div');row.className='bk-row';
+    const t=document.createElement('b');t.textContent=b.time.replace('T',' ').replace('Z',' UTC');row.appendChild(t);
+    const meta=document.createElement('span');meta.textContent='Slot '+b.slot+' · Karte '+(b.map_ids.join(', ')||'?')+' · '+Math.round(b.size/1024)+' KB';row.appendChild(meta);
+    const sel=document.createElement('select');sel.setAttribute('aria-label','Bild wählen');
+    b.images.forEach(function(n){const o=document.createElement('option');o.value=n;o.textContent=n;sel.appendChild(o)});
+    row.appendChild(sel);box.appendChild(row);
+    const img=document.createElement('img');img.alt='Sicherungskarte '+b.time;img.loading='lazy';box.appendChild(img);
+    function show(){if(!sel.value){img.hidden=true;return}img.hidden=false;img.src='api/backup_image?'+new URLSearchParams({slot:b.slot,file:b.file,member:sel.value})}
+    sel.onchange=show;show();list.appendChild(box);
+  });
+})();
+"""
+BACKUPS_PAGE = _build_page("Sicherungen – Dreame Local", "backups-page", "backups", _BACKUPS_CSS, _BACKUPS_BODY, _BACKUPS_JS)
+
 DIAG_PAGE = _build_page("Diagnose &amp; Ereignisse – Dreame Local", "diag-page", "diag", _DIAG_CSS, _DIAG_BODY, _DIAG_JS)
 
 
@@ -1405,6 +1455,9 @@ class Web:
                 web.get("/api/mapcheck", self.mapcheck),
                 web.get("/rooms", self.rooms_page),
                 web.get("/diagnostics", self.diag_page),
+                web.get("/backups", self.backups_page),
+                web.get("/api/backups", self.backups_data),
+                web.get("/api/backup_image", self.backup_image),
                 web.get("/api/rooms", self.rooms_data),
                 web.get("/api/map.png", self.map_png),
                 web.post("/api/rooms/action", self.room_action),
@@ -1655,6 +1708,32 @@ class Web:
         except OSError:
             pass
 
+    def _cleanset(self):
+        """cleanset aus dem neuesten Live-/Protokoll-Frame (Slot 0 oder 1); None, wenn keiner da ist."""
+        root = upload_root(self.data_dir, self.dev.uid, self.dev.did)
+        best = None
+        for name in ("0", "1"):
+            try:
+                st = (root / name).stat()
+            except OSError:
+                continue
+            if best is None or st.st_mtime_ns > best[0]:
+                best = (st.st_mtime_ns, st.st_size, root / name)
+        if best is None:
+            return None
+        key = (str(best[2]), best[0], best[1])
+        if getattr(self, "_cleanset_key", None) == key:
+            return self._cleanset_val
+        value = None
+        try:
+            decoded = self._decode_map_text(best[2].read_text(errors="replace"))
+            if decoded:
+                value = decoded[3].get("cleanset")
+        except Exception:
+            value = None
+        self._cleanset_key, self._cleanset_val = key, value
+        return value
+
     def _room_list(self, m):
         raw, width, height = m["raw"], m["width"], m["height"]
         origin_x, origin_y = m["origin"][0], m["origin"][1]
@@ -1665,6 +1744,10 @@ class Web:
         if bboxes is None:
             bboxes = m["_bboxes"] = room_bboxes(img, width, height)
         palette = ['#4c78a8', '#f58518', '#54a24b', '#b279a2', '#72b7b2', '#e45756', '#9d755d', '#bab0ac']
+        try:
+            attrs = roomattrs.room_attributes(m.get("info") or {}, self._cleanset())
+        except Exception:
+            attrs = {}
         rooms = []
         for rid, b in sorted(bboxes.items()):
             # Rohbild ist von unten nach oben gespeichert; die Integration
@@ -1673,7 +1756,8 @@ class Web:
             display_bbox = [b[0], height - 1 - b[3], b[2], height - 1 - b[1]]
             rooms.append({
                 "id": rid,
-                "name": names.get(str(rid)) or f"Raum {rid}",
+                "attrs": attrs.get(rid) or {},
+                "name": names.get(str(rid)) or (attrs.get(rid) or {}).get("name") or f"Raum {rid}",
                 "color": palette[(rid - 1) % len(palette)],
                 "bbox": display_bbox,
                 "center": [(display_bbox[0] + display_bbox[2]) / 2, (display_bbox[1] + display_bbox[3]) / 2],
@@ -1749,6 +1833,23 @@ class Web:
             "robot": robot,
             "path": path,
         })
+
+    async def backups_page(self, request: web.Request) -> web.Response:
+        return web.Response(text=BACKUPS_PAGE, content_type="text/html")
+
+    async def backups_data(self, request: web.Request) -> web.Response:
+        items = await asyncio.to_thread(backups.list_backups, self.data_dir, self.dev.did)
+        return web.json_response(items)
+
+    async def backup_image(self, request: web.Request) -> web.Response:
+        q = request.query
+        body = await asyncio.to_thread(
+            backups.read_image, self.data_dir, self.dev.did,
+            q.get("slot", ""), q.get("file", ""), q.get("member", ""),
+        )
+        if body is None:
+            raise web.HTTPNotFound()
+        return web.Response(body=body, content_type="image/png")
 
     async def map_png(self, request: web.Request) -> web.Response:
         m = await asyncio.to_thread(self._load_map)
