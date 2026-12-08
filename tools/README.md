@@ -12,6 +12,8 @@ Zertifikate/Material, das nicht im Repo liegt (siehe `docs/FINDINGS.md`).
 | `port_relay.py` | leitet einen Portbereich auf den Broker (Port unbekannt) |
 | `mqtt_observe.py` | passiver zweiter MQTT-Client am echten Dreame-Broker |
 | `login_probe.py` | Dreame-Login + `bindDomain`/`did`/`model` ausgeben (ohne Token) |
+| `capture_request_map.sh` | tcpdump auf die Roboter-IP (Anleitung: `docs/CAPTURE-REQUEST-MAP.md`) |
+| `analyze_capture.py` | wertet den pcap aus: lokaler Upload oder direkt zur Cloud? |
 | `api_cmd.py` | `sendCommand` an die Dreame-API (Token nötig) |
 
 Benötigt: `mitmproxy`, `cryptography`, `requests`, `paho-mqtt`.
