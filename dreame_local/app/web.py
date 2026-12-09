@@ -518,8 +518,8 @@ body.rooms-page{min-height:100vh}
 .mk-charger path{fill:var(--ok);stroke:var(--ov-ink);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 .mk-obs circle{fill:var(--warn);stroke:var(--ov-ink);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 .mk-obs text,.mk-charger text{font:700 10px system-ui,sans-serif;text-anchor:middle;fill:var(--ov-ink);paint-order:stroke;stroke:#fff;stroke-width:2.5px}
-.mk-carpet polygon{fill:color-mix(in srgb,var(--warn) 28%,transparent);stroke:var(--warn);stroke-width:1.5px;stroke-dasharray:4 3;vector-effect:non-scaling-stroke}
-.mk-furn rect{fill:color-mix(in srgb,var(--ink) 14%,transparent);stroke:var(--muted);stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.mk-carpet polygon{fill:color-mix(in srgb,var(--warn) 55%,transparent);stroke:color-mix(in srgb,var(--warn) 80%,var(--ov-ink));stroke-width:1px;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.mk-furn rect{fill:color-mix(in srgb,var(--muted) 60%,transparent);stroke:var(--ov-ink);stroke-width:1px;vector-effect:non-scaling-stroke}
 .mk-pt circle{fill:none;stroke:var(--z-clean);stroke-width:2px;vector-effect:non-scaling-stroke}
 #gRobot{pointer-events:none}
 #gRobot circle{fill:#fff;stroke:var(--ov-ink);stroke-width:2px;vector-effect:non-scaling-stroke}
