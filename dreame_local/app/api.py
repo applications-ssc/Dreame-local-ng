@@ -19,7 +19,7 @@ from urllib.parse import quote
 from aiohttp import web
 
 import events
-from device import Device, resolve_upload_alias
+from device import Device, resolve_upload_alias, strip_tenant_prefix
 from mapview import to_frame_map
 
 log = logging.getLogger("api")
@@ -106,6 +106,11 @@ class DreameApi:
                 web.post("/dreame-auth/oauth/refresh", self.token),
                 web.post("/dreame-user-iot/iotuserbind/device/listV2", self.devices),
                 web.post("/dreame-user-iot/iotuserbind/device/getDeviceListByHomeV2", self.devices),
+                # MOVA Home 1.6.9 nutzt listV5 (Antwort wie V2: {"page": {...}})
+                web.post("/dreame-user-iot/iotuserbind/device/listV5", self.devices),
+                # MQTT-Domain fuer die App (GET, Query region/qrCodePair)
+                web.get("/dreame-user-iot/iotmqttdomain/v2/list", self.mqtt_domain),
+                web.get("/dreame-user-iot/iotmqttdomain/list", self.mqtt_domain_v1),
                 web.post("/dreame-user-iot/iotuserbind/device/info", self.device_info),
                 web.post("/dreame-user-iot/iotstatus/devOTCInfo", self.otc_info),
                 web.post("/dreame-user-iot/iotstatus/props", self.props),
@@ -116,6 +121,7 @@ class DreameApi:
                 web.post("/file-bridge/user/getDeiviceFile", self.device_file),
                 web.post("/dreame-iot-com-{shard}/device/sendCommand", self.send_command),
                 web.post("/{tail:.*}", self.fallback),
+                web.get("/dreame-{tail:.*}", self.fallback),
             ]
         )
 
@@ -156,8 +162,7 @@ class DreameApi:
         # Die Integration haengt an eine gecachte URL "&current=<ts>" an.
         # Bei URLs ohne "?" landet das im Pfad – defensiv abschneiden.
         name = name.split("&current=")[0]
-        if name.startswith("iot/tmp/000000/"):
-            name = name[len("iot/tmp/000000/"):]
+        name = strip_tenant_prefix(name)
         target = self.data_dir / "uploads" / name
         if not target.is_file():
             resolved = self._resolve(name)
@@ -201,6 +206,24 @@ class DreameApi:
     async def devices(self, request: web.Request) -> web.Response:
         log.info("listV2")
         return _ok({"page": {"records": [self._device_record()], "total": 1, "size": 20, "current": 1}})
+
+    async def mqtt_domain(self, request: web.Request) -> web.Response:
+        """``iotmqttdomain/v2/list`` – Antwortmodell ``DomainRes`` der MOVA-App.
+
+        Belegt: Felder ``regionUrl`` und ``pairQRKey`` (App-Klasse DomainRes).
+        Annahme: ``regionUrl`` ist ``host:port`` des App-MQTT-Brokers (App
+        nutzt Port 19974). Die genaue Semantik ist nicht verifiziert.
+        """
+        host = self.public_host or request.host.split(":")[0]
+        log.info("iotmqttdomain/v2/list region=%s qrCodePair=%s",
+                 request.query.get("region"), request.query.get("qrCodePair"))
+        return _ok({"regionUrl": f"{host}:19974", "pairQRKey": ""})
+
+    async def mqtt_domain_v1(self, request: web.Request) -> web.Response:
+        """Veralteter ``iotmqttdomain/list``: Antwort ist ein String (``HttpResult<String>``)."""
+        host = self.public_host or request.host.split(":")[0]
+        log.info("iotmqttdomain/list region=%s", request.query.get("region"))
+        return _ok(f"{host}:19974")
 
     async def device_info(self, request: web.Request) -> web.Response:
         log.info("device/info")
@@ -553,5 +576,9 @@ class DreameApi:
         return result
 
     async def fallback(self, request: web.Request) -> web.Response:
-        log.info("unbekannter Aufruf: %s %s", request.method, request.path)
+        # Plugin-/Produktabfragen der MOVA-App (z. B. /dreame-product/upgrades/
+        # appplugin) landen hier und stehen mit Query im Log. Daraus laesst sich
+        # ablesen, welche Pfade die App tatsaechlich abfragt.
+        log.info("unbekannter Aufruf: %s %s?%s tenant=%s", request.method, request.path,
+                 request.query_string, request.headers.get("Tenant-Id", ""))
         return _ok({})
