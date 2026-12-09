@@ -108,3 +108,89 @@ FRAME_MAP_TABLE = _frame_map_table()
 def to_frame_map(pixels: bytes) -> bytes:
     """Rohpixel auf frame_map-Kodierung umstellen (Raum = id << 2, Wand 252, ...)."""
     return pixels.translate(FRAME_MAP_TABLE)
+
+
+# Hindernistypen laut Tasshack types.py (ObstacleType)
+OBSTACLE_TYPES = {
+    128: "base", 129: "scale", 130: "power_strip", 131: "wire", 132: "toy",
+    133: "shoes", 134: "sock", 135: "poo", 136: "trash_can", 137: "fabric",
+    138: "thread", 139: "stain",
+}
+
+
+def _pt(x, y, origin, grid, height):
+    return (x - origin[0]) / grid, height - 1 - (y - origin[1]) / grid
+
+
+def map_markers(raw: bytes, info: dict, origin, grid: int, height: int) -> dict:
+    """Marker einer Karte in Bildpixeln (y von oben), wie sie Tasshack liest.
+
+    Ladestation: Header-Bytes 11..16 (x, y, Winkel als int16 LE; 32767 = ungueltig),
+    "nc" im JSON schaltet sie ab. Hindernisse: info["ai_obstacle"] = [x, y, Typ,
+    Wahrscheinlichkeit, ...]. Punkte: info["sp"] = [[x, y], ...].
+    """
+    grid = grid or 50
+    out: dict = {"charger": None, "obstacles": [], "points": [], "carpets": [], "furniture": []}
+    ch = info.get("charger")
+    if isinstance(ch, (list, tuple)) and len(ch) >= 2 and not info.get("nc"):
+        try:
+            px, py = _pt(float(ch[0]), float(ch[1]), origin, grid, height)
+            out["charger"] = {"px": px, "py": py, "a": 0}
+        except (TypeError, ValueError):
+            pass
+    if out["charger"] is None and len(raw) >= 17 and not info.get("nc"):
+        x, y, a = (int.from_bytes(raw[i:i + 2], "little", signed=True) for i in (11, 13, 15))
+        if x != 32767 and y != 32767 and a != 32767:
+            px, py = _pt(x, y, origin, grid, height)
+            out["charger"] = {"px": px, "py": py, "a": a}
+    for o in info.get("ai_obstacle") or []:
+        try:
+            px, py = _pt(float(o[0]), float(o[1]), origin, grid, height)
+            t = int(o[2])
+            poss = float(o[3]) if len(o) > 3 else 0.0
+        except (TypeError, ValueError, IndexError):
+            continue
+        out["obstacles"].append({
+            "px": px, "py": py, "type": OBSTACLE_TYPES.get(t, "unknown"),
+            "code": t, "possibility": int(poss * 100),
+        })
+    # Teppiche: carpet_polygon = {id: [[x1, y1, x2, y2, ...], 7, 0]} (flache Punktliste
+    # in Kartenkoordinaten; Bedeutung der letzten zwei Werte unbekannt).
+    cp = info.get("carpet_polygon")
+    for cid, entry in (cp.items() if isinstance(cp, dict) else []):
+        try:
+            flat = entry[0]
+            pts = [list(_pt(float(flat[i]), float(flat[i + 1]), origin, grid, height))
+                   for i in range(0, len(flat) - 1, 2)]
+        except (TypeError, ValueError, IndexError, KeyError):
+            continue
+        if len(pts) >= 3:
+            out["carpets"].append({"id": str(cid), "pts": pts})
+    # Moebel: funiture_info (sic) = [[0, ?, typ, breite, tiefe, 0, x, y, 0, winkel, ...], ...];
+    # Platzhalter mit Typ -1 werden uebersprungen. Feldbedeutung nur aus Daten abgeleitet.
+    for f in info.get("funiture_info") or []:
+        try:
+            if len(f) < 10 or int(f[2]) < 0:
+                continue
+            px, py = _pt(float(f[6]), float(f[7]), origin, grid, height)
+            out["furniture"].append({
+                "px": px, "py": py, "w": float(f[3]) / grid, "h": float(f[4]) / grid,
+                "a": float(f[9]), "type": int(f[2]),
+            })
+        except (TypeError, ValueError, IndexError):
+            continue
+    # pointinfo.tpoint = [[x, y, 0, 0]] (Zielpunkte)
+    for e in info.get("pointinfo") or []:
+        for q in (e.get("tpoint") if isinstance(e, dict) else None) or []:
+            try:
+                px, py = _pt(float(q[0]), float(q[1]), origin, grid, height)
+                out["points"].append({"px": px, "py": py})
+            except (TypeError, ValueError, IndexError):
+                continue
+    for q in info.get("sp") or []:
+        try:
+            px, py = _pt(float(q[0]), float(q[1]), origin, grid, height)
+        except (TypeError, ValueError, IndexError):
+            continue
+        out["points"].append({"px": px, "py": py})
+    return out
