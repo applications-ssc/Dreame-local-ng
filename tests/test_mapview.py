@@ -120,3 +120,20 @@ class MapViewTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MapMarkerTests(unittest.TestCase):
+    def test_markers(self):
+        from mapview import map_markers
+        raw = bytearray(27)
+        for i, v in ((11, 100), (13, 200), (15, 90)):
+            raw[i:i + 2] = v.to_bytes(2, "little", signed=True)
+        info = {"ai_obstacle": [[150, 250, 132, 0.87], ["x"]], "sp": [[100, 100]]}
+        m = map_markers(bytes(raw), info, [0, 0], 50, 10)
+        self.assertEqual(m["charger"], {"px": 2.0, "py": 5.0, "a": 90})
+        self.assertEqual(len(m["obstacles"]), 1)
+        self.assertEqual((m["obstacles"][0]["type"], m["obstacles"][0]["possibility"]), ("toy", 87))
+        self.assertEqual(m["points"], [{"px": 2.0, "py": 7.0}])
+        raw[11:13] = (32767).to_bytes(2, "little", signed=True)
+        self.assertIsNone(map_markers(bytes(raw), {}, [0, 0], 50, 10)["charger"])
+        self.assertIsNone(map_markers(bytes(raw[:11]), {}, [0, 0], 50, 10)["charger"])

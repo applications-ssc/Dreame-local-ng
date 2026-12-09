@@ -108,3 +108,49 @@ FRAME_MAP_TABLE = _frame_map_table()
 def to_frame_map(pixels: bytes) -> bytes:
     """Rohpixel auf frame_map-Kodierung umstellen (Raum = id << 2, Wand 252, ...)."""
     return pixels.translate(FRAME_MAP_TABLE)
+
+
+# Hindernistypen laut Tasshack types.py (ObstacleType)
+OBSTACLE_TYPES = {
+    128: "base", 129: "scale", 130: "power_strip", 131: "wire", 132: "toy",
+    133: "shoes", 134: "sock", 135: "poo", 136: "trash_can", 137: "fabric",
+    138: "thread", 139: "stain",
+}
+
+
+def _pt(x, y, origin, grid, height):
+    return (x - origin[0]) / grid, height - 1 - (y - origin[1]) / grid
+
+
+def map_markers(raw: bytes, info: dict, origin, grid: int, height: int) -> dict:
+    """Marker einer Karte in Bildpixeln (y von oben), wie sie Tasshack liest.
+
+    Ladestation: Header-Bytes 11..16 (x, y, Winkel als int16 LE; 32767 = ungueltig),
+    "nc" im JSON schaltet sie ab. Hindernisse: info["ai_obstacle"] = [x, y, Typ,
+    Wahrscheinlichkeit, ...]. Punkte: info["sp"] = [[x, y], ...].
+    """
+    grid = grid or 50
+    out: dict = {"charger": None, "obstacles": [], "points": []}
+    if len(raw) >= 17 and not info.get("nc"):
+        x, y, a = (int.from_bytes(raw[i:i + 2], "little", signed=True) for i in (11, 13, 15))
+        if x != 32767 and y != 32767 and a != 32767:
+            px, py = _pt(x, y, origin, grid, height)
+            out["charger"] = {"px": px, "py": py, "a": a}
+    for o in info.get("ai_obstacle") or []:
+        try:
+            px, py = _pt(float(o[0]), float(o[1]), origin, grid, height)
+            t = int(o[2])
+            poss = float(o[3]) if len(o) > 3 else 0.0
+        except (TypeError, ValueError, IndexError):
+            continue
+        out["obstacles"].append({
+            "px": px, "py": py, "type": OBSTACLE_TYPES.get(t, "unknown"),
+            "code": t, "possibility": int(poss * 100),
+        })
+    for q in info.get("sp") or []:
+        try:
+            px, py = _pt(float(q[0]), float(q[1]), origin, grid, height)
+        except (TypeError, ValueError, IndexError):
+            continue
+        out["points"].append({"px": px, "py": py})
+    return out

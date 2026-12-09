@@ -18,7 +18,7 @@ import events
 from device import Device, MODE, SUCTION, WATER, upload_root
 import backups
 import roomattrs
-from mapview import render_png, room_bboxes
+from mapview import map_markers, render_png, room_bboxes
 
 log = logging.getLogger("web")
 
@@ -514,6 +514,11 @@ body.rooms-page{min-height:100vh}
 .zone .halo{stroke:#fff;stroke-width:6px;stroke-opacity:.9}
 .zone .core{stroke:var(--ov-ink);stroke-width:3px}
 #pathLine{fill:none;stroke:var(--path);stroke-width:2px;stroke-opacity:.9;stroke-linejoin:round;vector-effect:non-scaling-stroke;pointer-events:none}
+#gMarkers{pointer-events:none}
+.mk-charger path{fill:var(--ok);stroke:var(--ov-ink);stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.mk-obs circle{fill:var(--warn);stroke:var(--ov-ink);stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.mk-obs text,.mk-charger text{font:700 10px system-ui,sans-serif;text-anchor:middle;fill:var(--ov-ink);paint-order:stroke;stroke:#fff;stroke-width:2.5px}
+.mk-pt circle{fill:none;stroke:var(--z-clean);stroke-width:2px;vector-effect:non-scaling-stroke}
 #gRobot{pointer-events:none}
 #gRobot circle{fill:#fff;stroke:var(--ov-ink);stroke-width:2px;vector-effect:non-scaling-stroke}
 #gRobot path{fill:none;stroke:var(--ov-ink);stroke-width:2.5px;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
@@ -584,6 +589,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
         <svg id="overlay" preserveAspectRatio="none" role="img" aria-label="Räume und Zonen auf der Karte" tabindex="-1">
           <defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" style="stroke:var(--z-nogo)" stroke-width="2.4" stroke-opacity=".75"/></pattern></defs>
           <g id="gRooms"></g><g id="gZones"></g><polyline id="pathLine"/>
+          <g id="gMarkers"></g>
           <g id="gRobot" style="display:none"><circle r="7"/><path d="M9 0h10M15 -4l4 4-4 4"/></g>
           <g id="gDraft"></g>
         </svg>
@@ -657,7 +663,7 @@ let roomsSig='',zsig='',pathSig='',zkey='',dimKey='',inflight=false,pending=null
 const ZOOMS=[1,1.5,2,3,4,6,8],ZMAX=8;
 const ZONE_NAMES={nogo:'Sperrzone',nomop:'Wisch-Verbot',wall:'Virtuelle Wand',clean:'Reinigungszone'};
 const img=$('mapimg'),overlay=$('overlay'),viewport=$('viewport'),zoomer=$('zoomer'),listEl=$('roomlist'),hint=$('hint');
-const gRooms=$('gRooms'),gZones=$('gZones'),gRobot=$('gRobot'),gDraft=$('gDraft'),pathLine=$('pathLine'),hatch=$('hatch');
+const gRooms=$('gRooms'),gZones=$('gZones'),gRobot=$('gRobot'),gMarkers=$('gMarkers'),gDraft=$('gDraft'),pathLine=$('pathLine'),hatch=$('hatch');
 const roomEls=new Map();
 const NS='http://www.w3.org/2000/svg';
 const svg=(tag,a)=>{const n=document.createElementNS(NS,tag);for(const k in a)n.setAttribute(k,a[k]);return n};
@@ -802,15 +808,42 @@ function layoutMap(){
   overlay.style.setProperty('--u',U);
   hatch.setAttribute('patternTransform','rotate(45) scale('+U+')');
   zkey='';
-  fitLabels();drawRobot();
+  fitLabels();drawRobot();mkSig='';drawMarkers();
   if(data.rooms)render2();
 }
-function render2(){if(drawZones())renderZoneList();drawDraft()}
+function render2(){drawMarkers();if(drawZones())renderZoneList();drawDraft()}
 function drawPath(){
   const p=data.path||[];
   const sig=p.length+':'+(p.length?p[p.length-1].join(','):'');
   if(sig===pathSig)return;pathSig=sig;
   pathLine.setAttribute('points',p.map(a=>a[0].toFixed(1)+','+a[1].toFixed(1)).join(' '));
+}
+const OBS_NAMES={base:'Ladestation',scale:'Waage',power_strip:'Steckdosenleiste',wire:'Kabel',toy:'Spielzeug',shoes:'Schuhe',sock:'Socke',poo:'Haustierkot',trash_can:'Mülleimer',fabric:'Stoff',thread:'Faden',stain:'Fleck',unknown:'Hindernis'};
+let mkSig='';
+function drawMarkers(){
+  const m=data&&data.markers;
+  const sig=JSON.stringify([m,U.toFixed(3)]);
+  if(sig===mkSig)return;mkSig=sig;
+  const kids=[];
+  if(m){
+    if(m.charger){
+      const g=svg('g',{class:'mk-charger',transform:'translate('+m.charger.px+' '+m.charger.py+') scale('+U+')'});
+      g.append(svg('path',{d:'M-6 -9h12v14h-12zM-2 -2h4l-1.5 4h2.5l-4 6 1-5h-3z'}));
+      const t=svg('title',{});t.textContent='Ladestation';g.append(t);kids.push(g);
+    }
+    (m.points||[]).forEach((p,i)=>{
+      const g=svg('g',{class:'mk-pt',transform:'translate('+p.px+' '+p.py+') scale('+U+')'});
+      g.append(svg('circle',{r:7}),svg('circle',{r:2}));
+      const t=svg('title',{});t.textContent='Punkt '+(i+1);g.append(t);kids.push(g);
+    });
+    (m.obstacles||[]).forEach(o=>{
+      const g=svg('g',{class:'mk-obs',transform:'translate('+o.px+' '+o.py+') scale('+U+')'});
+      const name=OBS_NAMES[o.type]||OBS_NAMES.unknown;
+      g.append(svg('circle',{r:6}));
+      const t=svg('title',{});t.textContent=name+(o.possibility?' ('+o.possibility+' %)':'');g.append(t);kids.push(g);
+    });
+  }
+  gMarkers.replaceChildren(...kids);
 }
 function drawRobot(){
   const r=data&&data.robot;
@@ -1831,6 +1864,7 @@ class Web:
             "rooms": self._room_list(m),
             "zones": m["info"].get("vw") or {},
             "robot": robot,
+            "markers": map_markers(m["raw"], m["info"], m["origin"], m["grid"], m["height"]),
             "path": path,
         })
 
