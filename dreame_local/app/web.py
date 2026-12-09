@@ -537,7 +537,14 @@ body.rooms-page{min-height:100vh}
 .roomlist{display:grid;gap:.2rem}
 .roomlist li{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem}
 .roomlist .btn.sm{flex:none;padding-inline:.55rem}
-.rattr{flex:1 1 100%;padding:0 .6rem .35rem 1.6rem;font-size:.8125rem;color:var(--muted);overflow-wrap:anywhere}
+.rattr{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .75rem;padding:0 .7rem .5rem 2.1rem;font-size:.8125rem;line-height:1.3}
+.rattr .floor{padding:.1rem .55rem;border-radius:999px;background:var(--surface-2);color:var(--ink);font-weight:600}
+.rattr dl{display:flex;flex-wrap:wrap;gap:.2rem .85rem;min-width:0}
+.rattr dl>div{display:flex;align-items:baseline;gap:.3rem}
+.rattr dt{color:var(--muted)}
+.rattr dd{font-weight:650;font-variant-numeric:tabular-nums;color:var(--ink)}
+.rattr .unsure dd{color:var(--muted);text-decoration:underline dashed;text-decoration-color:var(--line-strong);text-underline-offset:.2em}
+.attrnote{font-size:.8125rem}
 .rbtn{display:grid;grid-template-columns:auto 1fr auto 1.25rem;align-items:center;gap:.6rem;flex:1 1 9rem;min-width:0;min-height:2.75rem;padding:.35rem .7rem;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color .12s}
 .rbtn:hover{background:var(--surface-2)}
 .rbtn[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
@@ -623,6 +630,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
     <input type="search" id="roomFilter" placeholder="Raum suchen" aria-label="Räume filtern" autocomplete="off" hidden>
     <ul class="roomlist" id="roomlist"></ul>
     <p class="hint" id="roomEmpty" hidden>Keine Räume erkannt.</p>
+    <p class="hint attrnote" id="attrNote" hidden>Gestrichelt unterstrichene Werte sind noch nicht sicher zugeordnet.</p>
   </section>
 
   <section class="tabpanel" role="tabpanel" id="p-zones" aria-labelledby="t-zones" hidden>
@@ -743,6 +751,7 @@ function render(){
 function buildRooms(){
   gRooms.replaceChildren();listEl.replaceChildren();roomEls.clear();
   const gf=document.createDocumentFragment(),lf=document.createDocumentFragment();
+  let anyUnsure=false;
   for(const r of data.rooms||[]){
     const color=r.color||colorFor(r.id),b=r.bbox,name=r.name||('Raum '+r.id);
     const g=svg('g',{class:'room','data-id':r.id});
@@ -764,14 +773,31 @@ function buildRooms(){
     const ren=act('rename','edit','umbenennen');
     ren.onclick=()=>renameRoom(r.id);
     li.append(btn,ren);
-    const at=r.attrs||{},parts=[];
-    if(at.floor)parts.push(at.floor+(at.direction&&at.floor==='Holz'?' ('+at.direction+')':''));
-    for(const x of at.settings||[])parts.push(x.label+' '+x.value+(x.sure?'':' (?)'));
-    if(parts.length){const d=document.createElement('div');d.className='rattr';d.textContent=parts.join(' · ');d.title='(?) = Zuordnung noch nicht belegt';li.append(d)}
+    const at=r.attrs||{},sets=at.settings||[];
+    if(at.floor||sets.length){
+      const d=document.createElement('div');d.className='rattr';
+      if(at.floor){
+        const c=document.createElement('span');c.className='floor';
+        c.textContent=at.floor+(at.direction&&at.floor==='Holz'?' · '+at.direction:'');
+        d.append(c);
+      }
+      if(sets.length){
+        const dl=document.createElement('dl');
+        for(const x of sets){
+          const w=document.createElement('div'),k=document.createElement('dt'),v=document.createElement('dd');
+          k.textContent=x.label;v.textContent=x.value;
+          if(!x.sure){w.className='unsure';w.title='Zuordnung noch nicht belegt';anyUnsure=true}
+          w.append(k,v);dl.append(w);
+        }
+        d.append(dl);
+      }
+      li.append(d);
+    }
     lf.append(li);
     roomEls.set(r.id,{r,g,t,btn,ren,li,txt:null,on:false});
   }
   gRooms.append(gf);listEl.append(lf);
+  put($('attrNote'),'hidden',!anyUnsure);
   renderLists();fitLabels();applyFilter();
 }
 function renderLists(){
