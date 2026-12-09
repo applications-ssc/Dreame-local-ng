@@ -781,7 +781,7 @@ function applySort(){
     order:(a,b)=>cmpNum(orderKey(a),orderKey(b)),
     name:(a,b)=>nm(a).localeCompare(nm(b),'de',{numeric:true,sensitivity:'base'}),
     times:(a,b)=>cmpNum(timesOf(a),timesOf(b),true),
-    id:()=>0,
+    id:(a,b)=>a.id-b.id,
   }[sortKey]||(()=>0);
   const sorted=[...rooms].sort((a,b)=>cmp(a,b)||cmpNum(orderKey(a),orderKey(b))||a.id-b.id);
   listEl.append(...sorted.map(r=>roomEls.get(r.id)&&roomEls.get(r.id).li).filter(Boolean));
