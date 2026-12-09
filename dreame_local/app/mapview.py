@@ -153,6 +153,9 @@ def map_markers(raw: bytes, info: dict, origin, grid: int, height: int) -> dict:
         out["obstacles"].append({
             "px": px, "py": py, "type": OBSTACLE_TYPES.get(t, "unknown"),
             "code": t, "possibility": int(poss * 100),
+            # Felder ab Index 4 roh durchreichen (Bedeutung unbelegt; Tasshack liest sie nur
+            # bei o[4] >= 1000), damit sie sich mit den HA-Attributen vergleichen lassen.
+            "extra": [v for v in o[4:] if isinstance(v, (int, float, str)) or v is None],
         })
     # Teppiche: carpet_polygon = {id: [[x1, y1, x2, y2, ...], 7, 0]} (flache Punktliste
     # in Kartenkoordinaten; Bedeutung der letzten zwei Werte unbekannt).
