@@ -137,6 +137,20 @@ def upload_root(data_dir: Path, uid: str, did: str) -> Path:
     return max(existing, key=_map_stamp)
 
 
+_TENANT_PREFIX = re.compile(r"^iot/tmp/\d{6}/")
+
+
+def strip_tenant_prefix(name: str) -> str:
+    """Entfernt ``iot/tmp/<Mandant>/`` aus Download-Pfaden.
+
+    Die Dreame-App sendet Mandant 000000, die MOVA-App ``Tenant-Id: 000002``
+    (Beleg: APK-Analyse MOVA Home 1.6.9, ``tj3.java``). Dass auch der Pfad
+    000002 enthaelt, ist eine Annahme, daher wird jeder sechsstellige Mandant
+    toleriert.
+    """
+    return _TENANT_PREFIX.sub("", name)
+
+
 def resolve_upload_alias(data_dir: Path, uid: str, did: str, name: str) -> str:
     """Dieselbe Indexdatei in einem anderen Layout desselben Geraets finden.
 
