@@ -49,6 +49,8 @@ _ICONS = {
     "rooms": '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
     "zones": '<rect x="4" y="6" width="16" height="12" rx="1.5" stroke-dasharray="3 2.5"/>',
     "wall": '<path d="M4.5 18.5 19.5 5.5"/>',
+    "sort-asc": '<path d="M12 19V5M6.5 10.5 12 5l5.5 5.5"/>',
+    "sort-desc": '<path d="M12 5v14M6.5 13.5 12 19l5.5-5.5"/>',
     "mk-bolt": '<path d="M13 3 6 13.5h5L10 21l8-11h-5.5z"/>',
     "mk-carpet": '<rect x="4" y="6" width="16" height="12" rx="1"/><path d="m10 6-6 8M15 6 4 18M20 8l-8 10"/>',
     "mk-furn": '<rect x="5" y="8" width="14" height="9" rx="2"/><path d="M7.5 17v2M16.5 17v2"/>',
@@ -497,6 +499,7 @@ body.rooms-page{min-height:100vh}
 .stage-msg h2{font-size:1.0625rem;text-wrap:balance}
 .stage-msg p{color:var(--muted);max-width:28rem;overflow-wrap:anywhere}
 .actionbar{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem}
+.actionbar .abhint{flex:1 1 11rem;min-width:0;font-size:.8125rem;line-height:1.35;order:0}
 .actionbar .grp{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.4rem;margin-left:auto}
 .actionbar .btn{flex:0 1 auto;min-width:0;padding-inline:.6rem;overflow-wrap:anywhere}
 @media (min-width:24rem){.actionbar .btn{white-space:nowrap}}
@@ -559,12 +562,16 @@ body.rooms-page{min-height:100vh}
 .roomlist .btn.sm{flex:none;padding-inline:.55rem}
 .sortbar{display:flex;align-items:center;gap:.6rem}
 .sortbar label{flex:none;font-size:.8125rem;font-weight:600;color:var(--muted)}
-.sortbar select{min-height:2.25rem;font-size:.875rem}
+.sortbar select{min-height:2.25rem;font-size:.875rem;flex:1 1 auto;min-width:0}
+.sortbar .btn{flex:none}
+.rbtn .rt{margin-left:.4rem;font-size:.8125rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+.rbtn .rt.unsure{text-decoration:underline dashed;text-decoration-color:var(--line-strong);text-underline-offset:.2em}
 .rbtn .ord{display:inline-block;min-width:1.4em;margin-right:.15rem;font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted)}
 .rbtn[aria-pressed=true] .ord{color:inherit}
 .rattr{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .4rem;padding:0 .7rem .5rem 2.1rem;font-size:.8125rem;line-height:1.3}
 .rattr .chip2{display:inline-flex;align-items:baseline;gap:.35rem;padding:.12rem .6rem;border-radius:999px;background:var(--surface-2);color:var(--ink);font-weight:650;font-variant-numeric:tabular-nums}
 .rattr .chip2 small{font-size:.6875rem;font-weight:500;color:var(--muted)}
+.rattr .chip2.floor{box-shadow:inset 0 0 0 1px var(--line-strong)}
 .rattr .chip2.unsure{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line-strong);outline:0}
 .rattr dl{display:flex;flex-wrap:wrap;gap:.2rem .85rem;min-width:0;flex-basis:100%;margin-top:.1rem}
 .rattr dl>div{display:flex;align-items:baseline;gap:.3rem}
@@ -642,6 +649,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
   </div>
   <div class="actionbar" id="actionbar" role="toolbar" aria-label="Raumaktionen" aria-describedby="hint">
     <button type="button" class="btn primary" id="clean" disabled>@@i:play@@Räume reinigen</button>
+    <p class="hint abhint" id="hint"></p>
     <div class="grp">
       <button type="button" class="btn" id="split" aria-pressed="false" disabled>@@i:split@@Teilen</button>
       <button type="button" class="btn" id="merge" disabled>@@i:merge@@Zusammenführen</button>
@@ -658,11 +666,11 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
   </div>
 
   <section class="tabpanel" role="tabpanel" id="p-rooms" aria-labelledby="t-rooms">
-    <p class="hint" id="hint"></p>
     <div class="listhead"><h2>Räume <span class="muted" id="roomCount"></span></h2>
       <button type="button" class="btn sm quiet" id="selAll">Alle</button><button type="button" class="btn sm quiet" id="selNone">Keine</button></div>
     <div class="sortbar" id="sortbar" hidden><label for="roomSort">Sortieren nach</label>
-      <select id="roomSort"><option value="order">Reinigungsreihenfolge</option><option value="name">Name</option><option value="times">Anzahl Reinigungen</option><option value="id">ID (#Nr)</option></select></div>
+      <select id="roomSort"><option value="order">Reinigungsreihenfolge</option><option value="name">Name</option><option value="times">Anzahl Reinigungen</option><option value="id">ID (#Nr)</option></select>
+      <button type="button" class="btn sm quiet" id="sortDir"></button></div>
     <input type="search" id="roomFilter" placeholder="Raum suchen" aria-label="Räume filtern" autocomplete="off" hidden>
     <ul class="roomlist" id="roomlist"></ul>
     <p class="hint" id="roomEmpty" hidden>Keine Räume erkannt.</p>
@@ -797,6 +805,9 @@ function orderRanks(rooms){
   const k=rooms.map(r=>[orderKey(r),r.id]).filter(x=>x[0]!=null).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
   return new Map(k.map((x,i)=>[x[1],i+1]));
 }
+const SORT_DEF={order:'asc',name:'asc',times:'desc',id:'asc'};
+let sortDirs=(()=>{try{return JSON.parse(localStorage.getItem('roomSortDirs')||'{}')||{}}catch(e){return {}}})();
+function sortDir(){const d=sortDirs[sortKey];return d==='asc'||d==='desc'?d:(SORT_DEF[sortKey]||'asc')}
 let sortKey=(()=>{try{return localStorage.getItem('roomSort')||'order'}catch(e){return 'order'}})();
 function applySort(){
   const rooms=(data&&data.rooms)||[];
@@ -804,15 +815,21 @@ function applySort(){
   const sel=$('roomSort');if(sel.value!==sortKey)sel.value=sortKey;
   const cmpNum=(a,b,desc)=>a==null?(b==null?0:1):b==null?-1:(desc?b-a:a-b);
   const nm=r=>(r.name||'Raum '+r.id);
+  const desc=sortDir()==='desc',sg=desc?-1:1;
   const cmp={
-    order:(a,b)=>cmpNum(orderKey(a),orderKey(b)),
-    name:(a,b)=>nm(a).localeCompare(nm(b),'de',{numeric:true,sensitivity:'base'}),
-    times:(a,b)=>cmpNum(timesOf(a),timesOf(b),true),
-    id:(a,b)=>a.id-b.id,
+    order:(a,b)=>cmpNum(orderKey(a),orderKey(b),desc),
+    name:(a,b)=>sg*nm(a).localeCompare(nm(b),'de',{numeric:true,sensitivity:'base'}),
+    times:(a,b)=>cmpNum(timesOf(a),timesOf(b),desc),
+    id:(a,b)=>sg*(a.id-b.id),
   }[sortKey]||(()=>0);
+  const bt=$('sortDir');
+  bt.innerHTML=ICON(desc?'sort-desc':'sort-asc');
+  const lab=(desc?'Absteigend':'Aufsteigend')+' sortiert, Richtung umkehren';
+  bt.setAttribute('aria-label',lab);bt.title=lab;
   const sorted=[...rooms].sort((a,b)=>cmp(a,b)||cmpNum(orderKey(a),orderKey(b))||a.id-b.id);
   listEl.append(...sorted.map(r=>roomEls.get(r.id)&&roomEls.get(r.id).li).filter(Boolean));
 }
+$('sortDir').onclick=()=>{sortDirs[sortKey]=sortDir()==='asc'?'desc':'asc';try{localStorage.setItem('roomSortDirs',JSON.stringify(sortDirs))}catch(e){}applySort()};
 $('roomSort').onchange=()=>{sortKey=$('roomSort').value;try{localStorage.setItem('roomSort',sortKey)}catch(e){}applySort()};
 function buildRooms(){
   gRooms.replaceChildren();listEl.replaceChildren();roomEls.clear();
@@ -843,7 +860,15 @@ function buildRooms(){
     btn.innerHTML='<span class="dot"></span><span class="rn"></span><span class="rid"></span>'+ICON('check').replace('class="ic"','class="ic chk"');
     const rn=btn.querySelector('.rn');
     if(ranks.has(r.id)){const o=document.createElement('span');o.className='ord';o.textContent=ranks.get(r.id)+'.';o.title='Position in der Reinigungsreihenfolge (aus dem Sortierwert der Karte abgeleitet)';rn.append(o)}
-    rn.append(name);btn.querySelector('.rid').textContent='#'+r.id;
+    rn.append(name);
+    const tm=timesOf(r),tmSet=((r.attrs||{}).settings||[]).find(x=>x.key==='times');
+    if(tm!=null){
+      const o=document.createElement('span');o.className='rt'+(tmSet&&!tmSet.sure?' unsure':'');o.textContent='[ '+tm+'x ]';
+      o.title='Reinigungen (Wiederholungen)'+(tmSet&&!tmSet.sure?', Zuordnung noch nicht belegt':'');
+      if(tmSet&&!tmSet.sure)anyUnsure=true;
+      rn.append(o);
+    }
+    btn.querySelector('.rid').textContent='#'+r.id;
     btn.onclick=()=>toggle(r.id);
     const act=(kind,icon,label)=>{
       const b=document.createElement('button');b.type='button';b.className='btn sm quiet';b.dataset.act=kind;b.dataset.id=r.id;
@@ -852,18 +877,18 @@ function buildRooms(){
     const ren=act('rename','edit','umbenennen');
     ren.onclick=()=>renameRoom(r.id);
     li.append(btn,ren);
-    const at=r.attrs||{},sets=(at.settings||[]).filter(x=>x.key!=='order');
+    const at=r.attrs||{},sets=(at.settings||[]).filter(x=>x.key!=='order'&&!(x.key==='times'&&tm!=null));
     const chipKeys=['suction','water'],chips=sets.filter(x=>chipKeys.includes(x.key)),rest=sets.filter(x=>!chipKeys.includes(x.key));
     if(at.floor||sets.length){
       const d=document.createElement('div');d.className='rattr';
       const chip=(label,value,sure)=>{
-        const c=document.createElement('span');c.className='chip2'+(sure?'':' unsure');
+        const c=document.createElement('span');c.className='chip2'+(sure?'':' unsure');if(label===null){c.classList.add('floor');c.title='Bodenbelag'}
         if(label){const k=document.createElement('small');k.textContent=label;c.append(k)}
         c.append(String(value));
         if(!sure){c.title='Zuordnung noch nicht belegt';anyUnsure=true}
         d.append(c);
       };
-      if(at.floor)chip('Belag',at.floor+(at.direction&&at.floor==='Holz'?' · '+at.direction:''),true);
+      if(at.floor)chip(null,at.floor+(at.direction&&at.floor==='Holz'?' · '+at.direction:''),true);
       for(const x of chips)chip(x.label,x.value,x.sure);
       if(rest.length){
         const dl=document.createElement('dl');
