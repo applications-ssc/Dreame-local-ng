@@ -49,6 +49,11 @@ _ICONS = {
     "rooms": '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
     "zones": '<rect x="4" y="6" width="16" height="12" rx="1.5" stroke-dasharray="3 2.5"/>',
     "wall": '<path d="M4.5 18.5 19.5 5.5"/>',
+    "mk-bolt": '<path d="M13 3 6 13.5h5L10 21l8-11h-5.5z"/>',
+    "mk-carpet": '<rect x="4" y="6" width="16" height="12" rx="1"/><path d="m10 6-6 8M15 6 4 18M20 8l-8 10"/>',
+    "mk-furn": '<rect x="5" y="8" width="14" height="9" rx="2"/><path d="M7.5 17v2M16.5 17v2"/>',
+    "mk-target": '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/>',
+    "mk-dir": '<path d="M4 12h16M4 12l3-3M4 12l3 3M20 12l-3-3M20 12l-3 3"/>',
 }
 
 
@@ -475,7 +480,7 @@ body.rooms-page{min-height:100vh}
 .editor{display:flex;flex-direction:column;gap:.5rem;padding:0 max(.75rem,env(safe-area-inset-right)) 5rem max(.75rem,env(safe-area-inset-left))}
 .stage{display:flex;flex-direction:column;gap:.5rem;position:sticky;top:0;z-index:5;background:var(--bg);padding:.4rem 0 .5rem}
 .stage-bar{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-height:2.5rem}
-.maphint{flex:1 1 8rem;min-width:0;font-size:.9375rem;font-weight:600}
+.maphint{flex:1 1 100%;min-width:0;font-size:.9375rem;font-weight:600}
 .chip{display:inline-flex;align-items:center;gap:.4rem;padding:.2rem .6rem;border-radius:999px;background:var(--accent-soft);color:var(--accent-ink);font-size:.8125rem;font-weight:600;white-space:nowrap}
 .chip::before{content:"";width:.5rem;height:.5rem;border-radius:50%;background:currentColor;animation:breathe2 1.4s ease-in-out infinite}
 @keyframes breathe2{50%{opacity:.25}}
@@ -515,12 +520,27 @@ body.rooms-page{min-height:100vh}
 .zone .core{stroke:var(--ov-ink);stroke-width:3px}
 #pathLine{fill:none;stroke:var(--path);stroke-width:2px;stroke-opacity:.9;stroke-linejoin:round;vector-effect:non-scaling-stroke;pointer-events:none}
 #gMarkers{pointer-events:none}
-.mk-charger path{fill:var(--ok);stroke:var(--ov-ink);stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.mklegend{display:flex;flex-wrap:wrap;gap:.25rem;flex:1 1 auto;min-width:0}
+@media (max-width:40rem){.mklegend .lb{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.mklegend .btn{min-width:2.5rem;justify-content:center}}
+.mklegend .btn{padding-inline:.5rem;gap:.3rem}
+.mklegend .btn .ic{width:1.05rem;height:1.05rem}
+.mklegend .btn:not([aria-pressed=true]){color:var(--muted)}
+#overlay.hide-charger .mk-charger,#overlay.hide-carpet .mk-carpet,#overlay.hide-furn .mk-furn,#overlay.hide-pt .mk-pt,#overlay.hide-dir .rdir{display:none}
+.mk-carpet polygon.halo{fill:none;stroke:#fff;stroke-opacity:.7;stroke-width:3.5px;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.mk-carpet polygon.core{fill:url(#hatchC);stroke:var(--ov-ink);stroke-opacity:.8;stroke-width:1.25px;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.mk-furn rect{fill:rgb(255 255 255/.28);stroke:var(--ov-ink);stroke-opacity:.65;stroke-width:1.25px;vector-effect:non-scaling-stroke}
+.mk-charger circle{fill:var(--ov-ink);stroke:#fff;stroke-width:2px;vector-effect:non-scaling-stroke}
+.mk-charger path{fill:#fff;stroke:none}
 .mk-obs circle{fill:var(--warn);stroke:var(--ov-ink);stroke-width:1.5px;vector-effect:non-scaling-stroke}
-.mk-obs text,.mk-charger text{font:700 10px system-ui,sans-serif;text-anchor:middle;fill:var(--ov-ink);paint-order:stroke;stroke:#fff;stroke-width:2.5px}
-.mk-carpet polygon{fill:color-mix(in srgb,var(--warn) 55%,transparent);stroke:color-mix(in srgb,var(--warn) 80%,var(--ov-ink));stroke-width:1px;stroke-linejoin:round;vector-effect:non-scaling-stroke}
-.mk-furn rect{fill:color-mix(in srgb,var(--muted) 60%,transparent);stroke:var(--ov-ink);stroke-width:1px;vector-effect:non-scaling-stroke}
-.mk-pt circle{fill:none;stroke:var(--z-clean);stroke-width:2px;vector-effect:non-scaling-stroke}
+.mk-pt .halo{fill:none;stroke:#fff;stroke-width:5px;stroke-opacity:.85;vector-effect:non-scaling-stroke}
+.mk-pt circle.ring{fill:none;stroke:var(--z-clean);stroke-width:2.5px;vector-effect:non-scaling-stroke}
+.mk-pt circle.dot{fill:var(--z-clean);stroke:#fff;stroke-width:1px;vector-effect:non-scaling-stroke}
+.mk-hit{outline:none}
+#overlay:not(.drawing) .mk-hit{pointer-events:all;cursor:pointer}
+.mk-hit:focus-visible circle:first-of-type{stroke:var(--focus);stroke-width:3px}
+.rdir path{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.rdir .halo{stroke:rgb(0 0 0/.8);stroke-width:4.5px}
+.rdir .core{stroke:#fff;stroke-width:2px}
 #gRobot{pointer-events:none}
 #gRobot circle{fill:#fff;stroke:var(--ov-ink);stroke-width:2px;vector-effect:non-scaling-stroke}
 #gRobot path{fill:none;stroke:var(--ov-ink);stroke-width:2.5px;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
@@ -585,6 +605,13 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
     <p class="maphint" id="maphint" aria-live="polite">Karte wird geladen …</p>
     <span class="chip" id="sync" hidden>Karte wird aktualisiert …</span>
     <button type="button" class="btn sm" id="toolCancel" hidden>@@i:x@@Abbrechen</button>
+    <div class="mklegend" id="mklegend" role="group" aria-label="Anzeige auf der Karte" hidden>
+      <button type="button" class="btn sm quiet" data-mk="charger" aria-pressed="true">@@i:mk-bolt@@<span class="lb">Station</span></button>
+      <button type="button" class="btn sm quiet" data-mk="carpet" aria-pressed="true">@@i:mk-carpet@@<span class="lb">Teppiche</span></button>
+      <button type="button" class="btn sm quiet" data-mk="furn" aria-pressed="true">@@i:mk-furn@@<span class="lb">Möbel</span></button>
+      <button type="button" class="btn sm quiet" data-mk="pt" aria-pressed="true">@@i:mk-target@@<span class="lb">Ziel</span></button>
+      <button type="button" class="btn sm quiet" data-mk="dir" aria-pressed="true">@@i:mk-dir@@<span class="lb">Bodenrichtung</span></button>
+    </div>
     <div class="zoom" role="group" aria-label="Zoom">
       <button type="button" class="btn sm quiet" id="zoomOut" aria-label="Verkleinern">@@i:minus@@</button>
       <button type="button" class="btn sm quiet" id="zoomReset" aria-label="Zoom zurücksetzen">1×</button>
@@ -596,7 +623,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
       <div class="zoomer" id="zoomer">
         <img id="mapimg" alt="Karte der Wohnung" decoding="async" draggable="false">
         <svg id="overlay" preserveAspectRatio="none" role="img" aria-label="Räume und Zonen auf der Karte" tabindex="-1">
-          <defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" style="stroke:var(--z-nogo)" stroke-width="2.4" stroke-opacity=".75"/></pattern></defs>
+          <defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" style="stroke:var(--z-nogo)" stroke-width="2.4" stroke-opacity=".75"/></pattern><pattern id="hatchC" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="7" style="stroke:var(--ov-ink)" stroke-width="1.2" stroke-opacity=".55"/></pattern></defs>
           <g id="gRooms"></g><g id="gZones"></g><polyline id="pathLine"/>
           <g id="gMarkers"></g>
           <g id="gRobot" style="display:none"><circle r="7"/><path d="M9 0h10M15 -4l4 4-4 4"/></g>
@@ -759,7 +786,17 @@ function buildRooms(){
     rect.style.setProperty('--c',color);
     const t=svg('text',{x:(b[0]+b[2])/2,y:(b[1]+b[3])/2});
     const title=svg('title',{});title.textContent=name+' (#'+r.id+')';
-    g.append(title,rect,t);gf.append(g);
+    g.append(title,rect,t);
+    let dirG=null;
+    if(r.attrs&&r.attrs.floor==='Holz'&&(r.attrs.direction==='horizontal'||r.attrs.direction==='vertical')){
+      dirG=svg('g',{class:'rdir'});
+      const d='M-10 0h20M-10 0l3.5-3.5M-10 0l3.5 3.5M10 0l-3.5-3.5M10 0l-3.5 3.5';
+      dirG.append(svg('path',{class:'halo',d}),svg('path',{class:'core',d}));
+      const dt=svg('title',{});dt.textContent='Holzboden, Richtung '+r.attrs.direction;dirG.append(dt);
+      dirG.dataset.v=r.attrs.direction==='vertical'?'1':'';
+      g.append(dirG);
+    }
+    gf.append(g);
     const li=document.createElement('li');
     const btn=document.createElement('button');btn.type='button';btn.className='rbtn';btn.setAttribute('aria-pressed','false');btn.dataset.id=r.id;
     btn.style.setProperty('--c',color);
@@ -794,9 +831,9 @@ function buildRooms(){
       li.append(d);
     }
     lf.append(li);
-    roomEls.set(r.id,{r,g,t,btn,ren,li,txt:null,on:false});
+    roomEls.set(r.id,{r,g,t,btn,ren,li,dirG,txt:null,on:false});
   }
-  gRooms.append(gf);listEl.append(lf);
+  gRooms.append(gf);listEl.append(lf);mkSig='';
   put($('attrNote'),'hidden',!anyUnsure);
   renderLists();fitLabels();applyFilter();
 }
@@ -823,6 +860,14 @@ function fitLabels(){
       else if(w>=String(r.id).length*8+10)txt=String(r.id);
     }
     if(txt!==e.txt){e.txt=txt;e.t.textContent=txt}
+    if(e.dirG){
+      const show=w>=34&&h>=(txt?38:24);
+      e.dirG.style.display=show?'':'none';
+      if(show){
+        const cx=(r.bbox[0]+r.bbox[2])/2,cy=(r.bbox[1]+r.bbox[3])/2+(txt?16:0)*U;
+        e.dirG.setAttribute('transform','translate('+cx+' '+cy+') scale('+U+')'+(e.dirG.dataset.v?' rotate(90)':''));
+      }
+    }
   }
 }
 function layoutMap(){
@@ -855,35 +900,74 @@ function drawMarkers(){
   const kids=[];
   if(m){
     (m.carpets||[]).forEach(c=>{
-      const g=svg('g',{class:'mk-carpet'});
-      g.append(svg('polygon',{points:c.pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')}));
-      const t=svg('title',{});t.textContent='Teppich '+c.id;g.append(t);kids.push(g);
+      const g=svg('g',{class:'mk-carpet'}),pts=c.pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
+      g.append(svg('polygon',{class:'halo',points:pts}),svg('polygon',{class:'core',points:pts}));
+      const t=svg('title',{});t.textContent='Teppich';g.append(t);kids.push(g);
     });
     (m.furniture||[]).forEach(f=>{
       const g=svg('g',{class:'mk-furn',transform:'translate('+f.px+' '+f.py+') rotate('+(-f.a)+')'});
       const w=Math.max(f.w,4*U),h=Math.max(f.h,4*U);
-      g.append(svg('rect',{x:-w/2,y:-h/2,width:w,height:h}));
-      const t=svg('title',{});t.textContent='Möbel (Typ '+f.type+')';g.append(t);kids.push(g);
+      g.append(svg('rect',{x:-w/2,y:-h/2,width:w,height:h,rx:Math.min(3*U,w/4,h/4)}));
+      const t=svg('title',{});t.textContent='Möbel';g.append(t);kids.push(g);
     });
     if(m.charger){
-      const g=svg('g',{class:'mk-charger',transform:'translate('+m.charger.px+' '+m.charger.py+') scale('+U+')'});
-      g.append(svg('path',{d:'M-6 -9h12v14h-12zM-2 -2h4l-1.5 4h2.5l-4 6 1-5h-3z'}));
-      const t=svg('title',{});t.textContent='Ladestation';g.append(t);kids.push(g);
+      const g=hit('mk-charger','charger','Ladestation',m.charger.px,m.charger.py);
+      g.append(svg('circle',{r:11}),svg('path',{d:'M1.5 -7.5-4.5 1h4l-1 6.5 6-8.5h-4z'}));
+      kids.push(g);
     }
     (m.points||[]).forEach((p,i)=>{
-      const g=svg('g',{class:'mk-pt',transform:'translate('+p.px+' '+p.py+') scale('+U+')'});
-      g.append(svg('circle',{r:7}),svg('circle',{r:2}));
-      const t=svg('title',{});t.textContent='Punkt '+(i+1);g.append(t);kids.push(g);
+      const g=hit('mk-pt','pt'+i,'Zielpunkt',p.px,p.py);
+      g.append(svg('circle',{class:'halo',r:8}),svg('circle',{class:'ring',r:8}),svg('circle',{class:'dot',r:2.5}));
+      kids.push(g);
     });
     (m.obstacles||[]).forEach(o=>{
-      const g=svg('g',{class:'mk-obs',transform:'translate('+o.px+' '+o.py+') scale('+U+')'});
-      const name=OBS_NAMES[o.type]||OBS_NAMES.unknown;
-      g.append(svg('circle',{r:6}));
-      const t=svg('title',{});t.textContent=name+(o.possibility?' ('+o.possibility+' %)':'');g.append(t);kids.push(g);
+      const name=(OBS_NAMES[o.type]||OBS_NAMES.unknown)+(o.possibility?' ('+o.possibility+' %)':'');
+      const g=hit('mk-obs','obs'+o.px+'_'+o.py,name,o.px,o.py);
+      g.append(svg('circle',{r:6}));kids.push(g);
     });
   }
+  if(mkSel&&mkLabel){
+    const tx=svg('text',{class:'mk-label',x:mkLabel.px,y:mkLabel.py-18*U});tx.textContent=mkLabel.name;kids.push(tx);
+  }
   gMarkers.replaceChildren(...kids);
+  const has={charger:!!(m&&m.charger),carpet:!!(m&&(m.carpets||[]).length),furn:!!(m&&(m.furniture||[]).length),pt:!!(m&&(m.points||[]).length),dir:!!document.querySelector('#gRooms .rdir')};
+  let any=false;
+  document.querySelectorAll('#mklegend [data-mk]').forEach(b=>{const h=!has[b.dataset.mk];b.hidden=h;if(!h)any=true});
+  $('mklegend').hidden=!any;
 }
+// Marker mit Beschriftung bei Tippen/Fokus
+let mkSel=null,mkLabel=null;
+function hit(cls,key,name,px,py){
+  const g=svg('g',{class:cls+' mk-hit',transform:'translate('+px+' '+py+') scale('+U+')',tabindex:'0',role:'button','aria-label':name,'data-k':key});
+  g.dataset.name=name;g.dataset.px=px;g.dataset.py=py;
+  return g;
+}
+function mkToggle(g){
+  const k=g.dataset.k;
+  if(mkSel===k){mkSel=mkLabel=null}else{mkSel=k;mkLabel={name:g.dataset.name,px:+g.dataset.px,py:+g.dataset.py}}
+  mkSig='';drawMarkers();
+}
+function mkClear(){if(mkSel){mkSel=mkLabel=null;mkSig='';drawMarkers()}}
+gMarkers.addEventListener('click',ev=>{const g=ev.target.closest&&ev.target.closest('.mk-hit');if(g){ev.stopPropagation();mkToggle(g)}});
+gMarkers.addEventListener('keydown',ev=>{
+  const g=ev.target.closest&&ev.target.closest('.mk-hit');
+  if(g&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();mkToggle(g);const k=mkSel||g.dataset.k;const n=gMarkers.querySelector('[data-k="'+k+'"]');if(n)n.focus()}
+  else if(ev.key==='Escape'&&mkSel){mkClear()}
+});
+overlay.addEventListener('pointerdown',ev=>{if(!(ev.target.closest&&ev.target.closest('.mk-hit')))mkClear()});
+let mkOff=new Set();try{mkOff=new Set(JSON.parse(localStorage.getItem('dl-mk-off')||'[]'))}catch(e){}
+function mkApply(){
+  document.querySelectorAll('#mklegend [data-mk]').forEach(b=>{
+    const k=b.dataset.mk,on=!mkOff.has(k);
+    b.setAttribute('aria-pressed',on);overlay.classList.toggle('hide-'+k,!on);
+  });
+}
+document.querySelectorAll('#mklegend [data-mk]').forEach(b=>b.onclick=()=>{
+  const k=b.dataset.mk;mkOff.has(k)?mkOff.delete(k):mkOff.add(k);
+  try{localStorage.setItem('dl-mk-off',JSON.stringify([...mkOff]))}catch(e){}
+  mkApply();
+});
+mkApply();
 function drawRobot(){
   const r=data&&data.robot;
   if(!r){gRobot.style.display='none';return}
@@ -1055,6 +1139,7 @@ async function confirmSplit(){
 overlay.addEventListener('click',ev=>{
   if(!data)return;
   if(!(zoneMode||splitMode)){
+    if(ev.target.closest&&ev.target.closest('.mk-hit'))return;
     const g=ev.target.closest&&ev.target.closest('g.room');
     if(g)toggle(Number(g.dataset.id));
     return;
