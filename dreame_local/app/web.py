@@ -518,6 +518,8 @@ body.rooms-page{min-height:100vh}
 .mk-charger path{fill:var(--ok);stroke:var(--ov-ink);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 .mk-obs circle{fill:var(--warn);stroke:var(--ov-ink);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 .mk-obs text,.mk-charger text{font:700 10px system-ui,sans-serif;text-anchor:middle;fill:var(--ov-ink);paint-order:stroke;stroke:#fff;stroke-width:2.5px}
+.mk-carpet polygon{fill:color-mix(in srgb,var(--warn) 28%,transparent);stroke:var(--warn);stroke-width:1.5px;stroke-dasharray:4 3;vector-effect:non-scaling-stroke}
+.mk-furn rect{fill:color-mix(in srgb,var(--ink) 14%,transparent);stroke:var(--muted);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 .mk-pt circle{fill:none;stroke:var(--z-clean);stroke-width:2px;vector-effect:non-scaling-stroke}
 #gRobot{pointer-events:none}
 #gRobot circle{fill:#fff;stroke:var(--ov-ink);stroke-width:2px;vector-effect:non-scaling-stroke}
@@ -826,6 +828,17 @@ function drawMarkers(){
   if(sig===mkSig)return;mkSig=sig;
   const kids=[];
   if(m){
+    (m.carpets||[]).forEach(c=>{
+      const g=svg('g',{class:'mk-carpet'});
+      g.append(svg('polygon',{points:c.pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')}));
+      const t=svg('title',{});t.textContent='Teppich '+c.id;g.append(t);kids.push(g);
+    });
+    (m.furniture||[]).forEach(f=>{
+      const g=svg('g',{class:'mk-furn',transform:'translate('+f.px+' '+f.py+') rotate('+(-f.a)+')'});
+      const w=Math.max(f.w,4*U),h=Math.max(f.h,4*U);
+      g.append(svg('rect',{x:-w/2,y:-h/2,width:w,height:h}));
+      const t=svg('title',{});t.textContent='Möbel (Typ '+f.type+')';g.append(t);kids.push(g);
+    });
     if(m.charger){
       const g=svg('g',{class:'mk-charger',transform:'translate('+m.charger.px+' '+m.charger.py+') scale('+U+')'});
       g.append(svg('path',{d:'M-6 -9h12v14h-12zM-2 -2h4l-1.5 4h2.5l-4 6 1-5h-3z'}));

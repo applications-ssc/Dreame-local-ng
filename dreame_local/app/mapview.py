@@ -130,8 +130,15 @@ def map_markers(raw: bytes, info: dict, origin, grid: int, height: int) -> dict:
     Wahrscheinlichkeit, ...]. Punkte: info["sp"] = [[x, y], ...].
     """
     grid = grid or 50
-    out: dict = {"charger": None, "obstacles": [], "points": []}
-    if len(raw) >= 17 and not info.get("nc"):
+    out: dict = {"charger": None, "obstacles": [], "points": [], "carpets": [], "furniture": []}
+    ch = info.get("charger")
+    if isinstance(ch, (list, tuple)) and len(ch) >= 2 and not info.get("nc"):
+        try:
+            px, py = _pt(float(ch[0]), float(ch[1]), origin, grid, height)
+            out["charger"] = {"px": px, "py": py, "a": 0}
+        except (TypeError, ValueError):
+            pass
+    if out["charger"] is None and len(raw) >= 17 and not info.get("nc"):
         x, y, a = (int.from_bytes(raw[i:i + 2], "little", signed=True) for i in (11, 13, 15))
         if x != 32767 and y != 32767 and a != 32767:
             px, py = _pt(x, y, origin, grid, height)
@@ -147,6 +154,39 @@ def map_markers(raw: bytes, info: dict, origin, grid: int, height: int) -> dict:
             "px": px, "py": py, "type": OBSTACLE_TYPES.get(t, "unknown"),
             "code": t, "possibility": int(poss * 100),
         })
+    # Teppiche: carpet_polygon = {id: [[x1, y1, x2, y2, ...], 7, 0]} (flache Punktliste
+    # in Kartenkoordinaten; Bedeutung der letzten zwei Werte unbekannt).
+    cp = info.get("carpet_polygon")
+    for cid, entry in (cp.items() if isinstance(cp, dict) else []):
+        try:
+            flat = entry[0]
+            pts = [list(_pt(float(flat[i]), float(flat[i + 1]), origin, grid, height))
+                   for i in range(0, len(flat) - 1, 2)]
+        except (TypeError, ValueError, IndexError, KeyError):
+            continue
+        if len(pts) >= 3:
+            out["carpets"].append({"id": str(cid), "pts": pts})
+    # Moebel: funiture_info (sic) = [[0, ?, typ, breite, tiefe, 0, x, y, 0, winkel, ...], ...];
+    # Platzhalter mit Typ -1 werden uebersprungen. Feldbedeutung nur aus Daten abgeleitet.
+    for f in info.get("funiture_info") or []:
+        try:
+            if len(f) < 10 or int(f[2]) < 0:
+                continue
+            px, py = _pt(float(f[6]), float(f[7]), origin, grid, height)
+            out["furniture"].append({
+                "px": px, "py": py, "w": float(f[3]) / grid, "h": float(f[4]) / grid,
+                "a": float(f[9]), "type": int(f[2]),
+            })
+        except (TypeError, ValueError, IndexError):
+            continue
+    # pointinfo.tpoint = [[x, y, 0, 0]] (Zielpunkte)
+    for e in info.get("pointinfo") or []:
+        for q in (e.get("tpoint") if isinstance(e, dict) else None) or []:
+            try:
+                px, py = _pt(float(q[0]), float(q[1]), origin, grid, height)
+                out["points"].append({"px": px, "py": py})
+            except (TypeError, ValueError, IndexError):
+                continue
     for q in info.get("sp") or []:
         try:
             px, py = _pt(float(q[0]), float(q[1]), origin, grid, height)

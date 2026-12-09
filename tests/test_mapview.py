@@ -137,3 +137,25 @@ class MapMarkerTests(unittest.TestCase):
         raw[11:13] = (32767).to_bytes(2, "little", signed=True)
         self.assertIsNone(map_markers(bytes(raw), {}, [0, 0], 50, 10)["charger"])
         self.assertIsNone(map_markers(bytes(raw[:11]), {}, [0, 0], 50, 10)["charger"])
+
+
+class MapMarkerRealFormatTests(unittest.TestCase):
+    """Formen aus einer echten Karte (Werte gekuerzt, Quelle: Nutzer-Inventar)."""
+    def test_carpet_furniture_charger_points(self):
+        from mapview import map_markers
+        info = {
+            "charger": [-404, -37],
+            "carpet_polygon": {"1": [[100.0, 200.0, 150.0, 200.0, 150.0, 250.0], 7, 0], "x": "kaputt"},
+            "funiture_info": [
+                [0, 5, 19, 750, 2350, 0, 8675.0, 1775.0, 0.0, 90.0, 0.0, 0.0, 1.0, 0, 0, 0],
+                [0, 5, -1, 2250, 0, 0, 5725.0, -89975.0, 0.0, 180.0, 0.0, 0.0, 1.0, 0, 0, 0],
+            ],
+            "pointinfo": [{"tpoint": [[8948, 7324, 0, 0]]}],
+        }
+        m = map_markers(bytes(27), info, [-2550, -2000], 50, 100)
+        self.assertEqual(m["charger"]["px"], (-404 + 2550) / 50)
+        self.assertEqual(len(m["carpets"]), 1)
+        self.assertEqual(m["carpets"][0]["pts"][0], [(100 + 2550) / 50, 99 - (200 + 2000) / 50])
+        self.assertEqual(len(m["furniture"]), 1)
+        self.assertEqual((m["furniture"][0]["w"], m["furniture"][0]["h"], m["furniture"][0]["a"]), (15.0, 47.0, 90.0))
+        self.assertEqual(len(m["points"]), 1)
