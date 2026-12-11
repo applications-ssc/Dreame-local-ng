@@ -1937,8 +1937,21 @@ class Web:
         except OSError:
             pass
 
-    def _cleanset(self):
-        """cleanset aus dem neuesten Live-/Protokoll-Frame (Slot 0 oder 1); None, wenn keiner da ist."""
+    def _marker_info(self, info):
+        """Kartenlisten-JSON; fehlt dort ``ai_obstacle``, wird es aus dem neuesten Frame ergaenzt.
+
+        Annahme: Tasshack liest ``ai_obstacle`` aus dem Frame-JSON (Live-Karte); in der
+        Kartenliste (Slot 9) war es bei Karte 15 nicht vorhanden (``markers.obstacles`` leer).
+        """
+        if info.get("ai_obstacle"):
+            return info
+        frame = self._frame_json()
+        if frame.get("ai_obstacle"):
+            return {**info, "ai_obstacle": frame["ai_obstacle"]}
+        return info
+
+    def _frame_json(self):
+        """JSON-Teil des neuesten Live-/Protokoll-Frames (Slot 0 oder 1); {} wenn keiner da ist."""
         root = upload_root(self.data_dir, self.dev.uid, self.dev.did)
         best = None
         for name in ("0", "1"):
@@ -1949,19 +1962,23 @@ class Web:
             if best is None or st.st_mtime_ns > best[0]:
                 best = (st.st_mtime_ns, st.st_size, root / name)
         if best is None:
-            return None
+            return {}
         key = (str(best[2]), best[0], best[1])
-        if getattr(self, "_cleanset_key", None) == key:
-            return self._cleanset_val
-        value = None
+        if getattr(self, "_frame_key", None) == key:
+            return self._frame_val
+        value = {}
         try:
             decoded = self._decode_map_text(best[2].read_text(errors="replace"))
-            if decoded:
-                value = decoded[3].get("cleanset")
+            if decoded and isinstance(decoded[3], dict):
+                value = decoded[3]
         except Exception:
-            value = None
-        self._cleanset_key, self._cleanset_val = key, value
+            value = {}
+        self._frame_key, self._frame_val = key, value
         return value
+
+    def _cleanset(self):
+        """cleanset aus dem neuesten Live-/Protokoll-Frame; None, wenn keiner da ist."""
+        return self._frame_json().get("cleanset")
 
     def _room_list(self, m):
         raw, width, height = m["raw"], m["width"], m["height"]
@@ -2060,8 +2077,10 @@ class Web:
             "rooms": self._room_list(m),
             "zones": m["info"].get("vw") or {},
             "robot": robot,
-            "markers": map_markers(m["raw"], m["info"], m["origin"], m["grid"], m["height"]),
+            "markers": map_markers(m["raw"], self._marker_info(m["info"]), m["origin"], m["grid"], m["height"]),
             "path": path,
+            # Nur Schluesselnamen (keine Werte): zeigt, in welchem Teil welche Kartenfelder liegen.
+            "json_keys": {"map": sorted(m["info"]), "frame": sorted(self._frame_json())},
         })
 
     async def backups_page(self, request: web.Request) -> web.Response:
