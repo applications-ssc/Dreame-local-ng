@@ -1938,43 +1938,61 @@ class Web:
             pass
 
     def _marker_info(self, info):
-        """Kartenlisten-JSON; fehlt dort ``ai_obstacle``, wird es aus dem neuesten Frame ergaenzt.
+        """Kartenlisten-JSON; fehlt dort ``ai_obstacle``, wird es aus einem Frame ergaenzt.
 
-        Annahme: Tasshack liest ``ai_obstacle`` aus dem Frame-JSON (Live-Karte); in der
-        Kartenliste (Slot 9) war es bei Karte 15 nicht vorhanden (``markers.obstacles`` leer).
+        Annahme: Tasshack liest ``ai_obstacle`` aus dem Frame-JSON (Live-Karte). Genommen
+        wird der neueste Frame (Slot 0/1), dessen Liste nicht leer ist.
         """
         if info.get("ai_obstacle"):
             return info
-        frame = self._frame_json()
-        if frame.get("ai_obstacle"):
-            return {**info, "ai_obstacle": frame["ai_obstacle"]}
+        for _slot, frame in self._frames():
+            if frame.get("ai_obstacle"):
+                return {**info, "ai_obstacle": frame["ai_obstacle"]}
         return info
 
-    def _frame_json(self):
-        """JSON-Teil des neuesten Live-/Protokoll-Frames (Slot 0 oder 1); {} wenn keiner da ist."""
+    def _frames(self):
+        """[(Slot, JSON-Teil)] der Frames in Slot 0 und 1, neuester zuerst; fehlende Slots entfallen."""
         root = upload_root(self.data_dir, self.dev.uid, self.dev.did)
-        best = None
+        cache = self.__dict__.setdefault("_frame_cache", {})
+        found = []
         for name in ("0", "1"):
             try:
                 st = (root / name).stat()
             except OSError:
                 continue
-            if best is None or st.st_mtime_ns > best[0]:
-                best = (st.st_mtime_ns, st.st_size, root / name)
-        if best is None:
-            return {}
-        key = (str(best[2]), best[0], best[1])
-        if getattr(self, "_frame_key", None) == key:
-            return self._frame_val
-        value = {}
-        try:
-            decoded = self._decode_map_text(best[2].read_text(errors="replace"))
-            if decoded and isinstance(decoded[3], dict):
-                value = decoded[3]
-        except Exception:
-            value = {}
-        self._frame_key, self._frame_val = key, value
-        return value
+            key = (st.st_mtime_ns, st.st_size)
+            hit = cache.get(name)
+            if hit is None or hit[0] != key:
+                value = {}
+                try:
+                    decoded = self._decode_map_text((root / name).read_text(errors="replace"))
+                    if decoded and isinstance(decoded[3], dict):
+                        value = decoded[3]
+                except Exception:
+                    value = {}
+                hit = cache[name] = (key, value)
+            found.append((st.st_mtime_ns, name, hit[1]))
+        found.sort(key=lambda x: x[0], reverse=True)
+        return [(n, v) for _t, n, v in found]
+
+    def _frame_json(self):
+        """JSON-Teil des neuesten Live-/Protokoll-Frames (Slot 0 oder 1); {} wenn keiner da ist."""
+        frames = self._frames()
+        return frames[0][1] if frames else {}
+
+    @staticmethod
+    def _shape(value):
+        """Nur Typen und Laengen, keine Werte (fuer die Diagnose)."""
+        if isinstance(value, list):
+            first = value[0] if value else None
+            if isinstance(first, list):
+                first = {"type": "list", "len": len(first), "types": [type(v).__name__ for v in first][:12]}
+            else:
+                first = Web._shape(first) if value else None
+            return {"type": "list", "len": len(value), "first": first}
+        if isinstance(value, dict):
+            return {"type": "dict", "len": len(value), "keys": sorted(map(str, value))[:12]}
+        return {"type": type(value).__name__}
 
     def _cleanset(self):
         """cleanset aus dem neuesten Live-/Protokoll-Frame; None, wenn keiner da ist."""
@@ -2081,6 +2099,10 @@ class Web:
             "path": path,
             # Nur Schluesselnamen (keine Werte): zeigt, in welchem Teil welche Kartenfelder liegen.
             "json_keys": {"map": sorted(m["info"]), "frame": sorted(self._frame_json())},
+            "obstacle_shape": {
+                "map": self._shape(m["info"].get("ai_obstacle")),
+                **{f"frame_{slot}": self._shape(fr.get("ai_obstacle")) for slot, fr in self._frames()},
+            },
         })
 
     async def backups_page(self, request: web.Request) -> web.Response:
