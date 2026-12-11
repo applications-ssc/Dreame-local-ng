@@ -134,6 +134,9 @@ class MapMarkerTests(unittest.TestCase):
         self.assertEqual(len(m["obstacles"]), 1)
         self.assertEqual((m["obstacles"][0]["type"], m["obstacles"][0]["possibility"]), ("toy", 87))
         self.assertEqual(m["points"], [{"px": 2.0, "py": 7.0}])
+        info["ai_obstacle"] = [[150, 250, 140, 0.8, 1234, 2, "k"]]
+        o = map_markers(bytes(raw), info, [0, 0], 50, 10)["obstacles"][0]
+        self.assertEqual((o["type"], o["code"], o["extra"]), ("unknown", 140, [1234, 2, "k"]))
         raw[11:13] = (32767).to_bytes(2, "little", signed=True)
         self.assertIsNone(map_markers(bytes(raw), {}, [0, 0], 50, 10)["charger"])
         self.assertIsNone(map_markers(bytes(raw[:11]), {}, [0, 0], 50, 10)["charger"])

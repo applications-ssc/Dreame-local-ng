@@ -993,7 +993,7 @@ function drawMarkers(){
       kids.push(g);
     });
     (m.obstacles||[]).forEach(o=>{
-      const name=(OBS_NAMES[o.type]||OBS_NAMES.unknown)+(o.possibility?' ('+o.possibility+' %)':'');
+      const name=(OBS_NAMES[o.type]||(OBS_NAMES.unknown+' (Typ '+o.code+')'))+(o.possibility?' ('+o.possibility+' %)':'');
       const g=hit('mk-obs','obs'+o.px+'_'+o.py,name,o.px,o.py);
       g.append(svg('circle',{r:6}));kids.push(g);
     });
