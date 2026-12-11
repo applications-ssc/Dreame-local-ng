@@ -4,7 +4,7 @@ Reine Funktionen ohne aiohttp, damit sie ohne Roboter testbar sind.
 
 Quelle: Geraete-Plugin des MOVA Z60 Ultra Roller (``index.android.bundle``,
 versionCode 1242) aus der APK-Analyse MOVA Home 1.6.9. Gelesen, **nicht am
-Roboter geprueft**. Siehe docs/MAP-ACTIONS.md. Hier steht nur, was belegt ist.
+Roboter geprueft**. Nutzlast-Tabelle: Projektordner docs/MAP-ACTIONS.md (nicht im Repo). Hier steht nur, was belegt ist.
 """
 from __future__ import annotations
 
