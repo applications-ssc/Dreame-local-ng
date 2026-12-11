@@ -1,0 +1,126 @@
+"""Nutzlasten fuer Karten-Aktionen (siid 6 / aiid 2, piid 4 = JSON-String).
+
+Reine Funktionen ohne aiohttp, damit sie ohne Roboter testbar sind.
+
+Quelle: Geraete-Plugin des MOVA Z60 Ultra Roller (``index.android.bundle``,
+versionCode 1242) aus der APK-Analyse MOVA Home 1.6.9. Gelesen, **nicht am
+Roboter geprueft**. Nutzlast-Tabelle: Projektordner docs/MAP-ACTIONS.md (nicht im Repo). Hier steht nur, was belegt ist.
+"""
+from __future__ import annotations
+
+import json
+from typing import Any, Iterable
+
+SIID = 6
+AIID = 2
+PIID = 4
+
+ROTATIONS = (0, 90, 180, 270)
+
+
+def _room_ids(values: Iterable[Any]) -> list[int]:
+    """Raum-IDs als positive ganze Zahlen, Reihenfolge erhalten, ohne Duplikate."""
+    out: list[int] = []
+    for v in values:
+        if isinstance(v, bool):
+            raise ValueError(f"ungueltige Raum-ID: {v!r}")
+        try:
+            n = int(v)
+        except (TypeError, ValueError):
+            raise ValueError(f"ungueltige Raum-ID: {v!r}") from None
+        if n <= 0:
+            raise ValueError(f"ungueltige Raum-ID: {v!r}")
+        if n not in out:
+            out.append(n)
+    return out
+
+
+def _map_id(value: Any) -> int:
+    if isinstance(value, bool):
+        raise ValueError("ungueltige Karten-ID")
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        raise ValueError("ungueltige Karten-ID") from None
+    if n <= 0:
+        raise ValueError("ungueltige Karten-ID")
+    return n
+
+
+def hidden_rooms(info: dict | None) -> list[int]:
+    """Aktuell ausgeblendete Raeume (``delsr`` im Karten-JSON). Fehlt es: leer.
+
+    Annahme: ``delsr`` steht auf oberster Ebene des Karten-JSON (``info``).
+    """
+    value = (info or {}).get("delsr")
+    if not isinstance(value, list):
+        return []
+    try:
+        return _room_ids(value)
+    except ValueError:
+        return []
+
+
+def update_hidden(current: Iterable[Any], room_id: Any, hidden: bool) -> list[int]:
+    """Neue ``delsr``-Liste: Raum hinzufuegen (ausblenden) oder entfernen (einblenden).
+
+    Die Liste ersetzt auf dem Roboter die bisherige; sie muss deshalb vollstaendig sein.
+    """
+    ids = _room_ids(current)
+    rid = _room_ids([room_id])[0]
+    if hidden:
+        if rid not in ids:
+            ids.append(rid)
+    else:
+        ids = [i for i in ids if i != rid]
+    return ids
+
+
+def build_map_payload(action: str, **args: Any) -> dict:
+    """Nutzlast (Dict) fuer eine Karten-Aktion. Wirft ValueError bei ungueltiger Eingabe."""
+    if action == "hide_rooms":
+        return {"delsr": _room_ids(args.get("ids") or [])}
+    if action == "select_map":
+        return {"sm": {}, "mapid": _map_id(args.get("map_id"))}
+    if action == "save_map":
+        return {"hsm": {}, "mapid": _map_id(args.get("map_id"))}
+    if action == "delete_map":
+        # Mit Karten-ID; ohne ID sendet das Plugin {"cm":{}} (Firmware-abhaengig).
+        if args.get("map_id") in (None, "", -1):
+            return {"cm": {}}
+        return {"cm": {}, "mapid": _map_id(args["map_id"])}
+    if action == "rename_map":
+        name = str(args.get("name") or "").strip()
+        if not name:
+            raise ValueError("leerer Kartenname")
+        return {"nrism": {str(_map_id(args.get("map_id"))): {"name": name}}}
+    if action == "rotate_map":
+        try:
+            angle = int(args.get("angle"))
+        except (TypeError, ValueError):
+            raise ValueError("ungueltiger Drehwinkel") from None
+        if angle not in ROTATIONS:
+            raise ValueError("Drehwinkel nur 0, 90, 180 oder 270")
+        return {"smra": {str(_map_id(args.get("map_id"))): {"ra": angle}}}
+    if action == "merge":
+        ids = _room_ids(args.get("ids") or [])
+        if len(ids) != 2:
+            raise ValueError("genau zwei Raeume auswaehlen")
+        return {"msr": ids, "mapid": _map_id(args.get("map_id"))}
+    if action == "split":
+        line = [int(round(float(v))) for v in (args.get("line") or [])]
+        if len(line) != 4:
+            raise ValueError("Teilungslinie fehlt")
+        rid = _room_ids([args.get("id")])[0]
+        return {"dsrid": line + [rid], "mapid": _map_id(args.get("map_id"))}
+    raise ValueError(f"unbekannte Karten-Aktion: {action}")
+
+
+def to_action_params(did: str, payload: dict) -> dict:
+    """Parameter fuer ``send("action", ...)``: siid 6 / aiid 2 / piid 4 = JSON."""
+    return {
+        "did": did,
+        "siid": SIID,
+        "aiid": AIID,
+        "in": [{"piid": PIID, "value": json.dumps(payload, separators=(",", ":"))}],
+    }
