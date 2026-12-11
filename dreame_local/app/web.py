@@ -17,6 +17,7 @@ from aiohttp import web
 import events
 from device import Device, MODE, SUCTION, WATER, upload_root
 import backups
+import mapactions
 import roomattrs
 from mapview import map_markers, render_png, room_bboxes
 
@@ -42,6 +43,8 @@ _ICONS = {
     "edit": '<path d="m5 19 1-4L15.5 5.5a2 2 0 0 1 3 3L9 18z"/>',
     "merge": '<path d="M6 4.5c0 5 6 5 6 9.5v5.5M18 4.5c0 5-6 5-6 9.5"/>',
     "split": '<path d="M4 12h16" stroke-dasharray="2 3"/><path d="m8 8 4-4 4 4M8 16l4 4 4-4"/>',
+    "eye": '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+    "eye-off": '<path d="M3 3l18 18M10.2 6a9 9 0 0 1 1.8-.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.6 3.4M6.6 7.6A16 16 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 3.2-.6"/>',
     "trash": '<path d="M5 7h14M9.5 7V5h5v2M7 7l1 12h8l1-12"/>',
     "x": '<path d="m6 6 12 12M18 6 6 18"/>',
     "alert": '<path d="M12 4 3 19.5h18zM12 10v4.5M12 17.2v.1"/>',
@@ -566,6 +569,7 @@ body.rooms-page{min-height:100vh}
 .sortbar .btn{flex:none}
 .rbtn .rt{margin-left:.4rem;font-size:.8125rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
 .rbtn .rt.unsure{text-decoration:underline dashed;text-decoration-color:var(--line-strong);text-underline-offset:.2em}
+.rbtn.is-hidden{opacity:.55;text-decoration:line-through}
 .rbtn .ord{display:inline-block;min-width:1.4em;margin-right:.15rem;font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted)}
 .rbtn[aria-pressed=true] .ord{color:inherit}
 .rattr{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .4rem;padding:0 .7rem .5rem 2.1rem;font-size:.8125rem;line-height:1.3}
@@ -876,7 +880,10 @@ function buildRooms(){
     };
     const ren=act('rename','edit','umbenennen');
     ren.onclick=()=>renameRoom(r.id);
-    li.append(btn,ren);
+    const hid=act('hide',r.hidden?'eye':'eye-off',r.hidden?'einblenden':'ausblenden');
+    hid.onclick=()=>hideRoom(r.id,!r.hidden);
+    if(r.hidden){btn.classList.add('is-hidden');btn.title='Raum ist ausgeblendet'}
+    li.append(btn,hid,ren);
     const at=r.attrs||{},sets=(at.settings||[]).filter(x=>x.key!=='order'&&!(x.key==='times'&&tm!=null));
     const chipKeys=['suction','water'],chips=sets.filter(x=>chipKeys.includes(x.key)),rest=sets.filter(x=>!chipKeys.includes(x.key));
     if(at.floor||sets.length){
@@ -1344,7 +1351,7 @@ async function post(body,label){
     const r=await j('api/rooms/action',POST(body));
     if(!r.ok)throw new Error(r.error||'unbekannt');
     if(body.action==='merge'||body.action==='split'){selected.clear();splitMode=false;splitPts=[]}
-    if(['merge','split','rename','zones','request_map'].includes(body.action)){toast(label+': an den Roboter gesendet. Die Karte aktualisiert sich, sobald er antwortet.');startPending()}
+    if(['merge','split','rename','hide_room','zones','request_map'].includes(body.action)){toast(label+': an den Roboter gesendet. Die Karte aktualisiert sich, sobald er antwortet.');startPending()}
     else toast(label+': an den Roboter gesendet.');
     return true;
   }catch(e){
@@ -1365,6 +1372,10 @@ $('clean').onclick=async()=>{
 async function renameRoom(id){
   const name=await ask({title:'Raum umbenennen',input:{label:'Neuer Raumname',value:roomName(id)},confirm:'Umbenennen'});
   if(name)post({action:'rename',id,name},'Umbenennen');
+}
+async function hideRoom(id,hidden){
+  const ok=await ask({title:'„'+roomName(id)+'“ '+(hidden?'ausblenden?':'einblenden?'),body:[hidden?'Der Raum wird in der Karte des Roboters ausgeblendet (Plugin-Befehl „delsr“). Die bisherige Liste ausgeblendeter Räume wird dabei ersetzt.':'Der Raum wird aus der Liste ausgeblendeter Räume entfernt.'],confirm:hidden?'Ausblenden':'Einblenden'});
+  if(ok)post({action:'hide_room',id,hidden},hidden?'Ausblenden':'Einblenden');
 }
 function startSplit(id,viaKeyboard){
   if(splitMode&&splitRoom===id){setTool(null);return}
@@ -1977,6 +1988,7 @@ class Web:
             attrs = roomattrs.room_attributes(m.get("info") or {}, self._cleanset())
         except Exception:
             attrs = {}
+        hidden = set(mapactions.hidden_rooms(m.get("info")))
         rooms = []
         for rid, b in sorted(bboxes.items()):
             # Rohbild ist von unten nach oben gespeichert; die Integration
@@ -1986,6 +1998,7 @@ class Web:
             rooms.append({
                 "id": rid,
                 "attrs": attrs.get(rid) or {},
+                "hidden": rid in hidden,
                 "name": names.get(str(rid)) or (attrs.get(rid) or {}).get("name") or f"Raum {rid}",
                 "color": palette[(rid - 1) % len(palette)],
                 "bbox": display_bbox,
@@ -2178,6 +2191,13 @@ class Web:
                     }},
                     "mapid": map_id,
                 }
+            elif action == "hide_room":
+                # delsr ersetzt auf dem Roboter die bisherige Liste: immer die ganze Liste senden.
+                rid = int(body.get("id"))
+                hide = bool(body.get("hidden"))
+                current = mapactions.hidden_rooms(m.get("info"))
+                payload = mapactions.build_map_payload(
+                    "hide_rooms", ids=mapactions.update_hidden(current, rid, hide))
             elif action == "merge":
                 ids = [int(v) for v in (body.get("ids") or [])]
                 if len(ids) != 2:
