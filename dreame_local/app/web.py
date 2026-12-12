@@ -911,7 +911,7 @@ function buildRooms(){
     if(r.hidden){btn.classList.add('is-hidden');btn.title='Raum ist ausgeblendet'}
     li.append(btn,hid,ren);
     const at=r.attrs||{},sets=(at.settings||[]).filter(x=>x.key!=='order'&&!(x.key==='times'&&tm!=null));
-    const chipKeys=['suction','water'],chips=sets.filter(x=>chipKeys.includes(x.key)),rest=sets.filter(x=>!chipKeys.includes(x.key));
+    const chipKeys=['mode','suction','water'],chips=sets.filter(x=>chipKeys.includes(x.key)),rest=sets.filter(x=>!chipKeys.includes(x.key));
     if(at.floor||sets.length){
       const d=document.createElement('div');d.className='rattr';
       const chip=(label,value,sure)=>{
@@ -928,7 +928,8 @@ function buildRooms(){
         for(const x of rest){
           const w=document.createElement('div'),k=document.createElement('dt'),v=document.createElement('dd');
           k.textContent=x.label;v.textContent=x.value;
-          if(!x.sure){w.className='unsure';w.title='Zuordnung noch nicht belegt';anyUnsure=true}
+          if(x.parts)v.title='Bitfeld '+x.raw+': Wischroute '+x.parts.route+', Wasserstufe '+x.parts.water+', Effekt-Zustand '+x.parts.effect+' (Bedeutung der Zahlen nicht belegt)';
+          if(!x.sure){w.className='unsure';if(!w.title)w.title='Zuordnung noch nicht belegt';anyUnsure=true}
           w.append(k,v);dl.append(w);
         }
         d.append(dl);

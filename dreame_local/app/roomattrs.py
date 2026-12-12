@@ -5,9 +5,19 @@ Quellen (an den Archivdaten des MOVA Z60 Ultra Roller belegt):
   ``direction``, ``type``, ``index`` und ``cleanareaorder`` (Liste aus ``{Raum: Position}``).
 * Frame aus Slot 0/1 (Reinigungsprotokoll): ``cleanset[<Raum>]`` mit 7 Werten.
 
-Nur die Reihenfolge (Position 4) ist belegt (stimmt mit ``order`` der HA-Integration
-ueberein). Alle anderen Positionen sind Annahmen und im Ergebnis als ``vermutet``
-gekennzeichnet; ``f`` und ``g`` sind unbekannt.
+Belegt (MOVAhome-Plugin r9540h, index.android.bundle: ``setCleanSet``, ``commitCleanSet``,
+``renderCleanSet``, ``decodeRecommandMopEffect``; Reihenfolge zusaetzlich durch die
+HA-Integration):
+
+* 0 Saugstufe, 1 Wasserstufe, 2 Wiederholungen, 3 Reihenfolge
+* 4 ``cleanType`` = Modus je Raum: 0 nur Saugen, 1 nur Wischen, 2 Wischen und Saugen
+* 5 ``mopEffect`` = Bitfeld: Bits 0-3 Wischroute, 4-7 Wasserstufe, 8-11 Wischeffekt-Zustand
+  (die Bedeutung der einzelnen Zahlenwerte steht im Plugin nicht)
+* 6 ``mopTemperature``; wird nur vom Plugin gesendet, wenn ``supportMopTemperature`` gilt
+  (in der Plugin-Konfiguration von mova.vacuum.r9540h ist das ``false``).
+
+Die Positionen 0 bis 2 sind nach dem Plugin sicher, bleiben aber wie bisher als nicht
+bestaetigt markiert, solange sie nicht an Roboterdaten gegengeprueft sind.
 """
 from __future__ import annotations
 
@@ -24,10 +34,33 @@ CLEANSET_FIELDS = (
     ("water", "Wasser", False),
     ("times", "Wiederholungen", False),
     ("order", "Reihenfolge", True),
-    ("mode", "Modus", False),
-    ("f", "Wert f", False),
-    ("g", "Wert g", False),
+    ("mode", "", True),
+    ("f", "Wischeffekt", False),
+    ("g", "Wischtemperatur", False),
 )
+
+MODE = {0: "Saugen", 1: "Wischen", 2: "Wischen und Saugen"}
+
+
+def decode_mop_effect(value: Any) -> dict[str, int] | None:
+    """Bitfeld aus Position 5 (wie ``decodeRecommandMopEffect`` im Plugin)."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return {"route": value & 15, "water": (value >> 4) & 15, "effect": (value >> 8) & 15}
+
+
+def _setting(key: str, label: str, value: Any, sure: bool) -> dict:
+    out = {"key": key, "label": label, "value": value, "sure": sure}
+    if key == "mode":
+        out["value"] = MODE.get(value, f"Code {value}")
+        out["raw"] = value
+    elif key == "f":
+        parts = decode_mop_effect(value)
+        if parts:
+            out["raw"] = value
+            out["parts"] = parts
+            out["value"] = f"Route {parts['route']} · Wasser {parts['water']} · Effekt {parts['effect']}"
+    return out
 
 
 def _name(value: Any) -> str:
@@ -54,8 +87,12 @@ def parse_cleanset(value: Any) -> dict[int, list]:
     return out
 
 
-def room_attributes(map_info: dict, cleanset: Any = None) -> dict[int, dict]:
-    """{Raum-ID: Attribute} aus ``seg_inf``, ``cleanareaorder`` und optional ``cleanset``."""
+def room_attributes(map_info: dict, cleanset: Any = None, mop_temperature: bool = False) -> dict[int, dict]:
+    """{Raum-ID: Attribute} aus ``seg_inf``, ``cleanareaorder`` und optional ``cleanset``.
+
+    ``mop_temperature``: Modell unterstuetzt die Wischtemperatur (Plugin ``supportMopTemperature``);
+    sonst wird Position 6 nicht ausgegeben.
+    """
     result: dict[int, dict] = {}
     seg = map_info.get("seg_inf") if isinstance(map_info, dict) else None
     for key, entry in (seg.items() if isinstance(seg, dict) else []):
@@ -78,7 +115,8 @@ def room_attributes(map_info: dict, cleanset: Any = None) -> dict[int, dict]:
         attrs = result.setdefault(rid, {})
         attrs["cleanset"] = values
         attrs["settings"] = [
-            {"key": key, "label": label, "value": values[i], "sure": sure}
-            for i, (key, label, sure) in enumerate(CLEANSET_FIELDS) if i < len(values)
+            _setting(key, label, values[i], sure)
+            for i, (key, label, sure) in enumerate(CLEANSET_FIELDS)
+            if i < len(values) and (key != "g" or mop_temperature)
         ]
     return result
