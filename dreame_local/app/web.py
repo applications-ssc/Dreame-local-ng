@@ -1136,7 +1136,7 @@ function applySelection(){
   put($('split'),'disabled',off||!data||(n!==1&&!splitMode));
   attr($('split'),'aria-pressed',splitMode);
   let tool='';
-  if(splitMode)tool='Raum teilen: '+(splitPts.length?'zweiten':'ersten')+' Punkt der Linie setzen ('+(splitPts.length+1)+'/2).';
+  if(splitMode)tool='Raum teilen: Linie ziehen oder '+(splitPts.length?'zweiten':'ersten')+' Punkt der Linie anklicken ('+(splitPts.length+1)+'/2).';
   else if(zoneMode)tool=ZONE_NAMES[zoneMode]+': '+zoneToolHint();
   if(data||tool)setText($('maphint'),tool||(n?plural(n,'Raum','Räume')+' ausgewählt':'Räume antippen, um sie auszuwählen'));
   put($('toolCancel'),'hidden',!tool);
@@ -1373,8 +1373,10 @@ async function confirmSplit(){
   if(ok){splitMode=false;setTool(null);post({action:'split',id,line:[A[0],A[1],B[0],B[1]]},'Teilen')}
   else{toast('Teilen abgebrochen, die Linie wurde verworfen.','info');applySelection();drawDraft()}
 }
+let sd=null,sdSkip=false;
 overlay.addEventListener('click',ev=>{
   if(!data||zoneMode)return;
+  if(sdSkip){sdSkip=false;return}
   if(!splitMode){
     if(ev.target.closest&&ev.target.closest('.mk-hit'))return;
     const g=ev.target.closest&&ev.target.closest('g.room');
@@ -1385,7 +1387,11 @@ overlay.addEventListener('click',ev=>{
 });
 const scr=ev=>[ev.clientX,ev.clientY];
 overlay.addEventListener('pointerdown',ev=>{
-  kbdMode=false;
+  kbdMode=false;sdSkip=false;
+  if(data&&splitMode&&splitRoom!=null&&ev.isPrimary&&ev.button===0&&!(ev.pointerType==='touch'&&tp.size>0)){
+    sd={a:svgPt(ev),s:scr(ev),drag:false};
+    try{overlay.setPointerCapture(ev.pointerId)}catch(e){}
+  }
   if(!data||!zoneMode||hd)return;
   if(ev.pointerType==='touch'&&tp.size>0){zd.abort();return}
   if(ev.button!==0||!ev.isPrimary)return;
@@ -1394,15 +1400,23 @@ overlay.addEventListener('pointerdown',ev=>{
 });
 overlay.addEventListener('pointermove',ev=>{
   if(!data||!(zoneMode||splitMode))return;
+  if(sd&&ev.isPrimary){
+    if(!sd.drag&&Math.hypot(ev.clientX-sd.s[0],ev.clientY-sd.s[1])>6){sd.drag=true;splitPts=[sd.a]}
+    if(sd.drag){mouse=svgPt(ev);cursor=mouse.slice();kbdMode=false;if(ev.pointerType==='touch')ev.preventDefault();applySelection();draftSoon();return}
+  }
   if(zoneMode&&!hd&&(ev.pointerType!=='touch'||zd.state.phase!=='idle')){zd.move(svgPt(ev),scr(ev));if(ev.pointerType==='touch')ev.preventDefault()}
   if(ev.pointerType==='touch')return;
   kbdMode=false;mouse=svgPt(ev);cursor=mouse.slice();draftSoon();
 });
 overlay.addEventListener('pointerup',ev=>{
+  if(sd&&ev.isPrimary){
+    const d=sd;sd=null;
+    if(d.drag){sdSkip=true;splitPts=[d.a,svgPt(ev)];mouse=null;confirmSplit();return}
+  }
   if(!data||!zoneMode||hd||!ev.isPrimary)return;
   zd.up(svgPt(ev),scr(ev),ev.timeStamp);
 });
-overlay.addEventListener('pointercancel',()=>zd.abort());
+overlay.addEventListener('pointercancel',()=>{sd=null;zd.abort()});
 overlay.addEventListener('pointerleave',()=>{mouse=null;draftSoon()});
 overlay.addEventListener('keydown',ev=>{
   if(!data||!(zoneMode||splitMode)||!cursor)return;
@@ -1487,14 +1501,14 @@ viewport.addEventListener('pointerdown',ev=>{
   if(ev.pointerType!=='touch'||!data)return;
   if(!tp.size){noClick=false;cancelAnimationFrame(flingRaf);vel=0}
   tp.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});tgStart();
-  if(tp.size>1)zd.abort();
+  if(tp.size>1){zd.abort();if(sd){sd=null;if(splitPts.length<2)splitPts=[];draftSoon()}}
 });
 viewport.addEventListener('pointermove',ev=>{
   const q=tp.get(ev.pointerId);if(!q||!tg)return;
   q.x=ev.clientX;q.y=ev.clientY;
   if(tg.k===2){const m=tmid();if(m)zoomAnchor(tg.f0*m.d/tg.d,tg.mx,tg.my,m.x,m.y)}
   else{
-    if(zoneMode||hd)return;
+    if(zoneMode||splitMode||hd)return;
     const dx=q.x-tg.x,dy=q.y-tg.y;
     if(!tg.moved&&Math.hypot(dx,dy)<8)return;
     tg.moved=noClick=true;pageScroll(dy,ev.timeStamp);tg.x=q.x;tg.y=q.y;
