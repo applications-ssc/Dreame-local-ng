@@ -454,3 +454,31 @@ rendert deshalb mit `y = height - 1 - raw_y`. Das Add-on-WebUI macht das
 seit 0.6.2 genauso — inklusive Raum-Boxen, Roboterposition, Spur, Zonen
 und Klick-/Teilungskoordinaten. Ohne diese Spiegelung wirkt die Karte
 vertikal spiegelverkehrt.
+
+## 12. Kartenslots, Sicherungen und Raumeinstellungen (MOVA Z60 Ultra Roller, 11.12.2026)
+
+Gemessen mit `tools/map_inventory.py` an einem r9540h (EU). Roboter-IDs und
+Zugangsdaten stehen nicht in diesem Abschnitt.
+
+### Slots im Upload- und Archivordner
+
+| Slot | Inhalt (belegt) |
+|---|---|
+| 0, 1 | Karten-Frames (Typ `I`), Reinigungsprotokoll (`iscleanlog`), mit `tr`, `tl`, `cleanset` und eingebetteter gespeicherter Karte `rism` |
+| 2 bis 6 | P-Frames (Teil-Updates, Größe 0x0) |
+| 8 | JSON-Liste mit einem Eintrag |
+| 9 | Kartenliste `{curr_id, mapstr[]}`; hier genau eine Karte (`multi_map_cnt` 1, `ismultiple` 0) |
+| 100 bis 102 | Kartensicherungen: bzip2-tar mit `<id>/…`, `ai/<id>/…`, `divide/<id>/*.png` (rund 8 MB entpackt) |
+
+* `RobotMultiMapEnable: 1` heißt nur, dass die Funktion aktiv ist. Mehrere Karten gibt es nur, wenn `mapstr` mehrere Einträge hat.
+* **Karte sichern** (Web-UI, `backup_map`, siid 6 / aiid 3) erzeugt einen neuen Eintrag in den Sicherungsslots (bestätigt am 11.12.2026; die Web-UI zeigt sie unter *Sicherungen*).
+* Raster der Slot-0-Frames (z. B. 350x584) und der Kartenliste (z. B. 411x643) unterscheiden sich; die IDs im Frame und `curr_id` können abweichen (hier 1 gegen 15).
+
+### Raumdaten
+
+* `seg_inf[<Raum>]` (Slot 9): `name` (Base64, UTF-8), `type`, `index`, `material` (1 = Holz, 2 = Fliese), `direction` (0 = horizontal), `nei_id`.
+* `cleanareaorder`: Liste aus `{Raum: Position}`.
+* `cleanset[<Raum>]` (Frame aus Slot 0/1): Liste aus 7 Werten. Layout laut MOVAhome-Plugin (APK-Analyse, siehe `roomattrs.py`) und Tasshack-`map.py`:
+  `[Saugstufe, Wasser, Wiederholungen, Reihenfolge, Modus, mopEffect, mopTemperature]`.
+  Tasshack speichert das Wasser um 1 erhöht (3 entspricht `water_volume` 2). `mopEffect` ist ein Bitfeld (gemessen 546 = `0x222`: Route 2, Wasserstufe 2, Wischeffekt 2); `mopTemperature` wird beim r9540h nicht unterstützt (gemessen 0).
+* Der Befehl zum Setzen der Werte ist hier nicht belegt (Tasshack baut die Liste `[Raum, Saugstufe, Wasser+1, Wiederholungen, Modus]`; der Sendeweg stand nicht im lesbaren Teil).
