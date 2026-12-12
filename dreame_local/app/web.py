@@ -725,7 +725,7 @@ _ROOMS_JS = r"""
 const palette=['#4c78a8','#f58518','#54a24b','#b279a2','#72b7b2','#e45756','#9d755d','#bab0ac'];
 let mapVer='',data=null,selected=new Set(),splitMode=false,splitPts=[],splitRoom=null;
 let zones={line:[],rect:[],mop:[]},cleanZones=[],zoneMode=null,editRef=null,zoneExtra={},zonesDirty=false;
-let roomsSig='',zsig='',pathSig='',zkey='',dimKey='',inflight=false,pending=null,holdZones=0,zoomF=1,U=1,cursor=null,mouse=null,robotState={},loadFailed=false,imgFailed=false;
+let roomsSig='',zsig='',pathSig='',zkey='',dimKey='',inflight=false,pending=null,holdZones=0,zoomF=1,U=1,cursor=null,kbdMode=false,mouse=null,robotState={},loadFailed=false,imgFailed=false;
 const ZOOMS=[1,1.5,2,3,4,6,8],ZMAX=8;
 const ZONE_NAMES={nogo:'Sperrzone',nomop:'Wisch-Verbot',wall:'Virtuelle Wand',clean:'Reinigungszone'};
 const img=$('mapimg'),overlay=$('overlay'),viewport=$('viewport'),zoomer=$('zoomer'),listEl=$('roomlist'),hint=$('hint');
@@ -1090,7 +1090,7 @@ function drawZones(){
 }
 function drawDraft(){
   const drawing=!!(zoneMode||splitMode),pts=splitMode?splitPts:[];
-  const kbd=drawing&&cursor&&document.activeElement===overlay;
+  const kbd=drawing&&kbdMode&&cursor&&document.activeElement===overlay;
   const tip=kbd?cursor:mouse,kids=[];
   if(drawing&&pts.length){
     const a=pts[0],b=pts.length>1?pts[1]:tip;
@@ -1338,7 +1338,7 @@ function setTool(kind,viaKeyboard,id){
   overlay.setAttribute('aria-label',drawing?'Zeichenfläche. Pfeiltasten bewegen den Punkt, Umschalt plus Pfeiltasten springen weiter, Eingabetaste setzt ihn, Escape bricht ab.':'Räume und Zonen auf der Karte');
   if(drawing&&data){
     if(!cursor)cursor=[data.width/2,data.height/2];
-    if(viaKeyboard)overlay.focus({preventScroll:true});
+    if(viaKeyboard){kbdMode=true;overlay.focus({preventScroll:true})}else kbdMode=false;
   }
   applySelection();applyZoneUI();drawDraft();
 }
@@ -1372,6 +1372,7 @@ overlay.addEventListener('click',ev=>{
 });
 const scr=ev=>[ev.clientX,ev.clientY];
 overlay.addEventListener('pointerdown',ev=>{
+  kbdMode=false;
   if(!data||!zoneMode||hd)return;
   if(ev.pointerType==='touch'&&tp.size>0){zd.abort();return}
   if(ev.button!==0||!ev.isPrimary)return;
@@ -1382,7 +1383,7 @@ overlay.addEventListener('pointermove',ev=>{
   if(!data||!(zoneMode||splitMode))return;
   if(zoneMode&&!hd&&(ev.pointerType!=='touch'||zd.state.phase!=='idle')){zd.move(svgPt(ev),scr(ev));if(ev.pointerType==='touch')ev.preventDefault()}
   if(ev.pointerType==='touch')return;
-  mouse=svgPt(ev);draftSoon();
+  kbdMode=false;mouse=svgPt(ev);cursor=mouse.slice();draftSoon();
 });
 overlay.addEventListener('pointerup',ev=>{
   if(!data||!zoneMode||hd||!ev.isPrimary)return;
@@ -1392,6 +1393,7 @@ overlay.addEventListener('pointercancel',()=>zd.abort());
 overlay.addEventListener('pointerleave',()=>{mouse=null;draftSoon()});
 overlay.addEventListener('keydown',ev=>{
   if(!data||!(zoneMode||splitMode)||!cursor)return;
+  if(ev.key.startsWith('Arrow')||ev.key==='Enter'||ev.key===' ')kbdMode=true;
   const step=data.width/(ev.shiftKey?20:100);
   if(ev.key==='ArrowLeft')cursor[0]-=step;else if(ev.key==='ArrowRight')cursor[0]+=step;
   else if(ev.key==='ArrowUp')cursor[1]-=step;else if(ev.key==='ArrowDown')cursor[1]+=step;
