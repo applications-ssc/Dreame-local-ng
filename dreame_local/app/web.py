@@ -166,6 +166,7 @@ select:disabled{opacity:.6}
 .toasts{position:fixed;left:50%;bottom:max(1rem,env(safe-area-inset-bottom));transform:translateX(-50%);display:grid;gap:.5rem;width:min(30rem,calc(100vw - 2rem));z-index:50;pointer-events:none}
 .toast{pointer-events:auto;display:flex;align-items:flex-start;gap:.6rem;padding:.7rem .75rem .7rem .9rem;border-radius:var(--r);background:var(--ink);color:var(--bg);box-shadow:var(--shadow);animation:rise .24s cubic-bezier(.16,1,.3,1)}
 .toast.err{background:var(--danger);color:var(--on-danger)}
+.toast strong{font-weight:700}
 .toast span{flex:1;padding-top:.05rem;overflow-wrap:anywhere}
 .toast-x{display:grid;place-items:center;width:1.75rem;height:1.75rem;margin:-.2rem 0;border:0;border-radius:50%;background:transparent;color:inherit;cursor:pointer;opacity:.8}
 .toast-x:hover{opacity:1;background:rgb(127 127 127/.25)}
@@ -206,13 +207,16 @@ function poll(fn,ms,lazy){
   if(lazy)t=setTimeout(run,cur());else run();
   return {now:run};
 }
-function toast(msg,kind){
+// toast(titel, detail?, kind?): Titel fett, Detail darunter in eigener Zeile.
+function toast(title,detail,kind){
   kind=kind||'ok';
   const box=$('toasts'),t=document.createElement('div');
   t.className='toast '+kind;
   if(kind==='err')t.setAttribute('role','alert');
   t.innerHTML=ICON(kind==='err'||kind==='warn'?'alert':kind==='info'?'info':'check');
-  const s=document.createElement('span');s.textContent=msg;t.append(s);
+  const s=document.createElement('span'),b=document.createElement('strong');b.textContent=title;s.append(b);
+  if(detail){s.append(document.createElement('br'));s.append(document.createTextNode(detail))}
+  t.append(s);
   const x=document.createElement('button');x.type='button';x.className='toast-x';x.setAttribute('aria-label','Meldung schließen');x.innerHTML=ICON('x');x.onclick=()=>t.remove();t.append(x);
   box.append(t);while(box.children.length>3)box.firstChild.remove();
   if(kind!=='err')setTimeout(()=>t.remove(),kind==='warn'?8000:4500);
@@ -256,7 +260,7 @@ async function sendCmd(body,label,btn,then){
     const r=await j('api/command',POST(body));
     if(r.ok===false)throw new Error(r.error||'Befehl abgelehnt');
     toast(label+': gesendet');
-  }catch(e){toast(label+' fehlgeschlagen: '+e.message,'err')}
+  }catch(e){toast(label+' fehlgeschlagen.',e.message,'err')}
   finally{if(btn){btn.disabled=false;btn.removeAttribute('aria-busy')}if(then)setTimeout(then,500)}
 }
 (function(){
@@ -366,8 +370,8 @@ _HOME_BODY = r"""<main class="wrap" id="main" tabindex="-1">
 <h1 class="sr-only">Übersicht</h1>
 <div class="home" id="home">
   <div class="wide" style="display:grid;gap:.6rem" id="alerts">
-    <div class="alert warn" id="lostAlert" role="alert" hidden>@@i:alert@@<div><strong>Add-on nicht erreichbar.</strong> Die Anzeige zeigt den letzten bekannten Stand; der Abruf wird automatisch wiederholt.</div></div>
-    <div class="alert warn" id="offlineAlert" hidden>@@i:alert@@<div><strong>Roboter nicht verbunden.</strong> Er hat keine aktive Sitzung am lokalen Broker, Befehle erreichen ihn derzeit vermutlich nicht.</div></div>
+    <div class="alert warn" id="lostAlert" role="alert" hidden>@@i:alert@@<div><strong>Add-on nicht erreichbar.</strong><br>Die Anzeige zeigt den letzten bekannten Stand; der Abruf wird automatisch wiederholt.</div></div>
+    <div class="alert warn" id="offlineAlert" hidden>@@i:alert@@<div><strong>Roboter nicht verbunden.</strong><br>Er hat keine aktive Sitzung am lokalen Broker. Befehle erreichen ihn derzeit vermutlich nicht.</div></div>
     <div class="alert err" id="errAlert" role="alert" hidden>@@i:alert@@<div id="errText"></div></div>
   </div>
 
@@ -681,7 +685,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
 </section>
 
 <aside class="panel" aria-label="Werkzeuge">
-  <div class="alert warn" id="offlineAlert" hidden>@@i:alert@@<div><strong>Roboter nicht verbunden.</strong> Befehle erreichen ihn derzeit vermutlich nicht.</div></div>
+  <div class="alert warn" id="offlineAlert" hidden>@@i:alert@@<div><strong>Roboter nicht verbunden.</strong><br>Befehle erreichen ihn derzeit vermutlich nicht.</div></div>
   <div class="tabs" role="tablist" aria-label="Bereiche">
     <button type="button" role="tab" id="t-rooms" aria-controls="p-rooms" aria-selected="true">@@i:rooms@@Räume</button>
     <button type="button" role="tab" id="t-zones" aria-controls="p-zones" aria-selected="false" tabindex="-1">@@i:zones@@Zonen</button>
@@ -799,7 +803,7 @@ async function load(force){
     checkPending();
   }catch(e){
     if(!data){setStage('error',e.message)}
-    else if(!loadFailed){toast('Aktualisierung fehlgeschlagen: '+e.message+' – neuer Versuch läuft.','warn')}
+    else if(!loadFailed){toast('Aktualisierung fehlgeschlagen.',e.message+' – neuer Versuch läuft.','warn')}
     loadFailed=true;
   }
 }
@@ -1367,11 +1371,11 @@ function placePoint(px,py){
 async function confirmSplit(){
   const id=splitRoom,A=toMap(splitPts[0][0],splitPts[0][1]),B=toMap(splitPts[1][0],splitPts[1][1]);
   drawDraft();
-  if(Math.hypot(B[0]-A[0],B[1]-A[1])<2*data.grid){splitPts=[];toast('Die beiden Punkte liegen zu dicht beieinander. Bitte erneut setzen.','warn');applySelection();drawDraft();return}
+  if(Math.hypot(B[0]-A[0],B[1]-A[1])<2*data.grid){splitPts=[];toast('Punkte zu dicht beieinander.','Bitte erneut setzen.','warn');applySelection();drawDraft();return}
   const ok=await ask({title:'Raum teilen?',body:['„'+roomName(id)+'“ (#'+id+') wird entlang der gezeichneten Linie in zwei Räume geteilt.','Die Karte wird auf dem Roboter geändert und lässt sich nicht einfach zurücknehmen.'],confirm:'Raum teilen',danger:true});
   splitPts=[];
   if(ok){splitMode=false;setTool(null);post({action:'split',id,line:[A[0],A[1],B[0],B[1]]},'Teilen')}
-  else{toast('Teilen abgebrochen, die Linie wurde verworfen.','info');applySelection();drawDraft()}
+  else{toast('Teilen abgebrochen.','Die Linie wurde verworfen.','info');applySelection();drawDraft()}
 }
 let sd=null,sdSkip=false;
 overlay.addEventListener('click',ev=>{
@@ -1539,7 +1543,7 @@ function checkPending(){
     toast('Karte aktualisiert.');
   }else if(Date.now()>pending.until){
     pending=null;$('sync').hidden=true;holdZones=0;
-    toast('Der Roboter hat noch keine neue Karte geliefert. „Karte anfordern“ fragt sie erneut ab.','warn');
+    toast('Noch keine neue Karte vom Roboter.','„Karte anfordern“ fragt sie erneut ab.','warn');
   }
 }
 async function post(body,label){
@@ -1548,11 +1552,11 @@ async function post(body,label){
     const r=await j('api/rooms/action',POST(body));
     if(!r.ok)throw new Error(r.error||'unbekannt');
     if(body.action==='merge'||body.action==='split'){selected.clear();splitMode=false;splitPts=[]}
-    if(['merge','split','rename','hide_room','zones','request_map'].includes(body.action)){toast(label+': an den Roboter gesendet. Die Karte aktualisiert sich, sobald er antwortet.');startPending()}
+    if(['merge','split','rename','hide_room','zones','request_map'].includes(body.action)){toast(label+': an den Roboter gesendet.','Die Karte aktualisiert sich, sobald er antwortet.');startPending()}
     else toast(label+': an den Roboter gesendet.');
     return true;
   }catch(e){
-    toast(label+' fehlgeschlagen: '+e.message,'err');return false;
+    toast(label+' fehlgeschlagen.',e.message,'err');return false;
   }finally{inflight=false;render()}
 }
 function requestMap(){
@@ -1796,7 +1800,7 @@ async function copyText(text,label){
     try{ok=document.execCommand('copy')}catch(e){}
     ta.remove();
   }
-  toast(ok?label+' kopiert':'Kopieren nicht möglich',ok?'ok':'err');
+  toast(ok?label+' kopiert':'Kopieren nicht möglich',null,ok?'ok':'err');
 }
 function shownEvents(){const n=Number($('evCount').value)||25;return((diagData&&diagData.events)||[]).slice(0,n)}
 function renderEvents(){
@@ -1844,7 +1848,7 @@ $('rawToggle').onchange=()=>{const raw=$('rawToggle').checked;$('log').hidden=!r
 try{const v=localStorage.getItem('dl-evcount');if(v&&[...$('evCount').options].some(o=>o.value===v))$('evCount').value=v}catch(e){}
 try{if(localStorage.getItem('dl-evauto')==='0')$('evAuto').checked=false}catch(e){}
 $('evAuto').onchange=()=>{try{localStorage.setItem('dl-evauto',$('evAuto').checked?'1':'0')}catch(e){}if($('evAuto').checked)diag(true)};
-$('evCopyAll').onclick=()=>{const ev=shownEvents();if(!ev.length){toast('Keine Ereignisse zum Kopieren','err');return}copyText(groupEvents(ev).map(groupLines).join('\n'),'Liste')};
+$('evCopyAll').onclick=()=>{const ev=shownEvents();if(!ev.length){toast('Keine Ereignisse zum Kopieren',null,'err');return}copyText(groupEvents(ev).map(groupLines).join('\n'),'Liste')};
 $('evCount').onchange=()=>{try{localStorage.setItem('dl-evcount',$('evCount').value)}catch(e){}renderEvents()};
 const send=(body,label,btn)=>sendCmd(body,label,btn,()=>{tick();diag()});
 document.querySelectorAll('button[data-cmd]').forEach(b=>b.onclick=()=>send({action:b.dataset.cmd},b.textContent.trim(),b));
@@ -1854,7 +1858,7 @@ $('mapreq').onclick=async()=>{
     const s=last.did!==undefined?last:await j('api/state');
     const frame=JSON.stringify({req_type:1,frame_type:'I',force_type:1,time:Date.now()});
     await send({method:'action',params:{did:String(s.did),siid:6,aiid:1,in:[{piid:2,value:frame}]}},'Karte anfordern');
-  }catch(e){toast('Karte anfordern fehlgeschlagen: '+e.message,'err')}
+  }catch(e){toast('Karte anfordern fehlgeschlagen.',e.message,'err')}
   btn.disabled=false;setTimeout(diag,1000);
 };
 $('mapcheck').onclick=async()=>{
