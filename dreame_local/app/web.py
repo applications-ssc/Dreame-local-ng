@@ -45,6 +45,7 @@ _ICONS = {
     "split": '<path d="M4 12h16" stroke-dasharray="2 3"/><path d="m8 8 4-4 4 4M8 16l4 4 4-4"/>',
     "eye": '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
     "eye-off": '<path d="M3 3l18 18M10.2 6a9 9 0 0 1 1.8-.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.6 3.4M6.6 7.6A16 16 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 3.2-.6"/>',
+    "copy": '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
     "trash": '<path d="M5 7h14M9.5 7V5h5v2M7 7l1 12h8l1-12"/>',
     "x": '<path d="m6 6 12 12M18 6 6 18"/>',
     "alert": '<path d="M12 4 3 19.5h18zM12 10v4.5M12 17.2v.1"/>',
@@ -1454,6 +1455,8 @@ _DIAG_CSS = r"""
 .pbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem}
 .pbar .field{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .6rem}
 .pbar select{width:auto;min-width:5.5rem;max-width:100%}
+.pbar .field select{min-height:2.125rem;padding-block:.25rem;font-size:.875rem}
+@media (pointer:coarse){.pbar .field select{min-height:2.75rem}}
 .switch{display:inline-flex;align-items:center;gap:.6rem;min-height:2.5rem;cursor:pointer;font-weight:600;font-size:.9375rem}
 .switch input{appearance:none;flex:none;width:2.5rem;height:1.5rem;margin:0;border-radius:99px;border:1px solid var(--line-strong);background:var(--surface-2);position:relative;cursor:pointer;transition:background-color .15s}
 .switch input::after{content:"";position:absolute;left:.15rem;top:.15rem;width:1rem;height:1rem;border-radius:50%;background:var(--ink);transition:transform .15s}
@@ -1519,7 +1522,7 @@ _DIAG_BODY = r"""<main class="wrap" id="main" tabindex="-1">
     <div class="field"><label class="switch"><input type="checkbox" role="switch" id="evAuto" checked>Automatisch aktualisieren</label>
       <label for="evCount">Anzeigen</label>
       <select id="evCount"><option>25</option><option>50</option><option>100</option><option>250</option></select>
-      <button type="button" class="btn sm" id="evCopyAll">Liste kopieren</button></div></div>
+      <button type="button" class="btn sm quiet" id="evCopyAll" title="Liste kopieren" aria-label="Gesamte Liste kopieren">@@i:copy@@</button></div></div>
   <ul class="events" id="dEvents" aria-live="off"></ul>
 </section>
 
@@ -1590,7 +1593,7 @@ function renderEvents(){
     const k=document.createElement('b');k.textContent=kind;
     const full=evBody(rest);
     const r=document.createElement('span');r.textContent=full.length>2000?full.slice(0,2000)+' …':full;
-    const b=document.createElement('button');b.type='button';b.className='btn sm cp';b.textContent='Kopieren';
+    const b=document.createElement('button');b.type='button';b.className='btn sm quiet cp';b.title='Eintrag kopieren';b.innerHTML=ICON('copy');
     b.setAttribute('aria-label','Ereignis '+kind+' '+ts+' kopieren');
     b.onclick=()=>copyText(evLine(e),'Ereignis');
     row.append(t,k,b,r);return row}):[li('keine Ereignisse')]);
