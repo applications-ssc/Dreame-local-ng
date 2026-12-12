@@ -83,7 +83,7 @@ BASE_CSS = r"""
   --map-bg:#e4e1d9;--path:#c2410c;--focus:#0b5f73;--scrim:transparent;
   --z-nogo:#c0182b;--z-nomop:#1f4eb4;--z-clean:#0f7a35;--ov-ink:#14181c;--ov-sel:#0b1d26;
   --shadow:0 1px 2px rgb(20 24 28/.06),0 6px 18px rgb(20 24 28/.08);
-  --r:12px;--r-sm:8px;--hdr:3.5rem;
+  --r:12px;--r-sm:8px;--hdr:3.5rem;--field-h:2.5rem;--field-sm:2.5rem;
   --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   color-scheme:light;
@@ -141,10 +141,10 @@ ul{padding:0;list-style:none}
 .btn.sm{min-height:2.125rem;padding:.25rem .65rem;font-size:.875rem}
 .btn[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
 .btn[aria-busy=true]{cursor:progress;opacity:.65}
-@media (pointer:coarse){.btn,.btn.sm{min-height:2.75rem}.icon-btn{width:2.75rem;height:2.75rem}.nav a{min-height:2.75rem}}
+@media (pointer:coarse){:root{--field-h:2.75rem;--field-sm:2.75rem}.btn,.btn.sm{min-height:2.75rem}.icon-btn{width:2.75rem;height:2.75rem}.nav a{min-height:2.75rem}}
 .field{display:grid;gap:.3rem}
 .field label{font-size:.875rem;font-weight:600;color:var(--muted)}
-select,input[type=text],input[type=search]{width:100%;min-height:2.75rem;padding:.45rem .75rem;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);font:inherit;caret-color:var(--accent)}
+select,input[type=text],input[type=search]{width:100%;min-height:var(--field-h);padding:.45rem .75rem;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);font:inherit;caret-color:var(--accent)}
 select:disabled{opacity:.6}
 
 /* Tabs */
@@ -567,7 +567,9 @@ body.rooms-page{min-height:100vh}
 .roomlist .btn.sm{flex:none;padding-inline:.55rem}
 .sortbar{display:flex;align-items:center;gap:.6rem}
 .sortbar label{flex:none;font-size:.8125rem;font-weight:600;color:var(--muted)}
-.sortbar select{min-height:2.25rem;font-size:.875rem;flex:1 1 auto;min-width:0}
+.listtop{display:grid;gap:.75rem}
+.sortbar select,.listtop input[type=search]{min-height:var(--field-sm);font-size:.875rem}
+.sortbar select{flex:1 1 auto;min-width:0}
 .sortbar .btn{flex:none}
 .rbtn .rt{margin-left:.4rem;font-size:.8125rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
 .rbtn .rt.unsure{text-decoration:underline dashed;text-decoration-color:var(--line-strong);text-underline-offset:.2em}
@@ -614,7 +616,14 @@ body.rooms-page{min-height:100vh}
   .editor{display:grid;grid-template-columns:minmax(0,1fr) 24rem;gap:1.25rem;height:calc(100vh - var(--hdr));height:calc(100dvh - var(--hdr));min-height:30rem;padding-bottom:1rem}
   .stage{position:static;padding:0;min-height:0}
   .stage-body{height:auto;flex:1;min-height:0}
-  .panel{overflow:auto;min-height:0;padding:.25rem .25rem 1rem 0}
+  .panel{display:flex;flex-direction:column;overflow:hidden;min-height:0;padding:.25rem .25rem 1rem 0}
+  .panel>.tabs,.panel>.alert{flex:none}
+  .panel>.tabpanel{flex:1 1 auto;min-height:0;overflow:auto;padding-right:.25rem}
+  /* Räume: Kopf (Titel, Sortierung, Suche) bleibt stehen, nur die Liste scrollt */
+  .panel>#p-rooms:not([hidden]){display:flex;flex-direction:column;overflow:hidden;padding-right:0}
+  #p-rooms>.listtop{flex:none}
+  #p-rooms>.roomlist{flex:1 1 auto;min-height:0;overflow:auto;align-content:start;padding-right:.25rem}
+  #p-rooms>.hint{flex:none}
 }
 """
 
@@ -672,12 +681,14 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
   </div>
 
   <section class="tabpanel" role="tabpanel" id="p-rooms" aria-labelledby="t-rooms">
+    <div class="listtop">
     <div class="listhead"><h2>Räume <span class="muted" id="roomCount"></span></h2>
       <button type="button" class="btn sm quiet" id="selAll">Alle</button><button type="button" class="btn sm quiet" id="selNone">Keine</button></div>
     <div class="sortbar" id="sortbar" hidden><label for="roomSort">Sortieren nach</label>
       <select id="roomSort"><option value="order">Reinigungsreihenfolge</option><option value="name">Name</option><option value="times">Anzahl Reinigungen</option><option value="id">ID (#Nr)</option></select>
       <button type="button" class="btn sm quiet" id="sortDir"></button></div>
     <input type="search" id="roomFilter" placeholder="Raum suchen" aria-label="Räume filtern" autocomplete="off" hidden>
+    </div>
     <ul class="roomlist" id="roomlist"></ul>
     <p class="hint" id="roomEmpty" hidden>Keine Räume erkannt.</p>
     <p class="hint attrnote" id="attrNote" hidden>Blasse bzw. gestrichelt unterstrichene Werte sind noch nicht sicher zugeordnet.</p>
