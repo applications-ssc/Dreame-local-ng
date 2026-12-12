@@ -1469,11 +1469,12 @@ _DIAG_CSS = r"""
 .tbl td.mono{font-family:var(--mono);font-size:.8125rem}
 #log{margin:0;padding:.7rem .8rem;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);font:.8125rem/1.4 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 .events{border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
-.events li{display:grid;grid-template-columns:4.5rem minmax(0,1fr);gap:.1rem .75rem;padding:.4rem .7rem;border-bottom:1px solid var(--line);font-size:.8125rem}
+.events li{display:grid;grid-template-columns:4.5rem minmax(0,1fr) auto;gap:.1rem .75rem;padding:.4rem .7rem;border-bottom:1px solid var(--line);font-size:.8125rem}
 .events li:last-child{border-bottom:0}
 .events time{color:var(--muted)}
 .events b{font-family:var(--mono);font-weight:600;overflow-wrap:anywhere}
 .events span{grid-column:2;min-width:0;color:var(--muted);font-family:var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.events .cp{grid-column:3;grid-row:1;align-self:start}
 .empty{padding:.8rem .2rem;color:var(--muted)}
 """
 
@@ -1515,8 +1516,10 @@ _DIAG_BODY = r"""<main class="wrap" id="main" tabindex="-1">
 
 <section class="tabpanel" role="tabpanel" id="p-events" aria-labelledby="t-events" hidden>
   <div class="pbar"><h2>Ereignisse</h2>
-    <div class="field"><label for="evCount">Anzeigen</label>
-      <select id="evCount"><option>25</option><option>50</option><option>100</option><option>250</option></select></div></div>
+    <div class="field"><label class="switch"><input type="checkbox" role="switch" id="evAuto" checked>Automatisch aktualisieren</label>
+      <label for="evCount">Anzeigen</label>
+      <select id="evCount"><option>25</option><option>50</option><option>100</option><option>250</option></select>
+      <button type="button" class="btn sm" id="evCopyAll">Liste kopieren</button></div></div>
   <ul class="events" id="dEvents" aria-live="off"></ul>
 </section>
 
@@ -1551,17 +1554,49 @@ function fillList(ul,items){ul.replaceChildren(...items)}
 function li(text,cls){const e=document.createElement('li');e.textContent=text;if(cls)e.className=cls;return e}
 function sizeText(n){return n>=1048576?(n/1048576).toFixed(1)+' MB':(n/1024).toFixed(1)+' KB'}
 const WHEN=new Intl.DateTimeFormat('de-DE',{dateStyle:'short',timeStyle:'medium'});
+// Zeichenketten, die gueltiges JSON (Objekt/Array) enthalten, rekursiv als Objekt darstellen (nur Anzeige).
+function deepParse(v,d){
+  d=d||0;
+  if(d>8)return v;
+  if(typeof v==='string'){
+    const t=v.trim(),c=t.charAt(0);
+    if((c==='{'||c==='[')&&/[}\]]$/.test(t)){try{return deepParse(JSON.parse(t),d+1)}catch(e){}}
+    return v;
+  }
+  if(Array.isArray(v))return v.map(x=>deepParse(x,d+1));
+  if(v&&typeof v==='object'){const o={};for(const k in v)o[k]=deepParse(v[k],d+1);return o}
+  return v;
+}
+function evBody(rest){return JSON.stringify(deepParse(rest))}
+function evLine(e){const {ts,kind,...rest}=e;return ts+' '+kind+' '+evBody(rest)}
+async function copyText(text,label){
+  let ok=false;
+  try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);ok=true}}catch(e){}
+  if(!ok){
+    const ta=document.createElement('textarea');ta.value=text;ta.setAttribute('readonly','');
+    ta.style.cssText='position:fixed;left:-9999px;top:0';document.body.appendChild(ta);ta.select();
+    try{ok=document.execCommand('copy')}catch(e){}
+    ta.remove();
+  }
+  toast(ok?label+' kopiert':'Kopieren nicht möglich',ok?'ok':'err');
+}
+function shownEvents(){const n=Number($('evCount').value)||25;return((diagData&&diagData.events)||[]).slice(0,n)}
 function renderEvents(){
   if(!diagData)return;
-  const n=Number($('evCount').value)||25,ev=(diagData.events||[]).slice(0,n);
+  const ev=shownEvents();
   fillList($('dEvents'),ev.length?ev.map(e=>{
     const {ts,kind,...rest}=e;const row=document.createElement('li');
     const t=document.createElement('time');t.textContent=ts;
     const k=document.createElement('b');k.textContent=kind;
-    const r=document.createElement('span');r.textContent=JSON.stringify(rest).slice(0,2000);
-    row.append(t,k,r);return row}):[li('keine Ereignisse')]);
+    const full=evBody(rest);
+    const r=document.createElement('span');r.textContent=full.length>2000?full.slice(0,2000)+' …':full;
+    const b=document.createElement('button');b.type='button';b.className='btn sm cp';b.textContent='Kopieren';
+    b.setAttribute('aria-label','Ereignis '+kind+' '+ts+' kopieren');
+    b.onclick=()=>copyText(evLine(e),'Ereignis');
+    row.append(t,k,b,r);return row}):[li('keine Ereignisse')]);
 }
-async function diag(){
+async function diag(force){
+  if(force!==true&&!$('evAuto').checked)return;
   try{
     const d=await j('api/diagnostics');
     $('diagErr').hidden=true;
@@ -1581,6 +1616,9 @@ async function diag(){
 initTabs();
 $('rawToggle').onchange=()=>{const raw=$('rawToggle').checked;$('log').hidden=!raw;$('propWrap').hidden=raw};
 try{const v=localStorage.getItem('dl-evcount');if(v&&[...$('evCount').options].some(o=>o.value===v))$('evCount').value=v}catch(e){}
+try{if(localStorage.getItem('dl-evauto')==='0')$('evAuto').checked=false}catch(e){}
+$('evAuto').onchange=()=>{try{localStorage.setItem('dl-evauto',$('evAuto').checked?'1':'0')}catch(e){}if($('evAuto').checked)diag(true)};
+$('evCopyAll').onclick=()=>{const ev=shownEvents();if(!ev.length){toast('Keine Ereignisse zum Kopieren','err');return}copyText(ev.map(evLine).join('\n'),'Liste')};
 $('evCount').onchange=()=>{try{localStorage.setItem('dl-evcount',$('evCount').value)}catch(e){}renderEvents()};
 const send=(body,label,btn)=>sendCmd(body,label,btn,()=>{tick();diag()});
 document.querySelectorAll('button[data-cmd]').forEach(b=>b.onclick=()=>send({action:b.dataset.cmd},b.textContent.trim(),b));
@@ -1598,7 +1636,7 @@ $('mapcheck').onclick=async()=>{
   try{const r=await j('api/mapcheck');out.textContent=(r.ok?'Kartenblob gültig.\n':'Kartenblob nicht gültig: '+(r.error||'unbekannt')+'\n')+JSON.stringify(r,null,2)}
   catch(e){out.textContent='Kartenprüfung fehlgeschlagen: '+e.message}
 };
-$('refresh').onclick=()=>{tick();diag()};
+$('refresh').onclick=()=>{tick();diag(true)};
 poll(tick,3000);poll(diag,5000);
 """
 
