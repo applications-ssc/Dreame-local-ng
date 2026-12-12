@@ -553,6 +553,13 @@ body.rooms-page{min-height:100vh}
 #gRobot circle{fill:#fff;stroke:var(--ov-ink);stroke-width:2px;vector-effect:non-scaling-stroke}
 #gRobot path{fill:none;stroke:var(--ov-ink);stroke-width:2.5px;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 #gDraft{pointer-events:none}
+#overlay{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.zone.editing rect{stroke-width:3px}
+.zone.editing .core{stroke:var(--accent)}
+#gEdit circle.hit{fill:transparent;pointer-events:all;cursor:grab;touch-action:none}
+#gEdit circle.hd{fill:#fff;stroke:var(--ov-ink);stroke-width:2.5px;vector-effect:non-scaling-stroke;pointer-events:none}
+#gEdit.nohit circle.hit{pointer-events:none}
+#gEdit circle.hit:hover+circle.hd,#gEdit circle.hit.on+circle.hd{fill:var(--accent)}
 .dr{fill:rgb(255 255 255/.25);stroke:var(--ov-ink);stroke-width:2px;stroke-dasharray:5 4;vector-effect:non-scaling-stroke}
 .dr-pt{fill:var(--ov-ink);stroke:#fff;stroke-width:2px;vector-effect:non-scaling-stroke}
 .cross{stroke:var(--ov-ink);stroke-width:2px;vector-effect:non-scaling-stroke}
@@ -657,6 +664,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
           <g id="gMarkers"></g>
           <g id="gRobot" style="display:none"><circle r="7"/><path d="M9 0h10M15 -4l4 4-4 4"/></g>
           <g id="gDraft"></g>
+          <g id="gEdit"></g>
         </svg>
       </div>
     </div>
@@ -695,7 +703,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
   </section>
 
   <section class="tabpanel" role="tabpanel" id="p-zones" aria-labelledby="t-zones" hidden>
-    <p class="hint">Zonenart wählen, dann zwei Punkte auf der Karte setzen. Änderungen werden erst mit „Zonen speichern“ an den Roboter gesendet.</p>
+    <p class="hint">Zonenart wählen, dann auf der Karte ziehen (Maus oder Finger) oder zweimal klicken: erster Klick setzt den Anfang, zweiter das Ende. Virtuelle Wände lassen sich als Linienzug zeichnen, ein Doppelklick beendet ihn. Mit dem Stift in der Liste bearbeitest du eine Zone über ihre Griffpunkte, das Häkchen beendet das. Änderungen werden erst mit „Zonen speichern“ an den Roboter gesendet.</p>
     <div class="tools" role="group" aria-label="Zonenart">
       <button type="button" class="btn tool" data-zone="nogo" aria-pressed="false"><span class="sw sw-nogo"></span>Sperrzone</button>
       <button type="button" class="btn tool" data-zone="nomop" aria-pressed="false"><span class="sw sw-nomop"></span>Wisch-Verbot</button>
@@ -729,12 +737,12 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
 _ROOMS_JS = r"""
 const palette=['#4c78a8','#f58518','#54a24b','#b279a2','#72b7b2','#e45756','#9d755d','#bab0ac'];
 let mapVer='',data=null,selected=new Set(),splitMode=false,splitPts=[],splitRoom=null;
-let zones={line:[],rect:[],mop:[]},cleanZones=[],zoneMode=null,zonePts=[],zoneExtra={},zonesDirty=false;
-let roomsSig='',zsig='',pathSig='',zkey='',dimKey='',inflight=false,pending=null,holdZones=0,zoomF=1,U=1,cursor=null,mouse=null,robotState={},loadFailed=false,imgFailed=false;
+let zones={line:[],rect:[],mop:[]},cleanZones=[],zoneMode=null,editRef=null,zoneExtra={},zonesDirty=false;
+let roomsSig='',zsig='',pathSig='',zkey='',dimKey='',inflight=false,pending=null,holdZones=0,zoomF=1,U=1,cursor=null,kbdMode=false,mouse=null,robotState={},loadFailed=false,imgFailed=false;
 const ZOOMS=[1,1.5,2,3,4,6,8],ZMAX=8;
 const ZONE_NAMES={nogo:'Sperrzone',nomop:'Wisch-Verbot',wall:'Virtuelle Wand',clean:'Reinigungszone'};
 const img=$('mapimg'),overlay=$('overlay'),viewport=$('viewport'),zoomer=$('zoomer'),listEl=$('roomlist'),hint=$('hint');
-const gRooms=$('gRooms'),gZones=$('gZones'),gRobot=$('gRobot'),gMarkers=$('gMarkers'),gDraft=$('gDraft'),pathLine=$('pathLine'),hatch=$('hatch');
+const gRooms=$('gRooms'),gZones=$('gZones'),gRobot=$('gRobot'),gMarkers=$('gMarkers'),gDraft=$('gDraft'),gEdit=$('gEdit'),pathLine=$('pathLine'),hatch=$('hatch');
 const roomEls=new Map();
 const NS='http://www.w3.org/2000/svg';
 const svg=(tag,a)=>{const n=document.createElementNS(NS,tag);for(const k in a)n.setAttribute(k,a[k]);return n};
@@ -769,6 +777,7 @@ function syncZones(){
   const z=data.zones||{};
   zones={line:(z.line||[]).map(a=>a.slice(0,4)),rect:(z.rect||[]).map(a=>a.slice(0,4)),mop:(z.mop||[]).map(a=>a.slice(0,4))};
   zoneExtra={nocpt:z.nocpt||[],addcpt:z.addcpt||[]};
+  zd.reset();if(editRef&&editRef.k!=='clean')editRef=null;
   zsig=JSON.stringify(z);zkey='';
 }
 async function load(force){
@@ -778,7 +787,7 @@ async function load(force){
     if(!d.ok){data=null;roomsSig='';setStage('nomap',d.error);renderLists();return}
     data=d;
     const nz=JSON.stringify(d.zones||{});
-    if(force){syncZones();cleanZones=[];zonesDirty=false;holdZones=0}
+    if(force){syncZones();cleanZones=[];editRef=null;zonesDirty=false;holdZones=0}
     else if(!zonesDirty&&Date.now()>holdZones&&nz!==zsig)syncZones();
     if(!imgFailed)setStage(null);
     setText($('status'),(d.rooms||[]).length+' Räume geladen · Karte '+d.map_id+' · '+d.width+'×'+d.height);
@@ -1068,11 +1077,11 @@ function drawRobot(){
   if(gRobot.getAttribute('transform')!==tf)gRobot.setAttribute('transform',tf);
 }
 function drawZones(){
-  const key=JSON.stringify([zones,cleanZones,U.toFixed(3)]);
+  const key=JSON.stringify([zones,cleanZones,editRef,U.toFixed(3)]);
   if(key===zkey)return false;zkey=key;
   const kids=[];
   const rectZone=(a,kind,i)=>{
-    const p=toPx(a[0],a[1]),q=toPx(a[2],a[3]),g=svg('g',{class:'zone z-'+kind});
+    const p=toPx(a[0],a[1]),q=toPx(a[2],a[3]),g=svg('g',{class:'zone z-'+kind+(isEdit(kind,i)?' editing':'')});
     const x=Math.min(p[0],q[0]),y=Math.min(p[1],q[1]),w=Math.max(.5,Math.abs(q[0]-p[0])),h=Math.max(.5,Math.abs(q[1]-p[1]));
     g.append(svg('rect',{x,y,width:w,height:h}));
     const label=ZONE_NAMES[kind]+' '+(i+1);
@@ -1082,25 +1091,25 @@ function drawZones(){
   zones.rect.forEach((a,i)=>rectZone(a,'nogo',i));
   zones.mop.forEach((a,i)=>rectZone(a,'nomop',i));
   cleanZones.forEach((a,i)=>rectZone(a,'clean',i));
-  zones.line.forEach(l=>{
-    const p=toPx(l[0],l[1]),q=toPx(l[2],l[3]),g=svg('g',{class:'zone z-wall'});
+  zones.line.forEach((l,i)=>{
+    const p=toPx(l[0],l[1]),q=toPx(l[2],l[3]),g=svg('g',{class:'zone z-wall'+(isEdit('wall',i)?' editing':'')});
     const at={x1:p[0],y1:p[1],x2:q[0],y2:q[1]};
     g.append(svg('line',Object.assign({class:'halo'},at)),svg('line',Object.assign({class:'core'},at)));
     kids.push(g);
   });
   gZones.replaceChildren(...kids);
+  drawHandles();
   return true;
 }
 function drawDraft(){
-  const drawing=!!(zoneMode||splitMode),pts=zoneMode?zonePts:splitPts;
-  const kbd=drawing&&cursor&&document.activeElement===overlay;
+  const drawing=!!(zoneMode||splitMode),pts=splitMode?splitPts:[];
+  const kbd=drawing&&kbdMode&&cursor&&document.activeElement===overlay;
   const tip=kbd?cursor:mouse,kids=[];
   if(drawing&&pts.length){
     const a=pts[0],b=pts.length>1?pts[1]:tip;
     kids.push(svg('circle',{class:'dr-pt',cx:a[0],cy:a[1],r:4*U}));
     if(b){
-      if(zoneMode&&zoneMode!=='wall')kids.push(svg('rect',{class:'dr',x:Math.min(a[0],b[0]),y:Math.min(a[1],b[1]),width:Math.abs(b[0]-a[0]),height:Math.abs(b[1]-a[1])}));
-      else kids.push(svg('line',{class:'dr',x1:a[0],y1:a[1],x2:b[0],y2:b[1]}));
+      kids.push(svg('line',{class:'dr',x1:a[0],y1:a[1],x2:b[0],y2:b[1]}));
     }
   }
   if(kbd){const L=9*U;kids.push(svg('line',{class:'cross',x1:cursor[0]-L,y1:cursor[1],x2:cursor[0]+L,y2:cursor[1]}),svg('line',{class:'cross',x1:cursor[0],y1:cursor[1]-L,x2:cursor[0],y2:cursor[1]+L}))}
@@ -1128,7 +1137,7 @@ function applySelection(){
   attr($('split'),'aria-pressed',splitMode);
   let tool='';
   if(splitMode)tool='Raum teilen: '+(splitPts.length?'zweiten':'ersten')+' Punkt der Linie setzen ('+(splitPts.length+1)+'/2).';
-  else if(zoneMode)tool=ZONE_NAMES[zoneMode]+': '+(zonePts.length?'zweiten':'ersten')+' Punkt setzen ('+(zonePts.length+1)+'/2).';
+  else if(zoneMode)tool=ZONE_NAMES[zoneMode]+': '+zoneToolHint();
   if(data||tool)setText($('maphint'),tool||(n?plural(n,'Raum','Räume')+' ausgewählt':'Räume antippen, um sie auszuwählen'));
   put($('toolCancel'),'hidden',!tool);
   setText(hint,splitMode?'Teilen aktiv: eine Linie quer durch „'+roomName(splitRoom)+'“ ziehen.'
@@ -1145,7 +1154,8 @@ function applyZoneUI(){
   put($('zoneSave'),'disabled',inflight||!data);
   $('zoneSave').classList.toggle('primary',zonesDirty);
   put($('zoneClear'),'disabled',inflight||(nz===0&&cleanZones.length===0));
-  setText($('zonehint'),zoneMode?ZONE_NAMES[zoneMode]+': '+(zonePts.length?'zweiten':'ersten')+' Punkt auf der Karte setzen.'
+  setText($('zonehint'),zoneMode?ZONE_NAMES[zoneMode]+': '+zoneToolHint()
+    :editRef?'Bearbeiten: Griffpunkte ziehen, mit dem Häkchen in der Liste beenden.'
     :zonesDirty?'Es gibt Änderungen, die noch nicht an den Roboter gesendet wurden.':'Die Zonen entsprechen dem Stand des Roboters.');
   put($('zoneEmpty'),'hidden',nz+cleanZones.length>0);
 }
@@ -1156,11 +1166,19 @@ function renderZoneList(){
     const sw=document.createElement('span');sw.className='sw sw-'+kind;
     const t=document.createElement('span');t.className='zl';
     const label=ZONE_NAMES[kind]+' '+(i+1);
+    const ed=isEdit(kind,i);
     t.textContent=label+(kind==='clean'?' (nur für diese Reinigung)':'');
+    const e=document.createElement('button');e.type='button';e.className='btn sm quiet'+(ed?' primary':'');
+    e.setAttribute('aria-label',label+(ed?' fertig, Bearbeiten beenden':' bearbeiten'));e.setAttribute('aria-pressed',ed);
+    e.innerHTML=ICON(ed?'check':'edit');
+    e.onclick=()=>{zd.cancel();editRef=ed?null:{k:kind,i};zoneRedraw();renderZoneList()};
     const b=document.createElement('button');b.type='button';b.className='btn sm quiet';
     b.setAttribute('aria-label',label+' entfernen');b.innerHTML=ICON('trash');
-    b.onclick=()=>{list.splice(i,1);if(kind!=='clean')zonesDirty=true;zkey='';render2();renderZoneList();applyZoneUI()};
-    li.append(sw,t,b);items.push(li);
+    b.onclick=()=>{
+      zd.cancel();
+      if(editRef&&editRef.k===kind){if(editRef.i===i)editRef=null;else if(editRef.i>i)editRef={k:kind,i:editRef.i-1}}
+      list.splice(i,1);if(kind!=='clean')zonesDirty=true;zkey='';render2();renderZoneList();applyZoneUI()};
+    li.append(sw,t,e,b);items.push(li);
   };
   zones.rect.forEach((_,i)=>mk('nogo',zones.rect,i));
   zones.mop.forEach((_,i)=>mk('nomop',zones.mop,i));
@@ -1176,10 +1194,156 @@ $('roomFilter').oninput=applyFilter;
 $('selAll').onclick=()=>{for(const [id,e] of roomEls)if(!e.li.hidden)selected.add(id);applySelection()};
 $('selNone').onclick=()=>{selected.clear();if(splitMode)setTool(null);applySelection()};
 
+/*ZD-BEGIN*/
+// Zeichen-Steuerung fuer Zonen und Waende (reine Logik, ohne DOM). Koordinaten in SVG-Pixeln (px),
+// Bildschirmpunkte (scr) nur fuer Schwellen und Doppelklick. env liefert die Anbindung an die Listen.
+const ZD_DRAG_PX=6,ZD_DBL_MS=400,ZD_DBL_PX=14;
+function zdCreate(env){
+  const s={kind:null,phase:'idle',ref:null,a:null,downScr:null,last:null};
+  const dist=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
+  function startPending(a){s.a=a;s.ref=env.create(s.kind,a,env.defaultEnd(s.kind,a));s.phase='armed';env.edit(s.ref)}
+  function dropPending(){if(s.ref!=null)env.drop(s.ref);s.ref=null}
+  function commit(pt,t,scr){
+    if(dist(s.a,pt)<env.minLen){pt=env.defaultEnd(s.kind,s.a)}
+    env.move(s.ref,s.a,pt);env.edit(s.ref);
+    s.last={t,scr,ref:s.ref};
+    if(s.kind==='wall'){startPending(pt)}else{s.ref=null;s.phase='idle'}
+    env.changed();
+  }
+  return {
+    state:s,
+    reset(){s.phase='idle';s.ref=null;s.last=null},
+    setTool(kind){this.cancel();s.kind=kind;s.last=null},
+    // Zeichnen beenden: ein unfertiges Wandsegment wird verworfen, ein Rechteck mit Standardgroesse bleibt
+    cancel(){
+      const wall=s.kind==='wall',pend=s.phase==='drag'||wall&&(s.phase==='armed'||s.phase==='armedDown');
+      if(pend){dropPending();if(wall&&s.last)env.edit(s.last.ref)}
+      s.phase='idle';s.ref=null;s.last=null;env.changed();
+    },
+    // Geste abbrechen (z. B. zweiter Finger): bereits gesetzte Elemente bleiben
+    abort(){
+      if(s.phase==='down')s.phase='idle';
+      else if(s.phase==='drag'){dropPending();s.phase='idle'}
+      else if(s.phase==='armedDown')s.phase='armed';
+      env.changed();
+    },
+    down(pt,scr,t){
+      if(!s.kind)return;
+      if(s.phase==='armed'){
+        const l=s.last;
+        if(s.kind==='wall'&&l&&t-l.t<ZD_DBL_MS&&dist(scr,l.scr)<ZD_DBL_PX){
+          dropPending();env.edit(l.ref);s.phase='idle';s.last=null;env.changed();return;
+        }
+        s.phase='armedDown';s.downScr=scr;return;
+      }
+      s.phase='down';s.a=pt;s.downScr=scr;
+    },
+    move(pt,scr){
+      if(s.phase==='down'&&dist(scr,s.downScr)>ZD_DRAG_PX){
+        s.ref=env.create(s.kind,s.a,pt);s.phase='drag';env.edit(s.ref);env.changed();
+      }else if(s.phase==='drag'||s.phase==='armed'||s.phase==='armedDown'){env.move(s.ref,s.a,pt);env.changed()}
+    },
+    up(pt,scr,t){
+      if(s.phase==='down'){startPending(s.a);env.changed()}
+      else if(s.phase==='drag'||s.phase==='armedDown')commit(pt,t,scr);
+    }
+  };
+}
+// Griffe eines Elements [x1,y1,x2,y2] in Kartenkoordinaten; Rechteck: vier Ecken, Wand: zwei Enden
+function zdHandles(arr,isRect){
+  const h=[{id:'p1',x:arr[0],y:arr[1]},{id:'p2',x:arr[2],y:arr[3]}];
+  if(isRect)h.push({id:'c3',x:arr[0],y:arr[3]},{id:'c4',x:arr[2],y:arr[1]});
+  return h;
+}
+function zdMoveHandle(arr,id,x,y){
+  const r=arr.slice(0,4);
+  if(id==='p1'){r[0]=x;r[1]=y}else if(id==='p2'){r[2]=x;r[3]=y}
+  else if(id==='c3'){r[0]=x;r[3]=y}else if(id==='c4'){r[2]=x;r[1]=y}
+  return r;
+}
+// Standardende bei einfachem Klick: size Pixel nach rechts (Wand) bzw. rechts unten (Flaeche), am Rand gespiegelt
+function zdDefaultEnd(kind,a,size,w,h){
+  const dx=a[0]+size<=w?size:-size;
+  if(kind==='wall')return [a[0]+dx,a[1]];
+  const dy=a[1]+size<=h?size:-size;
+  return [a[0]+dx,a[1]+dy];
+}
+/*ZD-END*/
+
+// ---- Zonen zeichnen und bearbeiten (Anbindung der Zeichen-Steuerung an die Listen)
+const ZLIST={nogo:()=>zones.rect,nomop:()=>zones.mop,wall:()=>zones.line,clean:()=>cleanZones};
+const isEdit=(k,i)=>!!editRef&&editRef.k===k&&editRef.i===i;
+const zdEnv={
+  minLen:3,
+  create(k,a,b){const l=ZLIST[k]();l.push(toMap(a[0],a[1]).concat(toMap(b[0],b[1])));if(k!=='clean')zonesDirty=true;return {k,i:l.length-1}},
+  move(r,a,b){ZLIST[r.k]()[r.i]=toMap(a[0],a[1]).concat(toMap(b[0],b[1]));if(r.k!=='clean')zonesDirty=true},
+  drop(r){ZLIST[r.k]().splice(r.i,1);if(isEdit(r.k,r.i))editRef=null;if(r.k!=='clean')zonesDirty=true},
+  edit(r){editRef=r},
+  defaultEnd(k,a){return zdDefaultEnd(k,a,1000/data.grid,data.width,data.height)},
+  changed(){zoneRedraw()}
+};
+const zd=zdCreate(zdEnv);
+let zraf=0,lsig='';
+function zoneRedraw(){
+  if(zraf)return;
+  zraf=requestAnimationFrame(()=>{
+    zraf=0;zkey='';drawZones();drawDraft();
+    const sg=JSON.stringify([zones.rect.length,zones.mop.length,zones.line.length,cleanZones.length,editRef]);
+    if(sg!==lsig){lsig=sg;renderZoneList()}
+    applyZoneUI();
+  });
+}
+function zoneToolHint(){
+  const w=zoneMode==='wall',ph=zd.state.phase;
+  if(ph==='armed')return w?'Klicken setzt das Ende der Wand und beginnt die nächste, Doppelklick beendet.':'Klicken setzt die gegenüberliegende Ecke.';
+  return w?'Ziehen oder zweimal klicken, um eine Wand zu zeichnen. Weiterklicken setzt einen Linienzug fort.':'Ziehen oder zweimal klicken, um die Fläche aufzuspannen.';
+}
+// Zeichnen ist beendet: Bearbeiten (Griffpunkte) endet, unfertiges Wandsegment wird verworfen
+function finishEdit(){zd.cancel();editRef=null;zkey='';render2();renderZoneList();applyZoneUI()}
+let hd=null;
+function drawHandles(){
+  if(!editRef||!data){gEdit.replaceChildren();return}
+  const arr=ZLIST[editRef.k]()[editRef.i];
+  if(!arr){editRef=null;gEdit.replaceChildren();return}
+  gEdit.classList.toggle('nohit',zd.state.phase!=='idle');
+  const kids=[];
+  for(const h of zdHandles(arr,editRef.k!=='wall')){
+    const q=toPx(h.x,h.y);
+    const hit=svg('circle',{class:'hit'+(hd&&hd.id===h.id?' on':''),cx:q[0],cy:q[1],r:16*U}),vis=svg('circle',{class:'hd',cx:q[0],cy:q[1],r:6*U});
+    hit.addEventListener('pointerdown',ev=>startHandle(ev,h.id));
+    kids.push(hit,vis);
+  }
+  gEdit.replaceChildren(...kids);
+}
+function startHandle(ev,id){
+  if(ev.button!==0||hd||zd.state.phase!=='idle')return;
+  ev.preventDefault();ev.stopPropagation();
+  hd={id,pid:ev.pointerId};
+  window.addEventListener('pointermove',moveHandle);
+  window.addEventListener('pointerup',endHandle);window.addEventListener('pointercancel',endHandle);
+  zkey='';drawZones();
+}
+function moveHandle(ev){
+  if(!hd||ev.pointerId!==hd.pid||!editRef)return;
+  ev.preventDefault();
+  const l=ZLIST[editRef.k](),m=toMap(...svgPt(ev));
+  l[editRef.i]=zdMoveHandle(l[editRef.i],hd.id,m[0],m[1]);
+  if(editRef.k!=='clean')zonesDirty=true;
+  zoneRedraw();
+}
+function endHandle(ev){
+  if(!hd||ev.pointerId!==hd.pid)return;
+  hd=null;
+  window.removeEventListener('pointermove',moveHandle);
+  window.removeEventListener('pointerup',endHandle);window.removeEventListener('pointercancel',endHandle);
+  zkey='';drawZones();applyZoneUI();
+}
+
 // ---- Zeichenwerkzeuge (Teilen, Zonen)
 function setTool(kind,viaKeyboard,id){
-  zonePts=[];splitPts=[];
+  splitPts=[];
   splitMode=kind==='split';splitRoom=splitMode?id:null;zoneMode=kind&&kind!=='split'?kind:null;
+  zd.setTool(zoneMode);
   const drawing=!!kind;
   overlay.classList.toggle('drawing',drawing);
   overlay.tabIndex=drawing?0:-1;
@@ -1187,33 +1351,14 @@ function setTool(kind,viaKeyboard,id){
   overlay.setAttribute('aria-label',drawing?'Zeichenfläche. Pfeiltasten bewegen den Punkt, Umschalt plus Pfeiltasten springen weiter, Eingabetaste setzt ihn, Escape bricht ab.':'Räume und Zonen auf der Karte');
   if(drawing&&data){
     if(!cursor)cursor=[data.width/2,data.height/2];
-    if(viaKeyboard)overlay.focus({preventScroll:true});
+    if(viaKeyboard){kbdMode=true;overlay.focus({preventScroll:true})}else kbdMode=false;
   }
   applySelection();applyZoneUI();drawDraft();
 }
 $('toolCancel').onclick=()=>setTool(null);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(zoneMode||splitMode)&&!$('dlg').open)setTool(null)});
 function placePoint(px,py){
-  if(zoneMode){
-    zonePts.push([px,py]);
-    if(zonePts.length===2){
-      const a=toMap(zonePts[0][0],zonePts[0][1]),b=toMap(zonePts[1][0],zonePts[1][1]);
-      if(Math.hypot(b[0]-a[0],b[1]-a[1])<2*data.grid){
-        zonePts=[];toast('Die beiden Punkte liegen zu dicht beieinander. Bitte erneut setzen.','warn');
-      }else{
-        const kind=zoneMode;
-        if(kind==='wall')zones.line.push([a[0],a[1],b[0],b[1]]);
-        else{
-          const area=[a[0],a[1],b[0],b[1]];
-          if(kind==='nogo')zones.rect.push(area);else if(kind==='nomop')zones.mop.push(area);else cleanZones.push(area);
-        }
-        if(kind!=='clean')zonesDirty=true;
-        zkey='';zonePts=[];setTool(null);render2();renderZoneList();applyZoneUI();
-        toast(ZONE_NAMES[kind]+' hinzugefügt'+(kind==='clean'?'. „Bereich reinigen“ startet die Reinigung.':'. Mit „Zonen speichern“ an den Roboter senden.'),'info');
-        return;
-      }
-    }
-  }else if(splitMode&&splitRoom!=null){
+  if(splitMode&&splitRoom!=null){
     splitPts.push([px,py]);
     if(splitPts.length===2){confirmSplit();return}
   }
@@ -1229,8 +1374,8 @@ async function confirmSplit(){
   else{toast('Teilen abgebrochen, die Linie wurde verworfen.','info');applySelection();drawDraft()}
 }
 overlay.addEventListener('click',ev=>{
-  if(!data)return;
-  if(!(zoneMode||splitMode)){
+  if(!data||zoneMode)return;
+  if(!splitMode){
     if(ev.target.closest&&ev.target.closest('.mk-hit'))return;
     const g=ev.target.closest&&ev.target.closest('g.room');
     if(g)toggle(Number(g.dataset.id));
@@ -1238,20 +1383,43 @@ overlay.addEventListener('click',ev=>{
   }
   const p=svgPt(ev);placePoint(p[0],p[1]);
 });
-overlay.addEventListener('pointermove',ev=>{
-  if(!data||!(zoneMode||splitMode)||ev.pointerType==='touch')return;
-  mouse=svgPt(ev);draftSoon();
+const scr=ev=>[ev.clientX,ev.clientY];
+overlay.addEventListener('pointerdown',ev=>{
+  kbdMode=false;
+  if(!data||!zoneMode||hd)return;
+  if(ev.pointerType==='touch'&&tp.size>0){zd.abort();return}
+  if(ev.button!==0||!ev.isPrimary)return;
+  try{overlay.setPointerCapture(ev.pointerId)}catch(e){}
+  zd.down(svgPt(ev),scr(ev),ev.timeStamp);
 });
+overlay.addEventListener('pointermove',ev=>{
+  if(!data||!(zoneMode||splitMode))return;
+  if(zoneMode&&!hd&&(ev.pointerType!=='touch'||zd.state.phase!=='idle')){zd.move(svgPt(ev),scr(ev));if(ev.pointerType==='touch')ev.preventDefault()}
+  if(ev.pointerType==='touch')return;
+  kbdMode=false;mouse=svgPt(ev);cursor=mouse.slice();draftSoon();
+});
+overlay.addEventListener('pointerup',ev=>{
+  if(!data||!zoneMode||hd||!ev.isPrimary)return;
+  zd.up(svgPt(ev),scr(ev),ev.timeStamp);
+});
+overlay.addEventListener('pointercancel',()=>zd.abort());
 overlay.addEventListener('pointerleave',()=>{mouse=null;draftSoon()});
 overlay.addEventListener('keydown',ev=>{
   if(!data||!(zoneMode||splitMode)||!cursor)return;
+  if(ev.key.startsWith('Arrow')||ev.key==='Enter'||ev.key===' ')kbdMode=true;
   const step=data.width/(ev.shiftKey?20:100);
   if(ev.key==='ArrowLeft')cursor[0]-=step;else if(ev.key==='ArrowRight')cursor[0]+=step;
   else if(ev.key==='ArrowUp')cursor[1]-=step;else if(ev.key==='ArrowDown')cursor[1]+=step;
-  else if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();placePoint(cursor[0],cursor[1]);return}
+  else if(ev.key==='Enter'||ev.key===' '){
+    ev.preventDefault();
+    if(zoneMode){const t=performance.now();zd.down(cursor.slice(),cursor.slice(),t);zd.up(cursor.slice(),cursor.slice(),t)}
+    else placePoint(cursor[0],cursor[1]);
+    return;
+  }
   else return;
   ev.preventDefault();
   cursor[0]=Math.max(0,Math.min(data.width,cursor[0]));cursor[1]=Math.max(0,Math.min(data.height,cursor[1]));
+  if(zoneMode&&zd.state.phase==='armed')zd.move(cursor.slice(),cursor.slice());
   drawDraft();
 });
 overlay.addEventListener('focus',drawDraft);overlay.addEventListener('blur',drawDraft);
@@ -1319,12 +1487,14 @@ viewport.addEventListener('pointerdown',ev=>{
   if(ev.pointerType!=='touch'||!data)return;
   if(!tp.size){noClick=false;cancelAnimationFrame(flingRaf);vel=0}
   tp.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});tgStart();
+  if(tp.size>1)zd.abort();
 });
 viewport.addEventListener('pointermove',ev=>{
   const q=tp.get(ev.pointerId);if(!q||!tg)return;
   q.x=ev.clientX;q.y=ev.clientY;
   if(tg.k===2){const m=tmid();if(m)zoomAnchor(tg.f0*m.d/tg.d,tg.mx,tg.my,m.x,m.y)}
   else{
+    if(zoneMode||hd)return;
     const dx=q.x-tg.x,dy=q.y-tg.y;
     if(!tg.moved&&Math.hypot(dx,dy)<8)return;
     tg.moved=noClick=true;pageScroll(dy,ev.timeStamp);tg.x=q.x;tg.y=q.y;
@@ -1404,6 +1574,7 @@ $('merge').onclick=async()=>{
 };
 document.querySelectorAll('button[data-zone]').forEach(b=>b.onclick=ev=>setTool(zoneMode===b.dataset.zone?null:b.dataset.zone,ev.detail===0));
 $('zoneSave').onclick=async()=>{
+  finishEdit();
   const ok=await ask({title:'Zonen an den Roboter senden?',body:[[plural(zones.rect.length,'Sperrzone','Sperrzonen'),plural(zones.mop.length,'Wisch-Verbot','Wisch-Verbote'),plural(zones.line.length,'virtuelle Wand','virtuelle Wände')].join(', ')+'.','Die Zonen auf dem Roboter werden durch diese Liste ersetzt.'],confirm:'Zonen senden'});
   if(!ok)return;
   if(await post({action:'zones',walls:zones.line,zones:zones.rect,no_mops:zones.mop,extras:zoneExtra},'Zonen speichern')){zonesDirty=false;holdZones=Date.now()+25000;render()}
@@ -1414,6 +1585,7 @@ $('zoneClean').onclick=async()=>{
   if(ok)post({action:'zone_clean',areas:cleanZones},'Zonenreinigung');
 };
 $('zoneClear').onclick=async()=>{
+  finishEdit();
   const ok=await ask({title:'Alle Zonen löschen?',body:['Sperrzonen, Wisch-Verbote und virtuelle Wände werden entfernt. Dazu wird sofort eine leere Zonenliste an den Roboter gesendet.'],confirm:'Alle Zonen löschen',danger:true});
   if(!ok)return;
   if(await post({action:'zones',walls:[],zones:[],no_mops:[],extras:zoneExtra},'Zonen löschen')){
