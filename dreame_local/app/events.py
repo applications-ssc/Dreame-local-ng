@@ -9,7 +9,9 @@ _EVENTS: deque[dict[str, Any]] = deque(maxlen=300)
 
 
 def add(kind: str, **data: Any) -> None:
-    entry = {"ts": time.strftime("%H:%M:%S"), "kind": kind, **data}
+    now = time.time()
+    ts = time.strftime("%H:%M:%S", time.localtime(now)) + ".%03d" % int(now % 1 * 1000)
+    entry = {"ts": ts, "kind": kind, **data}
     _EVENTS.append(entry)
 
 

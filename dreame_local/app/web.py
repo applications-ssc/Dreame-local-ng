@@ -46,6 +46,7 @@ _ICONS = {
     "eye": '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
     "eye-off": '<path d="M3 3l18 18M10.2 6a9 9 0 0 1 1.8-.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.6 3.4M6.6 7.6A16 16 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 3.2-.6"/>',
     "copy": '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
+    "reply": '<path d="M6 5v8a2 2 0 0 0 2 2h10M14 11l4 4-4 4"/>',
     "trash": '<path d="M5 7h14M9.5 7V5h5v2M7 7l1 12h8l1-12"/>',
     "x": '<path d="m6 6 12 12M18 6 6 18"/>',
     "alert": '<path d="M12 4 3 19.5h18zM12 10v4.5M12 17.2v.1"/>',
@@ -1472,12 +1473,16 @@ _DIAG_CSS = r"""
 .tbl td.mono{font-family:var(--mono);font-size:.8125rem}
 #log{margin:0;padding:.7rem .8rem;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);font:.8125rem/1.4 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 .events{border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
-.events li{display:grid;grid-template-columns:4.5rem minmax(0,1fr) auto;gap:.1rem .75rem;padding:.4rem .7rem;border-bottom:1px solid var(--line);font-size:.8125rem}
+.events li{display:grid;grid-template-columns:6rem minmax(0,1fr) auto;gap:.1rem .75rem;padding:.4rem .7rem;border-bottom:1px solid var(--line);font-size:.8125rem}
 .events li:last-child{border-bottom:0}
 .events time{color:var(--muted)}
 .events b{font-family:var(--mono);font-weight:600;overflow-wrap:anywhere}
 .events span{grid-column:2;min-width:0;color:var(--muted);font-family:var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 .events .cp{grid-column:3;grid-row:1;align-self:start}
+.events .res{grid-column:2/-1;display:grid;grid-template-columns:auto 4.9rem minmax(0,1fr);gap:.1rem .5rem;margin:.1rem 0 0 .6rem;padding-left:.6rem;border-left:2px solid var(--line)}
+.events .res .ic{color:var(--muted);margin-top:.15rem}
+.events .res time{font-variant-numeric:tabular-nums}
+.events .res span{grid-column:3}
 .empty{padding:.8rem .2rem;color:var(--muted)}
 """
 
@@ -1572,6 +1577,19 @@ function deepParse(v,d){
 }
 function evBody(rest){return JSON.stringify(deepParse(rest))}
 function evLine(e){const {ts,kind,...rest}=e;return ts+' '+kind+' '+evBody(rest)}
+// command_result unter das zugehoerige command (gleiche id) gruppieren; ohne passendes command in der Anzeige bleibt es eigenstaendig.
+function groupEvents(ev){
+  const cmds=new Map();
+  for(const e of ev)if(e.kind==='command'&&e.id!=null&&!cmds.has(e.id))cmds.set(e.id,{e,res:[]});
+  const out=[];
+  for(const e of ev){
+    if(e.kind==='command_result'&&cmds.has(e.id)){cmds.get(e.id).res.push(e);continue}
+    out.push(e.kind==='command'&&cmds.has(e.id)&&cmds.get(e.id).e===e?cmds.get(e.id):{e,res:[]});
+  }
+  for(const g of out)g.res.reverse();
+  return out;
+}
+const groupLines=g=>[evLine(g.e),...g.res.map(r=>'  └> '+evLine(r))].join('\n');
 async function copyText(text,label){
   let ok=false;
   try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);ok=true}}catch(e){}
@@ -1587,7 +1605,8 @@ function shownEvents(){const n=Number($('evCount').value)||25;return((diagData&&
 function renderEvents(){
   if(!diagData)return;
   const ev=shownEvents();
-  fillList($('dEvents'),ev.length?ev.map(e=>{
+  fillList($('dEvents'),ev.length?groupEvents(ev).map(g=>{
+    const e=g.e;
     const {ts,kind,...rest}=e;const row=document.createElement('li');
     const t=document.createElement('time');t.textContent=ts;
     const k=document.createElement('b');k.textContent=kind;
@@ -1595,8 +1614,15 @@ function renderEvents(){
     const r=document.createElement('span');r.textContent=full.length>2000?full.slice(0,2000)+' …':full;
     const b=document.createElement('button');b.type='button';b.className='btn sm quiet cp';b.title='Eintrag kopieren';b.innerHTML=ICON('copy');
     b.setAttribute('aria-label','Ereignis '+kind+' '+ts+' kopieren');
-    b.onclick=()=>copyText(evLine(e),'Ereignis');
-    row.append(t,k,b,r);return row}):[li('keine Ereignisse')]);
+    b.onclick=()=>copyText(groupLines(g),'Ereignis');
+    row.append(t,k,b,r);
+    for(const x of g.res){
+      const {ts:xt,kind:xk,...xr}=x,d=document.createElement('div');d.className='res';
+      const rt=document.createElement('time');rt.textContent=xt;
+      const rs=document.createElement('span');const xb=evBody(xr);rs.textContent=xb.length>2000?xb.slice(0,2000)+' …':xb;
+      d.innerHTML=ICON('reply');d.append(rt,rs);row.append(d);
+    }
+    return row}):[li('keine Ereignisse')]);
 }
 async function diag(force){
   if(force!==true&&!$('evAuto').checked)return;
@@ -1621,7 +1647,7 @@ $('rawToggle').onchange=()=>{const raw=$('rawToggle').checked;$('log').hidden=!r
 try{const v=localStorage.getItem('dl-evcount');if(v&&[...$('evCount').options].some(o=>o.value===v))$('evCount').value=v}catch(e){}
 try{if(localStorage.getItem('dl-evauto')==='0')$('evAuto').checked=false}catch(e){}
 $('evAuto').onchange=()=>{try{localStorage.setItem('dl-evauto',$('evAuto').checked?'1':'0')}catch(e){}if($('evAuto').checked)diag(true)};
-$('evCopyAll').onclick=()=>{const ev=shownEvents();if(!ev.length){toast('Keine Ereignisse zum Kopieren','err');return}copyText(ev.map(evLine).join('\n'),'Liste')};
+$('evCopyAll').onclick=()=>{const ev=shownEvents();if(!ev.length){toast('Keine Ereignisse zum Kopieren','err');return}copyText(groupEvents(ev).map(groupLines).join('\n'),'Liste')};
 $('evCount').onchange=()=>{try{localStorage.setItem('dl-evcount',$('evCount').value)}catch(e){}renderEvents()};
 const send=(body,label,btn)=>sendCmd(body,label,btn,()=>{tick();diag()});
 document.querySelectorAll('button[data-cmd]').forEach(b=>b.onclick=()=>send({action:b.dataset.cmd},b.textContent.trim(),b));
