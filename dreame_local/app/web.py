@@ -926,7 +926,7 @@ function buildRooms(){
     li.append(btn,hid,ren);
     const at=r.attrs||{},sets=(at.settings||[]).filter(x=>x.key!=='order'&&!(x.key==='times'&&tm!=null));
     const chipKeys=['mode','suction','water'],chips=sets.filter(x=>chipKeys.includes(x.key)),rest=sets.filter(x=>!chipKeys.includes(x.key));
-    if(at.floor||sets.length){
+    if(at.floor||at.type!=null||sets.length){
       const d=document.createElement('div');d.className='rattr';
       const chip=(label,value,sure)=>{
         const c=document.createElement('span');c.className='chip2'+(sure?'':' unsure');if(label===null){c.classList.add('floor');c.title='Bodenbelag'}
@@ -936,6 +936,7 @@ function buildRooms(){
         d.append(c);
       };
       if(at.floor)chip(null,at.floor+(at.direction&&at.floor==='Holz'?' · '+at.direction:''),true);
+      if(at.type!=null)chip('Typ',at.type+(at.type_name?' · '+at.type_name:'')+(at.index?' · Nr. '+at.index:''),false);
       for(const x of chips)chip(x.label,x.value,x.sure);
       if(rest.length){
         const dl=document.createElement('dl');
@@ -1656,7 +1657,7 @@ $('floorSet').onclick=async()=>{
   if(selected.size!==1){toast('Genau einen Raum auswählen.',null,'warn');return}
   const id=[...selected][0],opt=$('floorSel'),label=opt.options[opt.selectedIndex].textContent;
   const [material,direction]=opt.value.split(',').map(Number);
-  if(await ask({title:'Bodenart von „'+roomName(id)+'“ setzen?',body:['Neue Bodenart: '+label+'.'],confirm:'Setzen'}))post({action:'set_floor',id,material,direction},'Bodenart');
+  if(await ask({title:'Bodenart von „'+roomName(id)+'“ setzen?',body:['Neue Bodenart: '+label+'.','Hinweis: Bei manchen Modellen setzt der Roboter dabei Raumnamen und Typen zurück (Tasshack-Issue 1877). Notiere dir die Namen vorher oder sichere die Karte.'],confirm:'Setzen'}))post({action:'set_floor',id,material,direction},'Bodenart');
 };
 $('fastmap').onclick=async()=>{
   const ok=await ask({title:'Schnellkartierung starten?',body:['Der Roboter startet eine Schnellkartierung und fährt dafür los.'],confirm:'Schnellkartierung starten'});

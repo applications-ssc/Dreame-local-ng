@@ -27,6 +27,14 @@ from typing import Any
 
 MATERIAL = {1: "Holz", 2: "Fliese"}
 DIRECTION = {0: "horizontal", 1: "vertikal"}
+# Raumtyp-Codes nach Tasshack/dreame-vacuum (dreame/types.py, SEGMENT_TYPE_CODE_TO_NAME).
+# Quelle fremd und fuer den MOVA nicht geprueft: in der Oberflaeche als nicht belegt markiert.
+SEGMENT_TYPES = {
+    0: "Raum", 1: "Wohnzimmer", 2: "Hauptschlafzimmer", 3: "Arbeitszimmer", 4: "Küche",
+    5: "Esszimmer", 6: "Badezimmer", 7: "Balkon", 8: "Flur", 9: "Hauswirtschaftsraum",
+    10: "Abstellraum", 11: "Besprechungsraum", 12: "Büro", 13: "Fitnessbereich",
+    14: "Freizeitbereich", 15: "Nebenschlafzimmer",
+}
 
 # Position in cleanset -> (Schluessel, Anzeigename, belegt?)
 CLEANSET_FIELDS = (
@@ -102,6 +110,8 @@ def room_attributes(map_info: dict, cleanset: Any = None, mop_temperature: bool 
         result[int(key)] = {
             "name": _name(entry.get("name")),
             "type": entry.get("type"),
+            "type_name": SEGMENT_TYPES.get(entry.get("type")) if isinstance(entry.get("type"), int) else None,
+            "index": entry.get("index"),
             "floor": MATERIAL.get(mat, f"Code {mat}") if mat is not None else None,
             "floor_code": mat,
             "direction": DIRECTION.get(direction, f"Code {direction}") if direction is not None else None,
