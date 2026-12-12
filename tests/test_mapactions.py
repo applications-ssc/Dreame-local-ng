@@ -110,5 +110,23 @@ class ResultTest(unittest.TestCase):
         self.assertIn("15", ma.rejection_message(self.ok(15)))
 
 
+
+class SavedMapsTest(unittest.TestCase):
+    @staticmethod
+    def frame(map_id):
+        import base64, zlib
+        raw = map_id.to_bytes(2, "little") + bytes(30)
+        return base64.b64encode(zlib.compress(raw)).decode().replace("/", "_").replace("+", "-")
+
+    def test_ids_and_current(self):
+        text = json.dumps({"curr_id": 15, "mapstr": [{"map": self.frame(15)}, {"map": self.frame(7)}, {"map": self.frame(7)}]})
+        self.assertEqual(ma.saved_maps(text), ([15, 7], 15))
+
+    def test_broken_input(self):
+        for bad in ("", "{", "[]", '{"mapstr":"x"}', '{"mapstr":[null,{"map":"?"}]}'):
+            self.assertEqual(ma.saved_maps(bad)[0], [])
+        self.assertEqual(ma.saved_maps('{"curr_id":"x"}'), ([], None))
+
+
 if __name__ == "__main__":
     unittest.main()
