@@ -18,6 +18,10 @@ AIID = 2
 PIID = 4
 
 ROTATIONS = (0, 90, 180, 270)
+# Werte aus seg_inf der Archivdaten (siehe roomattrs): material 1 = Holz, 2 = Fliese;
+# direction 0 = horizontal, 1 = vertikal. Andere Werte sind nicht belegt und werden abgelehnt.
+MATERIALS = (1, 2)
+DIRECTIONS = (0, 1)
 
 
 def _room_ids(values: Iterable[Any]) -> list[int]:
@@ -104,6 +108,16 @@ def build_map_payload(action: str, **args: Any) -> dict:
         if angle not in ROTATIONS:
             raise ValueError("Drehwinkel nur 0, 90, 180 oder 270")
         return {"smra": {str(_map_id(args.get("map_id"))): {"ra": angle}}}
+    if action == "set_floor":
+        rid = _room_ids([args.get("id")])[0]
+        try:
+            material, direction = int(args.get("material")), int(args.get("direction"))
+        except (TypeError, ValueError):
+            raise ValueError("ungueltige Bodenart") from None
+        if material not in MATERIALS or direction not in DIRECTIONS:
+            raise ValueError("Bodenart nur Holz (1) oder Fliese (2), Richtung 0 oder 1")
+        return {"nsm": {str(rid): {"material": material, "direction": direction}},
+                "mapid": _map_id(args.get("map_id"))}
     if action == "merge":
         ids = _room_ids(args.get("ids") or [])
         if len(ids) != 2:
