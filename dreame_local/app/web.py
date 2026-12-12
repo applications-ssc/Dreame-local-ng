@@ -732,6 +732,19 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
       <p>Der Roboter wird gebeten, die aktuelle Karte hochzuladen.</p></div>
     <div class="opt"><button type="button" class="btn" id="backup">Karte sichern</button>
       <p>Legt eine Sicherung der aktuellen Karte an.</p></div>
+    <div class="opt" id="mapMgmt"><label for="mapSel">Gespeicherte Karte</label>
+      <select id="mapSel"></select>
+      <button type="button" class="btn" id="mapSelect">Karte wechseln</button>
+      <button type="button" class="btn" id="mapSave">Aktuelle Karte speichern</button>
+      <button type="button" class="btn" id="mapRename">Karte umbenennen</button>
+      <label for="mapRot">Drehung</label>
+      <select id="mapRot"><option>0</option><option>90</option><option>180</option><option>270</option></select>
+      <button type="button" class="btn" id="mapRotate">Karte drehen</button>
+      <p>Befehle aus dem Geräte-Plugin, nur teilweise am Roboter geprüft. Es wird nur auf Knopfdruck gesendet.</p></div>
+    <div class="opt" id="floorOpt"><label for="floorSel">Bodenart des gewählten Raums</label>
+      <select id="floorSel"><option value="1,0">Holz, horizontal</option><option value="1,1">Holz, vertikal</option><option value="2,0">Fliese</option></select>
+      <button type="button" class="btn" id="floorSet">Bodenart setzen</button>
+      <p>Genau einen Raum in der Liste auswählen. Befehl <code>nsm</code> aus dem Geräte-Plugin, am Roboter nicht geprüft; lässt sich durch erneutes Setzen zurücknehmen.</p></div>
     <div class="opt"><button type="button" class="btn" id="fastmap">Schnellkartierung</button>
       <p>Der Roboter fährt los und erstellt die Karte neu.</p></div>
   </section>
@@ -794,6 +807,7 @@ async function load(force){
     if(force){syncZones();cleanZones=[];editRef=null;zonesDirty=false;holdZones=0}
     else if(!zonesDirty&&Date.now()>holdZones&&nz!==zsig)syncZones();
     if(!imgFailed)setStage(null);
+    fillMaps(d.maps);
     setText($('status'),(d.rooms||[]).length+' Räume geladen · Karte '+d.map_id+' · '+d.width+'×'+d.height);
     const ver=d.map_id+'-'+d.mtime+'-'+d.width+'x'+d.height;
     if(ver!==mapVer){mapVer=ver;imgFailed=false;img.src='api/map.png?v='+encodeURIComponent(ver)}
@@ -912,7 +926,7 @@ function buildRooms(){
     li.append(btn,hid,ren);
     const at=r.attrs||{},sets=(at.settings||[]).filter(x=>x.key!=='order'&&!(x.key==='times'&&tm!=null));
     const chipKeys=['mode','suction','water'],chips=sets.filter(x=>chipKeys.includes(x.key)),rest=sets.filter(x=>!chipKeys.includes(x.key));
-    if(at.floor||sets.length){
+    if(at.floor||at.type!=null||sets.length){
       const d=document.createElement('div');d.className='rattr';
       const chip=(label,value,sure)=>{
         const c=document.createElement('span');c.className='chip2'+(sure?'':' unsure');if(label===null){c.classList.add('floor');c.title='Bodenbelag'}
@@ -922,6 +936,7 @@ function buildRooms(){
         d.append(c);
       };
       if(at.floor)chip(null,at.floor+(at.direction&&at.floor==='Holz'?' · '+at.direction:''),true);
+      if(at.type!=null)chip('Typ',at.type+(at.type_name?' · '+at.type_name:'')+(at.index?' · Nr. '+at.index:''),false);
       for(const x of chips)chip(x.label,x.value,x.sure);
       if(rest.length){
         const dl=document.createElement('dl');
@@ -1553,7 +1568,7 @@ async function post(body,label){
     const r=await j('api/rooms/action',POST(body));
     if(!r.ok)throw new Error(r.error||'unbekannt');
     if(body.action==='merge'||body.action==='split'){selected.clear();splitMode=false;splitPts=[]}
-    if(['merge','split','rename','hide_room','zones','request_map'].includes(body.action)){toast(label+': an den Roboter gesendet.','Die Karte aktualisiert sich, sobald er antwortet.');startPending()}
+    if(['merge','split','rename','hide_room','select_map','save_map','rename_map','rotate_map','set_floor','zones','request_map'].includes(body.action)){toast(label+': an den Roboter gesendet.','Die Karte aktualisiert sich, sobald er antwortet.');startPending()}
     else toast(label+': an den Roboter gesendet.');
     return true;
   }catch(e){
@@ -1614,6 +1629,36 @@ $('zoneClear').onclick=async()=>{
 };
 $('request').onclick=requestMap;
 $('backup').onclick=()=>post({action:'backup_map'},'Karte sichern');
+function fillMaps(m){
+  const sel=$('mapSel'),prev=sel.value;sel.replaceChildren();
+  for(const id of (m&&m.ids)||[]){const o=document.createElement('option');o.value=id;o.textContent='Karte '+id+(id===m.current?' (gespeichert aktiv)':'');sel.append(o)}
+  if(!sel.options.length){const o=document.createElement('option');o.value='';o.textContent='keine Kartenliste';sel.append(o)}
+  else if(prev&&[...sel.options].some(o=>o.value===prev))sel.value=prev;
+}
+const selMap=()=>Number($('mapSel').value)||null;
+$('mapSelect').onclick=async()=>{
+  const id=selMap();if(!id)return;
+  if(await ask({title:'Karte '+id+' wechseln?',body:['Der Roboter wählt diese gespeicherte Karte aus.'],confirm:'Wechseln'}))post({action:'select_map',map_id:id},'Karte wechseln');
+};
+$('mapSave').onclick=async()=>{
+  if(await ask({title:'Aktuelle Karte speichern?',body:['Der Roboter legt die aktuelle Karte als gespeicherte Karte an (je nach Firmware höchstens 1 bis 4).'],confirm:'Speichern'}))post({action:'save_map'},'Karte speichern');
+};
+$('mapRename').onclick=async()=>{
+  const id=selMap();if(!id)return;
+  const name=await ask({title:'Karte '+id+' umbenennen',input:{label:'Neuer Kartenname',value:''},confirm:'Umbenennen'});
+  if(name)post({action:'rename_map',map_id:id,name},'Karte umbenennen');
+};
+$('mapRotate').onclick=async()=>{
+  const id=selMap();if(!id)return;
+  const angle=Number($('mapRot').value);
+  if(await ask({title:'Karte '+id+' um '+angle+'° drehen?',body:['Setzt die Drehung der Karte auf '+angle+'°.'],confirm:'Drehen'}))post({action:'rotate_map',map_id:id,angle},'Karte drehen');
+};
+$('floorSet').onclick=async()=>{
+  if(selected.size!==1){toast('Genau einen Raum auswählen.',null,'warn');return}
+  const id=[...selected][0],opt=$('floorSel'),label=opt.options[opt.selectedIndex].textContent;
+  const [material,direction]=opt.value.split(',').map(Number);
+  if(await ask({title:'Bodenart von „'+roomName(id)+'“ setzen?',body:['Neue Bodenart: '+label+'.','Hinweis: Bei manchen Modellen setzt der Roboter dabei Raumnamen und Typen zurück (Tasshack-Issue 1877). Notiere dir die Namen vorher oder sichere die Karte.'],confirm:'Setzen'}))post({action:'set_floor',id,material,direction},'Bodenart');
+};
 $('fastmap').onclick=async()=>{
   const ok=await ask({title:'Schnellkartierung starten?',body:['Der Roboter startet eine Schnellkartierung und fährt dafür los.'],confirm:'Schnellkartierung starten'});
   if(ok)post({action:'fast_map'},'Schnellkartierung');
@@ -2368,6 +2413,14 @@ class Web:
             png = m["_png"] = render_png(m["raw"][27:27 + m["width"] * m["height"]], m["width"], m["height"])
         return png
 
+    def _saved_maps(self) -> dict:
+        try:
+            text = (self.dev.upload_root() / "9").read_text(errors="replace")
+        except OSError:
+            text = ""
+        ids, curr = mapactions.saved_maps(text)
+        return {"ids": ids, "current": curr}
+
     async def rooms_page(self, request: web.Request) -> web.Response:
         return web.Response(text=ROOMS_PAGE, content_type="text/html")
 
@@ -2423,6 +2476,7 @@ class Web:
             "source": m["name"],
             "mtime": int(m["mtime"]),
             "rooms": self._room_list(m),
+            "maps": self._saved_maps(),
             "zones": m["info"].get("vw") or {},
             "robot": robot,
             "markers": map_markers(m["raw"], self._marker_info(m["info"], m.get("map_id")), m["origin"], m["grid"], m["height"]),
@@ -2559,6 +2613,17 @@ class Web:
                 current = mapactions.hidden_rooms(m.get("info"))
                 payload = mapactions.build_map_payload(
                     "hide_rooms", ids=mapactions.update_hidden(current, rid, hide))
+            elif action in ("select_map", "rename_map", "rotate_map"):
+                # Karten-Edits auf der gewaehlten Karte; Kartenname/Winkel werden geprueft.
+                payload = mapactions.build_map_payload(
+                    action, map_id=map_id, name=body.get("name"), angle=body.get("angle"))
+            elif action == "set_floor":
+                payload = mapactions.build_map_payload(
+                    "set_floor", id=body.get("id"), material=body.get("material"),
+                    direction=body.get("direction"), map_id=map_id)
+            elif action == "save_map":
+                # hsm speichert die aktuell geladene Karte, nicht eine frei gewaehlte.
+                payload = mapactions.build_map_payload("save_map", map_id=m["map_id"])
             elif action == "merge":
                 ids = [int(v) for v in (body.get("ids") or [])]
                 if len(ids) != 2:
