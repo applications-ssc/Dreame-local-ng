@@ -15,7 +15,7 @@ from typing import Any
 from aiohttp import web
 
 import events
-from device import Device, MODE, SUCTION, WATER, upload_root
+from device import Device, MODE, SUCTION, WATER, list_archive, upload_root
 import backups
 import mapactions
 import roomattrs
@@ -2015,18 +2015,65 @@ class Web:
         except OSError:
             pass
 
-    def _marker_info(self, info):
+    def _marker_info(self, info, map_id=None):
         """Kartenlisten-JSON; fehlt dort ``ai_obstacle``, wird es aus einem Frame ergaenzt.
 
-        Annahme: Tasshack liest ``ai_obstacle`` aus dem Frame-JSON (Live-Karte). Genommen
-        wird der neueste Frame (Slot 0/1), dessen Liste nicht leer ist.
+        Annahme: Tasshack liest ``ai_obstacle`` aus dem Frame-JSON (Live-Karte). Reihenfolge:
+        Frame Slot 0/1, Live-Frame (Property 6.1), dann archivierte Frames (Slot 0/1, die
+        neuesten ``ARCHIVE_SCAN``). Es zaehlt der erste Frame mit nicht leerer Liste; ist die
+        Karten-ID bekannt, muss sie mit der des Frames uebereinstimmen.
         """
-        if info.get("ai_obstacle"):
+        self._obstacle_source = "map" if info.get("ai_obstacle") else None
+        if self._obstacle_source:
             return info
-        for _slot, frame in self._frames():
+        found, source = None, None
+        for slot, frame in self._frames():
             if frame.get("ai_obstacle"):
-                return {**info, "ai_obstacle": frame["ai_obstacle"]}
-        return info
+                found, source = frame["ai_obstacle"], f"frame_{slot}"
+                break
+        if not found:
+            live = self.dev.props.get("6.1")
+            dec = self._decode_live(live) if isinstance(live, str) and live else None
+            if dec and dec[3].get("ai_obstacle") and (
+                    map_id is None or int.from_bytes(dec[0][0:2], "little") == map_id):
+                found, source = dec[3]["ai_obstacle"], "live"
+        if not found:
+            found, source = self._archived_obstacles(map_id)
+        self._obstacle_source = source
+        return {**info, "ai_obstacle": found} if found else info
+
+    ARCHIVE_SCAN = 20
+
+    def _archived_obstacles(self, map_id):
+        """Neueste archivierte Frame-Liste mit Hindernissen: (Liste, Quelle) oder (None, None)."""
+        did = self.dev.did
+        sig = []
+        for slot in ("0", "1"):
+            files = list_archive(self.data_dir, did, slot)[-self.ARCHIVE_SCAN:]
+            sig.append((slot, tuple(f.name for f in files)))
+        sig = (map_id, tuple(sig))
+        if getattr(self, "_arch_sig", None) == sig:
+            return self._arch_val
+        best = (None, None, "")
+        scanned = 0
+        for slot, names in sig[1]:
+            folder = self.data_dir / "map_archive" / str(did) / slot
+            for name in reversed(names):
+                scanned += 1
+                try:
+                    dec = self._decode_map_text((folder / name).read_text(errors="replace"))
+                except Exception:
+                    dec = None
+                if not dec or not dec[3].get("ai_obstacle"):
+                    continue
+                if map_id is not None and int.from_bytes(dec[0][0:2], "little") != map_id:
+                    continue
+                if name > best[2]:
+                    best = (dec[3]["ai_obstacle"], f"archive_{slot}/{name}", name)
+                break
+        self._arch_sig, self._arch_val = sig, (best[0], best[1])
+        self._arch_scanned = scanned
+        return self._arch_val
 
     def _frames(self):
         """[(Slot, JSON-Teil)] der Frames in Slot 0 und 1, neuester zuerst; fehlende Slots entfallen."""
@@ -2175,10 +2222,13 @@ class Web:
             "rooms": self._room_list(m),
             "zones": m["info"].get("vw") or {},
             "robot": robot,
-            "markers": map_markers(m["raw"], self._marker_info(m["info"]), m["origin"], m["grid"], m["height"]),
+            "markers": map_markers(m["raw"], self._marker_info(m["info"], m.get("map_id")), m["origin"], m["grid"], m["height"]),
             "path": path,
             # Nur Schluesselnamen (keine Werte): zeigt, in welchem Teil welche Kartenfelder liegen.
             "json_keys": {"map": sorted(m["info"]), "frame": sorted(self._frame_json())},
+            "obstacle_source": getattr(self, "_obstacle_source", None),
+            "frame_shapes": {slot: {k: self._shape(v) for k, v in fr.items()
+                                    if isinstance(v, (list, dict))} for slot, fr in self._frames()},
             "obstacle_shape": {
                 "map": self._shape(m["info"].get("ai_obstacle")),
                 **{f"frame_{slot}": self._shape(fr.get("ai_obstacle")) for slot, fr in self._frames()},
