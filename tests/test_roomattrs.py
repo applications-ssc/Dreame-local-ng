@@ -33,7 +33,20 @@ class RoomAttrsTest(unittest.TestCase):
             self.assertEqual(by["order"]["value"], 10)
             self.assertTrue(by["order"]["sure"])
             self.assertFalse(by["suction"]["sure"])
-            self.assertEqual(by["f"]["value"], 546)
+            self.assertEqual(by["f"]["raw"], 546)
+            self.assertEqual(by["f"]["parts"], {"route": 2, "water": 2, "effect": 2})
+            self.assertEqual(by["f"]["value"], "Route 2 · Wasser 2 · Effekt 2")
+            self.assertEqual(by["mode"]["value"], "Wischen und Saugen")
+            self.assertEqual(by["mode"]["label"], "")
+            self.assertTrue(by["mode"]["sure"])
+            self.assertNotIn("g", by)  # Wischtemperatur nur mit Modellunterstuetzung
+
+    def test_mop_temperature_optional(self):
+        r = roomattrs.room_attributes(self.info, {"1": [1, 3, 1, 10, 0, 546, 1]}, mop_temperature=True)
+        by = {s["key"]: s for s in r[1]["settings"]}
+        self.assertEqual(by["g"]["label"], "Wischtemperatur")
+        self.assertEqual(by["mode"]["value"], "Saugen")
+        self.assertEqual(roomattrs.room_attributes(self.info, {"1": [1, 3, 1, 10, 7]})[1]["settings"][4]["value"], "Code 7")
 
     def test_robust(self):
         self.assertEqual(roomattrs.room_attributes({}), {})
