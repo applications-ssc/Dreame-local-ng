@@ -128,5 +128,23 @@ class SavedMapsTest(unittest.TestCase):
         self.assertEqual(ma.saved_maps('{"curr_id":"x"}'), ([], None))
 
 
+
+class FloorTest(unittest.TestCase):
+    def test_payload(self):
+        self.assertEqual(ma.build_map_payload("set_floor", id=3, material=1, direction=1, map_id=7),
+                         {"nsm": {"3": {"material": 1, "direction": 1}}, "mapid": 7})
+        self.assertEqual(ma.build_map_payload("set_floor", id="3", material="2", direction="0", map_id=7)["nsm"]["3"],
+                         {"material": 2, "direction": 0})
+
+    def test_invalid(self):
+        for kw in ({"material": 0, "direction": 0}, {"material": 3, "direction": 0},
+                   {"material": 1, "direction": 2}, {"material": "x", "direction": 0},
+                   {"material": None, "direction": 0}):
+            with self.assertRaises(ValueError):
+                ma.build_map_payload("set_floor", id=3, map_id=7, **kw)
+        with self.assertRaises(ValueError):
+            ma.build_map_payload("set_floor", id=0, material=1, direction=0, map_id=7)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -741,6 +741,10 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
       <select id="mapRot"><option>0</option><option>90</option><option>180</option><option>270</option></select>
       <button type="button" class="btn" id="mapRotate">Karte drehen</button>
       <p>Befehle aus dem Geräte-Plugin, nur teilweise am Roboter geprüft. Es wird nur auf Knopfdruck gesendet.</p></div>
+    <div class="opt" id="floorOpt"><label for="floorSel">Bodenart des gewählten Raums</label>
+      <select id="floorSel"><option value="1,0">Holz, horizontal</option><option value="1,1">Holz, vertikal</option><option value="2,0">Fliese</option></select>
+      <button type="button" class="btn" id="floorSet">Bodenart setzen</button>
+      <p>Genau einen Raum in der Liste auswählen. Befehl <code>nsm</code> aus dem Geräte-Plugin, am Roboter nicht geprüft; lässt sich durch erneutes Setzen zurücknehmen.</p></div>
     <div class="opt"><button type="button" class="btn" id="fastmap">Schnellkartierung</button>
       <p>Der Roboter fährt los und erstellt die Karte neu.</p></div>
   </section>
@@ -1563,7 +1567,7 @@ async function post(body,label){
     const r=await j('api/rooms/action',POST(body));
     if(!r.ok)throw new Error(r.error||'unbekannt');
     if(body.action==='merge'||body.action==='split'){selected.clear();splitMode=false;splitPts=[]}
-    if(['merge','split','rename','hide_room','select_map','save_map','rename_map','rotate_map','zones','request_map'].includes(body.action)){toast(label+': an den Roboter gesendet.','Die Karte aktualisiert sich, sobald er antwortet.');startPending()}
+    if(['merge','split','rename','hide_room','select_map','save_map','rename_map','rotate_map','set_floor','zones','request_map'].includes(body.action)){toast(label+': an den Roboter gesendet.','Die Karte aktualisiert sich, sobald er antwortet.');startPending()}
     else toast(label+': an den Roboter gesendet.');
     return true;
   }catch(e){
@@ -1647,6 +1651,12 @@ $('mapRotate').onclick=async()=>{
   const id=selMap();if(!id)return;
   const angle=Number($('mapRot').value);
   if(await ask({title:'Karte '+id+' um '+angle+'° drehen?',body:['Setzt die Drehung der Karte auf '+angle+'°.'],confirm:'Drehen'}))post({action:'rotate_map',map_id:id,angle},'Karte drehen');
+};
+$('floorSet').onclick=async()=>{
+  if(selected.size!==1){toast('Genau einen Raum auswählen.',null,'warn');return}
+  const id=[...selected][0],opt=$('floorSel'),label=opt.options[opt.selectedIndex].textContent;
+  const [material,direction]=opt.value.split(',').map(Number);
+  if(await ask({title:'Bodenart von „'+roomName(id)+'“ setzen?',body:['Neue Bodenart: '+label+'.'],confirm:'Setzen'}))post({action:'set_floor',id,material,direction},'Bodenart');
 };
 $('fastmap').onclick=async()=>{
   const ok=await ask({title:'Schnellkartierung starten?',body:['Der Roboter startet eine Schnellkartierung und fährt dafür los.'],confirm:'Schnellkartierung starten'});
@@ -2606,6 +2616,10 @@ class Web:
                 # Karten-Edits auf der gewaehlten Karte; Kartenname/Winkel werden geprueft.
                 payload = mapactions.build_map_payload(
                     action, map_id=map_id, name=body.get("name"), angle=body.get("angle"))
+            elif action == "set_floor":
+                payload = mapactions.build_map_payload(
+                    "set_floor", id=body.get("id"), material=body.get("material"),
+                    direction=body.get("direction"), map_id=map_id)
             elif action == "save_map":
                 # hsm speichert die aktuell geladene Karte, nicht eine frei gewaehlte.
                 payload = mapactions.build_map_payload("save_map", map_id=m["map_id"])
