@@ -124,3 +124,28 @@ def to_action_params(did: str, payload: dict) -> dict:
         "aiid": AIID,
         "in": [{"piid": PIID, "value": json.dumps(payload, separators=(",", ":"))}],
     }
+
+
+def result_code(result: Any) -> int | None:
+    """ResultCode (piid 6) aus der Antwort einer Karten-Aktion, sonst None.
+
+    Praxistest 2026-12-12: 0 = angenommen (danach folgt ein Karten-Upload),
+    1 = abgelehnt (kein Upload). Der aeussere ``code`` 0 heisst nur "zugestellt".
+    """
+    if not isinstance(result, dict):
+        return None
+    for item in result.get("out") or []:
+        if isinstance(item, dict) and item.get("piid") == 6:
+            try:
+                return int(item.get("value"))
+            except (TypeError, ValueError):
+                return None
+    return None
+
+
+def rejection_message(result: Any) -> str | None:
+    """Fehlertext, wenn der Roboter die Aenderung abgelehnt hat, sonst None."""
+    code = result_code(result)
+    if code is None or code == 0:
+        return None
+    return f"Der Roboter hat die Änderung abgelehnt (Ergebnis {code}). Es folgt keine neue Karte."

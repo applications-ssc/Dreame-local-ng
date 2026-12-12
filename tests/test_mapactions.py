@@ -91,5 +91,24 @@ class MapPayloadTest(unittest.TestCase):
         self.assertEqual(json.loads(p["in"][0]["value"]), {"delsr": [3]})
 
 
+
+class ResultTest(unittest.TestCase):
+    def ok(self, v):
+        return {"did": "D", "siid": 6, "aiid": 2, "out": [{"piid": 6, "value": v}], "code": 0}
+
+    def test_codes(self):
+        self.assertEqual(ma.result_code(self.ok(0)), 0)
+        self.assertEqual(ma.result_code(self.ok(1)), 1)
+        self.assertIsNone(ma.result_code({"code": 0}))
+        self.assertIsNone(ma.result_code(None))
+        self.assertIsNone(ma.result_code({"out": [{"piid": 6, "value": "x"}]}))
+
+    def test_rejection(self):
+        self.assertIsNone(ma.rejection_message(self.ok(0)))
+        self.assertIsNone(ma.rejection_message({"code": 0}))
+        self.assertIn("abgelehnt", ma.rejection_message(self.ok(1)))
+        self.assertIn("15", ma.rejection_message(self.ok(15)))
+
+
 if __name__ == "__main__":
     unittest.main()

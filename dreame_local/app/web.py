@@ -1557,6 +1557,7 @@ async function post(body,label){
     else toast(label+': an den Roboter gesendet.');
     return true;
   }catch(e){
+    pending=null;$('sync').hidden=true;
     toast(label+' fehlgeschlagen.',e.message,'err');return false;
   }finally{inflight=false;render()}
 }
@@ -2593,6 +2594,9 @@ class Web:
             events.add("room_edit", action=action, map_id=map_id, result=result)
             if isinstance(result, dict) and result.get("code") not in (0, None):
                 return web.json_response({"ok": False, "error": str(result), "result": result})
+            rejected = mapactions.rejection_message(result)
+            if rejected:
+                return web.json_response({"ok": False, "error": rejected, "result": result})
             if action == "rename":
                 self._save_room_name(rid, name)
             return web.json_response({"ok": True, "result": result})
