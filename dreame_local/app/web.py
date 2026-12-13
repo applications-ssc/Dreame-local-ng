@@ -732,7 +732,6 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
   </section>
 
   <section class="tabpanel" role="tabpanel" id="p-map" aria-labelledby="t-map" hidden>
-    <p class="hint" id="status">lade …</p>
     <div class="opt"><button type="button" class="btn" id="reload">@@i:refresh@@Aktualisieren</button>
       <p>Lädt Karte und Zonen neu. Ungesendete Zonenänderungen gehen dabei verloren.</p></div>
     <div class="opt"><button type="button" class="btn" id="request">@@i:map@@Karte anfordern</button>
@@ -829,11 +828,10 @@ async function load(force){
     else if(!zonesDirty&&Date.now()>holdZones&&nz!==zsig)syncZones();
     if(!imgFailed)setStage(null);
     fillMaps(d.maps);
-    setText($('status'),(d.rooms||[]).length+' Räume geladen · Karte '+d.map_id+' · '+d.width+'×'+d.height);
     const hid=(d.rooms||[]).filter(r=>r.hidden).map(r=>r.id).join('.');
     const ver=d.map_id+'-'+d.mtime+'-'+d.width+'x'+d.height+'-h'+hid+(showHidden?'a':'');
     if(ver!==mapVer){mapVer=ver;imgFailed=false;img.src='api/map.png?v='+encodeURIComponent(ver)+(showHidden?'&hidden=1':'')}
-    const mn=$('mapName'),nm=d.map_name||('Karte '+d.map_id);setText($('mapNameText'),nm);mn.title=nm+' (Karte '+d.map_id+')';mn.hidden=false;
+    const mn=$('mapName'),nm=mapTitle(d.map_id,d.map_name,d.width,d.height);setText($('mapNameText'),nm);mn.title=nm;mn.hidden=false;
     const dk=d.width+'x'+d.height;
     if(dk!==dimKey){dimKey=dk;overlay.setAttribute('viewBox','0 0 '+d.width+' '+d.height);zoomer.style.aspectRatio=d.width+' / '+d.height;layoutMap()}
     render();
@@ -1668,13 +1666,16 @@ function markRot(){
   const it=mapItems.find(x=>x.id===selMap());
   for(const b of document.querySelectorAll('[data-rot]'))b.setAttribute('aria-pressed',it&&it.angle===Number(b.dataset.rot)?'true':'false');
 }
+// Kartentitel: "#<ID>: <Name> (<Breite> x <Hoehe>)"; Abmessungen nur, wo bekannt (geladene Karte).
+function mapTitle(id,name,w,h){return '#'+id+': '+(name||'ohne Namen')+(w&&h?' ('+w+' x '+h+')':'')}
 function fillMaps(m){
   const sel=$('mapSel'),prev=sel.value;sel.replaceChildren();
   mapItems=(m&&m.items)||[];
   for(const id of (m&&m.ids)||[]){
     const it=mapItems.find(x=>x.id===id)||{};
     const o=document.createElement('option');o.value=id;
-    o.textContent='Karte '+id+(it.name?' · '+it.name:'')+(it.angle!=null?' · '+it.angle+'°':'')+(id===m.current?' (gespeichert aktiv)':'');
+    const cur=data&&data.map_id===id;
+    o.textContent=mapTitle(id,it.name,cur?data.width:0,cur?data.height:0)+(id===m.current?' - aktiv':'');
     sel.append(o);
   }
   if(!sel.options.length){const o=document.createElement('option');o.value='';o.textContent='keine Kartenliste';sel.append(o)}
