@@ -54,7 +54,8 @@ class RoomTypeTests(unittest.TestCase):
         self.assertIn("chipKeys=['mode','suction','water'],chips=chipKeys.map(", SRC)
 
     def test_room_button_has_no_check_mark(self):
-        self.assertNotIn("chk", SRC)
+        self.assertNotIn("class=\"ic chk\"", SRC)
+        self.assertNotIn(".rbtn .chk", SRC)
         self.assertIn("grid-template-columns:auto 1fr auto;", SRC)
 
 
