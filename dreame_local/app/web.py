@@ -626,13 +626,11 @@ body.rooms-page{min-height:100vh}
 .rattr dd{font-weight:650;font-variant-numeric:tabular-nums;color:var(--ink)}
 .rattr .unsure dd{color:var(--muted);text-decoration:underline dashed;text-decoration-color:var(--line-strong);text-underline-offset:.2em}
 .attrnote{font-size:.8125rem}
-.rbtn{display:grid;grid-template-columns:auto 1fr auto 1.25rem;align-items:center;gap:.6rem;flex:1 1 9rem;min-width:0;min-height:2.75rem;padding:.35rem .7rem;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color .12s}
+.rbtn{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:.6rem;flex:1 1 9rem;min-width:0;min-height:2.75rem;padding:.35rem .7rem;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color .12s}
 .rbtn:hover{background:var(--surface-2)}
 .rbtn[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
 .rbtn .rn{overflow-wrap:anywhere;font-weight:550}
 .rbtn .rid{font-size:.8125rem;color:var(--muted)}
-.rbtn .chk{visibility:hidden}
-.rbtn[aria-pressed=true] .chk{visibility:visible}
 .rbtn .dot{width:.8rem;height:.8rem;background:var(--c)}
 .tools{display:grid;grid-template-columns:1fr 1fr;gap:.4rem}
 .tool{justify-content:flex-start}
@@ -998,7 +996,7 @@ function buildRooms(){
     const li=document.createElement('li');
     const btn=document.createElement('button');btn.type='button';btn.className='rbtn';btn.setAttribute('aria-pressed','false');btn.dataset.id=r.id;
     btn.style.setProperty('--c',color);
-    btn.innerHTML='<span class="dot"></span><span class="rn"></span><span class="rid"></span>'+ICON('check').replace('class="ic"','class="ic chk"');
+    btn.innerHTML='<span class="dot"></span><span class="rn"></span><span class="rid"></span>';
     const rn=btn.querySelector('.rn');
     if(ranks.has(r.id)){const o=document.createElement('span');o.className='ord';o.textContent=ranks.get(r.id)+'.';o.title='Position in der Reinigungsreihenfolge (aus dem Sortierwert der Karte abgeleitet)';rn.append(o)}
     rn.append(name);
