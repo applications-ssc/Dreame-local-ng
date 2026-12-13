@@ -53,6 +53,20 @@ def _map_id(value: Any) -> int:
     return n
 
 
+ROOM_TYPES = tuple(range(16))  # Codes nach Tasshack SEGMENT_TYPE_CODE_TO_NAME (0..15), fuer den MOVA ungeprueft
+
+
+def name_b64(raw: Any) -> str:
+    """Raumname aus ``seg_inf[].name`` als Base64: gueltiges Base64 bleibt, Klartext wird kodiert."""
+    if not isinstance(raw, str) or not raw.strip():
+        return ""
+    try:
+        base64.b64decode(raw, validate=True).decode("utf-8")
+        return raw
+    except (ValueError, UnicodeDecodeError):
+        return base64.b64encode(raw.encode("utf-8")).decode("ascii")
+
+
 def hidden_rooms(info: dict | None) -> list[int]:
     """Aktuell ausgeblendete Raeume (``delsr`` im Karten-JSON). Fehlt es: leer.
 
@@ -147,6 +161,23 @@ def build_map_payload(action: str, **args: Any) -> dict:
         if material not in MATERIALS or direction not in DIRECTIONS:
             raise ValueError("Bodenart nur Holz (1) oder Fliese (2), Richtung 0 oder 1")
         return {"nsm": {str(rid): {"material": material, "direction": direction}},
+                "mapid": _map_id(args.get("map_id"))}
+    if action == "set_room_type":
+        # Repo-Form von nsr (wie beim Umbenennen): der bisherige Name und Index werden mitgesendet,
+        # damit nur der Typ wechselt. Wirkung am Roboter noch nicht belegt.
+        rid = _room_ids([args.get("id")])[0]
+        try:
+            rtype, index = int(args.get("type")), int(args.get("index") or 0)
+        except (TypeError, ValueError):
+            raise ValueError("ungueltiger Raumtyp") from None
+        if rtype not in ROOM_TYPES:
+            raise ValueError("Raumtyp nur 0 bis 15")
+        if index < 0:
+            raise ValueError("ungueltiger Index")
+        name = name_b64(args.get("name"))
+        if not name:
+            raise ValueError("Raum hat keinen Namen; zuerst benennen")
+        return {"nsr": {str(rid): {"name": name, "type": rtype, "index": index}},
                 "mapid": _map_id(args.get("map_id"))}
     if action == "merge":
         ids = _room_ids(args.get("ids") or [])
