@@ -57,6 +57,15 @@ class ObstacleSourceTests(unittest.TestCase):
         self.assertEqual(out["ai_obstacle"], [[1, 2, 130, 0.9]])
         self.assertTrue(self.w._obstacle_source.startswith("archive_0/"))
 
+    def test_other_slot_in_upload_folder(self):
+        from device import upload_root
+        root = upload_root(self.w.data_dir, self.w.dev.uid, self.w.dev.did)
+        root.mkdir(parents=True, exist_ok=True)
+        (root / "3").write_text(encode({"ai_obstacle": [[5, 6, 133, 0.9]]}))
+        out = self.w._marker_info({}, 15)
+        self.assertEqual(out["ai_obstacle"], [[5, 6, 133, 0.9]])
+        self.assertEqual(self.w._obstacle_source, "frame_3")
+
     def test_nothing_found(self):
         self.archive("0", "20260102T000000Z_00.bin", {"ai_obstacle": []})
         self.assertEqual(self.w._marker_info({}, 15), {})
