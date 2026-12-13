@@ -17,6 +17,8 @@ from aiohttp import web
 import events
 from device import Device, MODE, SUCTION, WATER, list_archive, upload_root
 import backups
+import mapblob
+import obstacles
 import mapactions
 import roomattrs
 from mapview import floor_kinds, map_markers, render_png, room_bboxes
@@ -2296,47 +2298,7 @@ class Web:
         return web.json_response(result)
 
     # ---------------------------------------------------------- Raum-Editor
-    @staticmethod
-    def _decode_map_text(text: str):
-        text = text.strip()
-        if not text:
-            return None
-        if text.startswith("{"):
-            try:
-                entries = json.loads(text).get("mapstr")
-            except (ValueError, TypeError):
-                return None
-            if not isinstance(entries, list):
-                return None
-            for entry in entries:
-                blob = entry.get("map") if isinstance(entry, dict) else None
-                # Accept the same map-list wrapper as the cloud API, not
-                # recursively nested wrappers or unrelated uploaded JSON.
-                if isinstance(blob, str) and not blob.lstrip().startswith("{"):
-                    decoded = Web._decode_map_text(blob)
-                    if decoded:
-                        return decoded
-            return None
-        if "," in text:
-            text = text.split(",", 1)[0]
-        t = text.replace("_", "/").replace("-", "+")
-        t += "=" * (-len(t) % 4)
-        try:
-            raw = zlib.decompress(base64.b64decode(t, validate=False))
-        except Exception:
-            return None
-        if len(raw) < 27:
-            return None
-        width = int.from_bytes(raw[19:21], "little")
-        height = int.from_bytes(raw[21:23], "little")
-        image_end = 27 + width * height
-        if width <= 0 or height <= 0 or len(raw) < image_end:
-            return None
-        try:
-            info = json.loads(raw[image_end:].decode("utf-8"))
-        except Exception:
-            return None
-        return raw, width, height, info
+    _decode_map_text = staticmethod(mapblob.decode_map_text)
 
     def _load_map(self):
         root = upload_root(self.data_dir, self.dev.uid, self.dev.did)
@@ -2443,6 +2405,15 @@ class Web:
                 found, source = dec[3]["ai_obstacle"], "live"
         if not found:
             found, source = self._archived_obstacles(map_id)
+        if found:
+            try:
+                obstacles.save(self.data_dir, map_id, found)
+            except Exception:
+                pass
+        else:
+            saved = obstacles.load(self.data_dir, map_id)
+            if saved:
+                found, source = saved["ai_obstacle"], f"saved@{saved.get('saved_at')}"
         self._obstacle_source = source
         return {**info, "ai_obstacle": found} if found else info
 

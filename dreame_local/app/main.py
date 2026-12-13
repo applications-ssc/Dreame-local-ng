@@ -21,6 +21,7 @@ from aiohttp import web
 from api import DreameApi
 import events
 from broker import MqttBroker
+import obstacles
 from device import DEFAULT_ARCHIVE_KEEP, Device, archive_upload, load_identity
 from ha import HaBridge
 from web import Web
@@ -130,6 +131,12 @@ async def upload_server(
                 events.add("map_archived", name=name, file=archived.name)
         except Exception as exc:  # Archiv darf den Upload nie scheitern lassen
             ulog.warning("Archivierung von %s fehlgeschlagen: %s", name, exc)
+        try:
+            if name.rsplit("/", 1)[-1].replace(".frame", "").isdigit():
+                if obstacles.remember_from_text(data_dir, target.read_text(errors="replace")):
+                    ulog.info("Hindernisliste aus %s gespeichert", name)
+        except Exception as exc:  # reine Zusatzfunktion
+            ulog.warning("Hindernisse aus %s nicht gelesen: %s", name, exc)
         events.add("upload", name=name, size=size)
         return web.Response(text="ok")
 
@@ -254,6 +261,7 @@ async def amain() -> int:
         did = "unknown"
 
     device = Device(did, uid, model, region, publish=None, upload_base=upload_base, data_dir=data_dir)  # type: ignore[arg-type]
+    device.on_map_frame = lambda text: obstacles.remember_from_text(data_dir, text)
 
     # Map-ID der gespeicherten Karte (24) ermitteln. Die Live-P-Frames des
     # Roboters tragen eine temporaere Map-ID (z.B. 5); die Integration
