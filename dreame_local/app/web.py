@@ -545,6 +545,7 @@ body.rooms-page{min-height:100vh}
 #overlay.hide-charger .mk-charger,#overlay.hide-carpet .mk-carpet,#overlay.hide-furn .mk-furn,#overlay.hide-pt .mk-pt,#overlay.hide-dir .rdir{display:none}
 .mk-carpet polygon.halo{fill:none;stroke:#fff;stroke-opacity:.7;stroke-width:3.5px;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .mk-carpet polygon.core{fill:url(#hatchC);stroke:var(--ov-ink);stroke-opacity:.8;stroke-width:1.25px;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.mk-furn rect.chk{fill:url(#furnChk);stroke:none}
 .mk-furn rect{fill:rgb(255 255 255/.28);stroke:var(--ov-ink);stroke-opacity:.65;stroke-width:1.25px;vector-effect:non-scaling-stroke}
 .mk-charger circle{fill:var(--ov-ink);stroke:#fff;stroke-width:2px;vector-effect:non-scaling-stroke}
 .mk-charger path{fill:#fff;stroke:none}
@@ -673,7 +674,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
       <div class="zoomer" id="zoomer">
         <img id="mapimg" alt="Karte der Wohnung" decoding="async" draggable="false">
         <svg id="overlay" preserveAspectRatio="none" role="img" aria-label="Räume und Zonen auf der Karte" tabindex="-1">
-          <defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" style="stroke:var(--z-nogo)" stroke-width="2.4" stroke-opacity=".75"/></pattern><pattern id="hatchC" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="7" style="stroke:var(--ov-ink)" stroke-width="1.2" stroke-opacity=".55"/></pattern></defs>
+          <defs><pattern id="furnChk" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="4" height="4" style="fill:var(--ov-ink)" fill-opacity=".32"/><rect x="4" y="4" width="4" height="4" style="fill:var(--ov-ink)" fill-opacity=".32"/></pattern><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" style="stroke:var(--z-nogo)" stroke-width="2.4" stroke-opacity=".75"/></pattern><pattern id="hatchC" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="7" style="stroke:var(--ov-ink)" stroke-width="1.2" stroke-opacity=".55"/></pattern></defs>
           <g id="gRooms"></g><g id="gZones"></g><polyline id="pathLine"/>
           <g id="gMarkers"></g>
           <g id="gRobot" style="display:none"><circle r="7"/><path d="M9 0h10M15 -4l4 4-4 4"/></g>
@@ -767,7 +768,7 @@ let roomsSig='',zsig='',pathSig='',zkey='',dimKey='',inflight=false,pending=null
 const ZOOMS=[1,1.5,2,3,4,6,8],ZMAX=8;
 const ZONE_NAMES={nogo:'Sperrzone',nomop:'Wisch-Verbot',wall:'Virtuelle Wand',clean:'Reinigungszone'};
 const img=$('mapimg'),overlay=$('overlay'),viewport=$('viewport'),zoomer=$('zoomer'),listEl=$('roomlist'),hint=$('hint');
-const gRooms=$('gRooms'),gZones=$('gZones'),gRobot=$('gRobot'),gMarkers=$('gMarkers'),gDraft=$('gDraft'),gEdit=$('gEdit'),pathLine=$('pathLine'),hatch=$('hatch');
+const gRooms=$('gRooms'),gZones=$('gZones'),gRobot=$('gRobot'),gMarkers=$('gMarkers'),gDraft=$('gDraft'),gEdit=$('gEdit'),pathLine=$('pathLine'),hatch=$('hatch'),furnChk=$('furnChk');
 const roomEls=new Map();
 const NS='http://www.w3.org/2000/svg';
 const svg=(tag,a)=>{const n=document.createElementNS(NS,tag);for(const k in a)n.setAttribute(k,a[k]);return n};
@@ -1073,6 +1074,7 @@ function layoutMap(){
   U=data.width/w;
   overlay.style.setProperty('--u',U);
   hatch.setAttribute('patternTransform','rotate(45) scale('+U+')');
+  furnChk.setAttribute('patternTransform','scale('+U+')');
   zkey='';
   fitLabels();drawRobot();mkSig='';drawMarkers();
   if(data.rooms)render2();
@@ -1098,9 +1100,12 @@ function drawMarkers(){
       const t=svg('title',{});t.textContent='Teppich';g.append(t);kids.push(g);
     });
     (m.furniture||[]).forEach(f=>{
-      const g=svg('g',{class:'mk-furn',transform:'translate('+f.px+' '+f.py+') rotate('+(-f.a)+')'});
-      const w=Math.max(f.w,4*U),h=Math.max(f.h,4*U);
-      g.append(svg('rect',{x:-w/2,y:-h/2,width:w,height:h,rx:Math.min(3*U,w/4,h/4)}));
+      // Tasshack (map.py, render_furniture): Symbol wird um den Winkel gedreht, auf Breite x Hoehe
+      // gestaucht und danach um -2*Winkel zurueckgedreht. Der Rahmen behaelt daher bei 90 Grad
+      // Breite (x) x Hoehe (y) und dreht sich insgesamt um 2*Winkel.
+      const g=svg('g',{class:'mk-furn',transform:'translate('+f.px+' '+f.py+') rotate('+(2*f.a)+')'});
+      const w=Math.max(f.w,4*U),h=Math.max(f.h,4*U),rx=Math.min(3*U,w/4,h/4);
+      g.append(svg('rect',{x:-w/2,y:-h/2,width:w,height:h,rx}),svg('rect',{class:'chk',x:-w/2,y:-h/2,width:w,height:h,rx}));
       const t=svg('title',{});t.textContent='Möbel';g.append(t);kids.push(g);
     });
     if(m.charger){
