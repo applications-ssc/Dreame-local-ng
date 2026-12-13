@@ -1,0 +1,27 @@
+"""Die Kartendrehung hat je Winkel einen Knopf, passend zu mapactions.ROTATIONS."""
+from pathlib import Path
+import re
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "app"))
+import mapactions
+
+SRC = (Path(__file__).resolve().parents[1] / "dreame_local" / "app" / "web.py").read_text()
+
+
+class RotateUiTests(unittest.TestCase):
+    def test_one_button_per_angle(self):
+        angles = tuple(int(a) for a in re.findall(r'data-rot="(\d+)"', SRC))
+        self.assertEqual(angles, mapactions.ROTATIONS)
+        self.assertNotIn('id="mapRot"', SRC)
+
+    def test_dialog_wording(self):
+        self.assertIn("° drehen?'", SRC)
+        self.assertIn("Dreht die Karte auf ", SRC)
+        self.assertIn("gegen den Uhrzeigersinn", SRC)
+        self.assertNotIn("um '+angle", SRC)
+
+
+if __name__ == "__main__":
+    unittest.main()

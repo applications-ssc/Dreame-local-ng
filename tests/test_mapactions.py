@@ -146,5 +146,27 @@ class FloorTest(unittest.TestCase):
             ma.build_map_payload("set_floor", id=0, material=1, direction=0, map_id=7)
 
 
+
+class SavedMapInfosTest(unittest.TestCase):
+    def test_name_and_angle(self):
+        f = SavedMapsTest.frame
+        text = json.dumps({"mapstr": [
+            {"id": 0, "name": "", "angle": "270", "map": f(15)},
+            {"id": 1, "name": "OG", "angle": 90, "map": f(7)},
+            {"id": 2, "angle": "45", "map": f(9)},
+            {"map": f(9)},
+            None,
+        ]})
+        self.assertEqual(ma.saved_map_infos(text), [
+            {"id": 15, "name": "", "angle": 270},
+            {"id": 7, "name": "OG", "angle": 90},
+            {"id": 9, "name": "", "angle": None},
+        ])
+
+    def test_broken(self):
+        for bad in ("", "{", "[]", '{"mapstr":"x"}'):
+            self.assertEqual(ma.saved_map_infos(bad), [])
+
+
 if __name__ == "__main__":
     unittest.main()

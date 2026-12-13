@@ -40,6 +40,7 @@ _ICONS = {
     "check": '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
     "plus": '<path d="M12 5v14M5 12h14"/>',
     "minus": '<path d="M5 12h14"/>',
+    "rot": '<path d="M5 12a7 7 0 1 0 2.2-5.1M4.5 4.5v4h4"/><path d="M12 8.5 14.5 12 12 15.5 9.5 12z" fill="currentColor" stroke="none"/>',
     "edit": '<path d="m5 19 1-4L15.5 5.5a2 2 0 0 1 3 3L9 18z"/>',
     "merge": '<path d="M6 4.5c0 5 6 5 6 9.5v5.5M18 4.5c0 5-6 5-6 9.5"/>',
     "split": '<path d="M4 12h16" stroke-dasharray="2 3"/><path d="m8 8 4-4 4 4M8 16l4 4 4-4"/>',
@@ -620,6 +621,9 @@ body.rooms-page{min-height:100vh}
 .stack{display:grid;gap:.5rem}
 .opt{display:grid;gap:.25rem}
 .opt p{font-size:.8125rem;color:var(--muted)}
+.rotbtns{display:flex;flex-wrap:wrap;gap:.4rem}
+.rotbtns .btn{gap:.35rem}
+.rotbtns .ic{transition:transform .15s}
 .btn.warn-text{color:var(--danger)}
 .btn.warn-text:disabled{color:var(--muted)}
 
@@ -736,9 +740,13 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
       <button type="button" class="btn" id="mapSelect">Karte wechseln</button>
       <button type="button" class="btn" id="mapSave">Aktuelle Karte speichern</button>
       <button type="button" class="btn" id="mapRename">Karte umbenennen</button>
-      <label for="mapRot">Drehung</label>
-      <select id="mapRot"><option>0</option><option>90</option><option>180</option><option>270</option></select>
-      <button type="button" class="btn" id="mapRotate">Karte drehen</button>
+      <span id="mapRotLabel">Karte drehen auf (gegen den Uhrzeigersinn)</span>
+      <div class="rotbtns" role="group" aria-labelledby="mapRotLabel">
+        <button type="button" class="btn sm" data-rot="0"></button>
+        <button type="button" class="btn sm" data-rot="90"></button>
+        <button type="button" class="btn sm" data-rot="180"></button>
+        <button type="button" class="btn sm" data-rot="270"></button>
+      </div>
       <p>Befehle aus dem Geräte-Plugin, nur teilweise am Roboter geprüft. Es wird nur auf Knopfdruck gesendet.</p></div>
     <div class="opt" id="floorOpt"><label for="floorSel">Bodenart des gewählten Raums</label>
       <select id="floorSel"><option value="1,0">Holz, horizontal</option><option value="1,1">Holz, vertikal</option><option value="2,0">Fliese</option></select>
@@ -1631,11 +1639,23 @@ $('zoneClear').onclick=async()=>{
 };
 $('request').onclick=requestMap;
 $('backup').onclick=()=>post({action:'backup_map'},'Karte sichern');
+let mapItems=[];
+function markRot(){
+  const it=mapItems.find(x=>x.id===selMap());
+  for(const b of document.querySelectorAll('[data-rot]'))b.setAttribute('aria-pressed',it&&it.angle===Number(b.dataset.rot)?'true':'false');
+}
 function fillMaps(m){
   const sel=$('mapSel'),prev=sel.value;sel.replaceChildren();
-  for(const id of (m&&m.ids)||[]){const o=document.createElement('option');o.value=id;o.textContent='Karte '+id+(id===m.current?' (gespeichert aktiv)':'');sel.append(o)}
+  mapItems=(m&&m.items)||[];
+  for(const id of (m&&m.ids)||[]){
+    const it=mapItems.find(x=>x.id===id)||{};
+    const o=document.createElement('option');o.value=id;
+    o.textContent='Karte '+id+(it.name?' · '+it.name:'')+(it.angle!=null?' · '+it.angle+'°':'')+(id===m.current?' (gespeichert aktiv)':'');
+    sel.append(o);
+  }
   if(!sel.options.length){const o=document.createElement('option');o.value='';o.textContent='keine Kartenliste';sel.append(o)}
   else if(prev&&[...sel.options].some(o=>o.value===prev))sel.value=prev;
+  markRot();
 }
 const selMap=()=>Number($('mapSel').value)||null;
 $('mapSelect').onclick=async()=>{
@@ -1650,11 +1670,22 @@ $('mapRename').onclick=async()=>{
   const name=await ask({title:'Karte '+id+' umbenennen',input:{label:'Neuer Kartenname',value:''},confirm:'Umbenennen'});
   if(name)post({action:'rename_map',map_id:id,name},'Karte umbenennen');
 };
-$('mapRotate').onclick=async()=>{
-  const id=selMap();if(!id)return;
-  const angle=Number($('mapRot').value);
-  if(await ask({title:'Karte '+id+' um '+angle+'° drehen?',body:['Setzt die Drehung der Karte auf '+angle+'°.'],confirm:'Drehen'}))post({action:'rotate_map',map_id:id,angle},'Karte drehen');
-};
+// Drehung: ein Knopf je Winkel (Gegenuhrzeigersinn). Bis zur Antwort des Roboters gesperrt.
+const rotBtns=[...document.querySelectorAll('[data-rot]')];
+$('mapSel').onchange=markRot;
+for(const b of rotBtns){
+  const angle=Number(b.dataset.rot);
+  b.innerHTML=ICON('rot').replace('class="ic"','class="ic" style="transform:rotate('+(-angle)+'deg)"')+'<span>'+angle+'°</span>';
+  b.title='Karte auf '+angle+'° drehen (gegen den Uhrzeigersinn)';
+  b.setAttribute('aria-label',b.title);
+  b.onclick=async()=>{
+    const id=selMap();if(!id)return;
+    if(!await ask({title:'Karte '+id+' auf '+angle+'° drehen?',body:['Dreht die Karte auf '+angle+'° (gegen den Uhrzeigersinn).'],confirm:'Drehen'}))return;
+    rotBtns.forEach(x=>x.disabled=true);
+    try{await post({action:'rotate_map',map_id:id,angle},'Karte drehen')}
+    finally{rotBtns.forEach(x=>x.disabled=false)}
+  };
+}
 $('floorSet').onclick=async()=>{
   if(selected.size!==1){toast('Genau einen Raum auswählen.',null,'warn');return}
   const id=[...selected][0],opt=$('floorSel'),label=opt.options[opt.selectedIndex].textContent;
@@ -2422,7 +2453,7 @@ class Web:
         except OSError:
             text = ""
         ids, curr = mapactions.saved_maps(text)
-        return {"ids": ids, "current": curr}
+        return {"ids": ids, "current": curr, "items": mapactions.saved_map_infos(text)}
 
     async def rooms_page(self, request: web.Request) -> web.Response:
         return web.Response(text=ROOMS_PAGE, content_type="text/html")
