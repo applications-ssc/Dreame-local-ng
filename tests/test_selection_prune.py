@@ -34,7 +34,9 @@ class PruneSelectionTests(unittest.TestCase):
 
     def test_render_and_post_use_it(self):
         src = WEB.read_text()
-        self.assertIn("pruneSelection(selected,data.rooms);", src)
+        # render() beschraenkt die Auswahl auf sichtbare Raeume (ausgeblendete nur bei eingeschaltetem Umschalter)
+        self.assertIn("const vis=visibleRooms();", src)
+        self.assertIn("pruneSelection(selected,vis);", src)
         self.assertIn("selected.clear()", src)
 
 
