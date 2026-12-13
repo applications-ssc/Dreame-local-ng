@@ -297,7 +297,7 @@ _SHELL = r"""<!doctype html>
     <a href="backups"@@CUR_BACKUPS@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-map"/></svg>Sicherungen</a>
     <a href="diagnostics"@@CUR_DIAG@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-info"/></svg>Diagnose</a>
   </nav>
-  <span class="pill" id="conn" data-s="unknown" role="status"><span class="dot"></span><span id="connText">Verbinde …</span></span>
+  @@HDR_EXTRA@@<span class="pill" id="conn" data-s="unknown" role="status"><span class="dot"></span><span id="connText">Verbinde …</span></span>
   <button type="button" class="icon-btn" id="theme" aria-label="Darstellung wechseln"></button>
 </header>
 @@BODY@@
@@ -312,7 +312,7 @@ _SHELL = r"""<!doctype html>
 @@PAGE_JS@@</script></body></html>"""
 
 
-def _build_page(title: str, body_class: str, current: str, css: str, body: str, js: str) -> str:
+def _build_page(title: str, body_class: str, current: str, css: str, body: str, js: str, header_extra: str = "") -> str:
     html = (
         _SHELL.replace("@@TITLE@@", title)
         .replace("@@BODYCLASS@@", body_class)
@@ -320,6 +320,7 @@ def _build_page(title: str, body_class: str, current: str, css: str, body: str, 
         .replace("@@CUR_ROOMS@@", ' aria-current="page"' if current == "rooms" else "")
         .replace("@@CUR_BACKUPS@@", ' aria-current="page"' if current == "backups" else "")
         .replace("@@CUR_DIAG@@", ' aria-current="page"' if current == "diag" else "")
+        .replace("@@HDR_EXTRA@@", header_extra)
         .replace("@@SPRITE@@", _sprite())
         .replace("@@BODY@@", re.sub(r"@@i:([a-z-]+)@@", lambda m: _ic(m.group(1)), body))
         .replace("@@COMMON_JS@@", COMMON_JS)
@@ -643,7 +644,6 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
 <section class="stage" aria-label="Karte">
   <div class="stage-bar">
     <p class="maphint" id="maphint" aria-live="polite">Karte wird geladen …</p>
-    <span class="chip" id="sync" hidden>Karte wird aktualisiert …</span>
     <button type="button" class="btn sm" id="toolCancel" hidden>@@i:x@@Abbrechen</button>
     <div class="mklegend" id="mklegend" role="group" aria-label="Anzeige auf der Karte" hidden>
       <button type="button" class="btn sm quiet" data-mk="charger" aria-pressed="true">@@i:mk-bolt@@<span class="lb">Station</span></button>
@@ -707,7 +707,6 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
   </section>
 
   <section class="tabpanel" role="tabpanel" id="p-zones" aria-labelledby="t-zones" hidden>
-    <p class="hint">Zonenart wählen, dann auf der Karte ziehen (Maus oder Finger) oder zweimal klicken: erster Klick setzt den Anfang, zweiter das Ende. Virtuelle Wände lassen sich als Linienzug zeichnen, ein Doppelklick beendet ihn. Mit dem Stift in der Liste bearbeitest du eine Zone über ihre Griffpunkte, das Häkchen beendet das. Änderungen werden erst mit „Zonen speichern“ an den Roboter gesendet.</p>
     <div class="tools" role="group" aria-label="Zonenart">
       <button type="button" class="btn tool" data-zone="nogo" aria-pressed="false"><span class="sw sw-nogo"></span>Sperrzone</button>
       <button type="button" class="btn tool" data-zone="nomop" aria-pressed="false"><span class="sw sw-nomop"></span>Wisch-Verbot</button>
@@ -1142,9 +1141,9 @@ function applySelection(){
   attr($('split'),'aria-pressed',splitMode);
   let tool='';
   if(splitMode)tool='Raum teilen: Linie ziehen oder '+(splitPts.length?'zweiten':'ersten')+' Punkt der Linie anklicken ('+(splitPts.length+1)+'/2).';
-  else if(zoneMode)tool=ZONE_NAMES[zoneMode]+': '+zoneToolHint();
+  const zoneTool=!!zoneMode;
   if(data||tool)setText($('maphint'),tool||(n?plural(n,'Raum','Räume')+' ausgewählt':'Räume antippen, um sie auszuwählen'));
-  put($('toolCancel'),'hidden',!tool);
+  put($('toolCancel'),'hidden',!tool&&!zoneTool);
   setText(hint,splitMode?'Teilen aktiv: eine Linie quer durch „'+roomName(splitRoom)+'“ ziehen.'
     :n===0?'Räume auf der Karte oder in der Liste auswählen. Umbenennen steht bei jedem Raum in der Liste.'
     :n===1?'Ein Raum ausgewählt: reinigen oder teilen. Zusammenführen geht nur mit genau zwei Räumen.'
@@ -1159,9 +1158,12 @@ function applyZoneUI(){
   put($('zoneSave'),'disabled',inflight||!data);
   $('zoneSave').classList.toggle('primary',zonesDirty);
   put($('zoneClear'),'disabled',inflight||(nz===0&&cleanZones.length===0));
-  setText($('zonehint'),zoneMode?ZONE_NAMES[zoneMode]+': '+zoneToolHint()
-    :editRef?'Bearbeiten: Griffpunkte ziehen, mit dem Häkchen in der Liste beenden.'
-    :zonesDirty?'Es gibt Änderungen, die noch nicht an den Roboter gesendet wurden.':'Die Zonen entsprechen dem Stand des Roboters.');
+  const zh=$('zonehint');
+  if(zoneMode){
+    const key=zoneMode+'|'+zoneToolHint();
+    if(zh.dataset.k!==key){zh.dataset.k=key;const b=document.createElement('strong'),t=zoneToolHint();b.textContent=ZONE_NAMES[zoneMode];zh.replaceChildren(b,document.createElement('br'),document.createTextNode(t))}
+  }else{delete zh.dataset.k;setText(zh,editRef?'Bearbeiten: Griffpunkte ziehen, mit dem Häkchen in der Liste beenden.'
+    :zonesDirty?'Es gibt Änderungen, die noch nicht an den Roboter gesendet wurden.':'Die Zonen entsprechen dem Stand des Roboters.')}
   put($('zoneEmpty'),'hidden',nz+cleanZones.length>0);
 }
 function renderZoneList(){
@@ -1639,7 +1641,8 @@ poll(async()=>{
 },5000);
 """
 
-ROOMS_PAGE = _build_page("Karte &amp; Räume – Dreame Local", "rooms-page", "rooms", _ROOMS_CSS, _ROOMS_BODY, _ROOMS_JS)
+ROOMS_PAGE = _build_page("Karte &amp; Räume – Dreame Local", "rooms-page", "rooms", _ROOMS_CSS, _ROOMS_BODY, _ROOMS_JS,
+                         '<span class="chip" id="sync" role="status" hidden>Karte wird aktualisiert …</span>\n  ')
 
 # ------------------------------------------------------------------ Diagnose
 _DIAG_CSS = r"""
