@@ -576,8 +576,9 @@ body.rooms-page{min-height:100vh}
 .panel{display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem;align-content:start;padding-top:.25rem}
 .tabpanel{display:grid;grid-template-columns:minmax(0,1fr);gap:.9rem;align-content:start}
 .hint{color:var(--muted);font-size:.9375rem;text-wrap:pretty}
-.listhead{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem}
-.listhead h2{flex:1;font-size:.9375rem;font-weight:650}
+.listhead{display:flex;flex-wrap:nowrap;align-items:center;gap:.25rem}
+.listhead h2{flex:1 1 auto;min-width:0;font-size:.9375rem;font-weight:650;white-space:nowrap}
+.listhead .btn{flex:none;gap:.35rem;padding-inline:.55rem}
 .roomlist{display:grid;gap:.2rem}
 .roomlist li{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem}
 .roomlist .btn.sm{flex:none;padding-inline:.55rem}
@@ -704,7 +705,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
   <section class="tabpanel" role="tabpanel" id="p-rooms" aria-labelledby="t-rooms">
     <div class="listtop">
     <div class="listhead"><h2>Räume <span class="muted" id="roomCount"></span></h2>
-      <button type="button" class="btn sm quiet" id="showHidden" aria-pressed="false" hidden>@@i:eye@@<span></span></button><button type="button" class="btn sm quiet" id="selAll">Alle</button><button type="button" class="btn sm quiet" id="selNone">Keine</button></div>
+      <button type="button" class="btn sm" id="showHidden" hidden></button><button type="button" class="btn sm" id="selAll">Alle</button><button type="button" class="btn sm" id="selNone">Keine</button></div>
     <div class="sortbar" id="sortbar" hidden><label for="roomSort">Sortieren nach</label>
       <select id="roomSort"><option value="order">Reinigungsreihenfolge</option><option value="name">Name</option><option value="times">Anzahl Reinigungen</option><option value="id">ID (#Nr)</option></select>
       <button type="button" class="btn sm quiet" id="sortDir"></button></div>
@@ -850,7 +851,15 @@ function render(){
   const vis=visibleRooms();
   pruneSelection(selected,vis);
   const hn=(data.rooms||[]).filter(r=>r.hidden).length,sh=$('showHidden');
-  put(sh,'hidden',!hn);attr(sh,'aria-pressed',showHidden);setText(sh.lastChild,showHidden?'Ausgeblendete ('+hn+') verbergen':'Ausgeblendete ('+hn+') anzeigen');
+  put(sh,'hidden',!hn);
+  // Symbol zeigt den Folgezustand: Raeume verborgen -> offenes Auge (anzeigen), sonst geschlossenes (verbergen)
+  const shKey=showHidden+':'+hn;
+  if(sh.dataset.k!==shKey){
+    sh.dataset.k=shKey;
+    sh.innerHTML=ICON(showHidden?'eye-off':'eye')+'<span>'+hn+'</span>';
+    const lab=showHidden?'Ausgeblendete Räume verbergen ('+hn+')':'Ausgeblendete Räume anzeigen ('+hn+')';
+    sh.title=lab;sh.setAttribute('aria-label',lab);
+  }
   const rs=showHidden+'#'+vis.map(r=>r.id+':'+(r.name||'')+':'+(r.color||'')+':'+r.bbox.join(',')+':'+JSON.stringify(r.attrs||{})).join('|');
   if(rs!==roomsSig){roomsSig=rs;buildRooms()}
   drawPath();drawRobot();
