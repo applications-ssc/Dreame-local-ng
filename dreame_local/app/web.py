@@ -596,6 +596,7 @@ body.rooms-page{min-height:100vh}
 .rattr .chip2{display:inline-flex;align-items:baseline;gap:.35rem;padding:.12rem .6rem;border-radius:999px;background:var(--surface-2);color:var(--ink);font-weight:650;font-variant-numeric:tabular-nums}
 .rattr .chip2 small{font-size:.6875rem;font-weight:500;color:var(--muted)}
 .rattr .chip2.floor{box-shadow:inset 0 0 0 1px var(--line-strong)}
+.rattr select.floorsel{width:auto;min-height:0;padding:.12rem .4rem;border:0;font:inherit;font-weight:650;cursor:pointer}
 .rattr .chip2.unsure{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line-strong);outline:0}
 .rattr dl{display:flex;flex-wrap:wrap;gap:.2rem .85rem;min-width:0;flex-basis:100%;margin-top:.1rem}
 .rattr dl>div{display:flex;align-items:baseline;gap:.3rem}
@@ -751,10 +752,6 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
         <button type="button" class="btn sm" data-rot="270"></button>
       </div>
       <p>Befehle aus dem Geräte-Plugin, nur teilweise am Roboter geprüft. Es wird nur auf Knopfdruck gesendet.</p></div>
-    <div class="opt" id="floorOpt"><label for="floorSel">Bodenart des gewählten Raums</label>
-      <select id="floorSel"><option value="1,0">Holz, horizontal</option><option value="1,1">Holz, vertikal</option><option value="2,0">Fliese</option></select>
-      <button type="button" class="btn" id="floorSet">Bodenart setzen</button>
-      <p>Genau einen Raum in der Liste auswählen. Befehl <code>nsm</code> aus dem Geräte-Plugin, am Roboter nicht geprüft; lässt sich durch erneutes Setzen zurücknehmen.</p></div>
     <div class="opt"><button type="button" class="btn" id="fastmap">Schnellkartierung</button>
       <p>Der Roboter fährt los und erstellt die Karte neu.</p></div>
   </section>
@@ -900,6 +897,30 @@ function applySort(){
 $('showHidden').onclick=()=>{showHidden=!showHidden;try{localStorage.setItem('showHiddenRooms',showHidden?'1':'0')}catch(e){}if(data)load(false)};
 $('sortDir').onclick=()=>{sortDirs[sortKey]=sortDir()==='asc'?'desc':'asc';try{localStorage.setItem('roomSortDirs',JSON.stringify(sortDirs))}catch(e){}applySort()};
 $('roomSort').onchange=()=>{sortKey=$('roomSort').value;try{localStorage.setItem('roomSort',sortKey)}catch(e){}applySort()};
+// Bodenart direkt am Raum: Auswahl im Chip; nach einer Aenderung kommt der Bestaetigungsdialog.
+// Werte (material,direction) wie mapactions.build_map_payload('set_floor'): Holz horizontal/vertikal, Fliese.
+const FLOORS=[['1,0','Holz · horizontal'],['1,1','Holz · vertikal'],['2,0','Fliese']];
+function floorValue(a){
+  if(a.floor_code===2)return '2,0';
+  if(a.floor_code===1)return /^vert/.test(a.direction||'')?'1,1':'1,0';
+  return '';
+}
+function floorSelect(r,name){
+  const a=r.attrs||{},cur=floorValue(a);
+  const sel=document.createElement('select');sel.className='chip2 floor floorsel';
+  sel.setAttribute('aria-label','Bodenart von „'+name+'“');sel.title='Bodenart ändern';
+  if(!cur){const o=document.createElement('option');o.value='';o.textContent='Bodenart –';o.disabled=true;sel.append(o)}
+  for(const [v,l] of FLOORS){const o=document.createElement('option');o.value=v;o.textContent=l;sel.append(o)}
+  sel.value=cur;
+  sel.onchange=async()=>{
+    const v=sel.value,label=sel.options[sel.selectedIndex].textContent;
+    const [material,direction]=v.split(',').map(Number);
+    const ok=await ask({title:'Bodenart von „'+name+'“ setzen?',body:['Neue Bodenart: '+label+'.'],confirm:'Setzen'});
+    if(ok)await post({action:'set_floor',id:r.id,material,direction},'Bodenart');
+    sel.value=cur;
+  };
+  return sel;
+}
 function buildRooms(){
   gRooms.replaceChildren();listEl.replaceChildren();roomEls.clear();
   const gf=document.createDocumentFragment(),lf=document.createDocumentFragment();
@@ -913,7 +934,7 @@ function buildRooms(){
     const t=svg('text',{x:(b[0]+b[2])/2,y:(b[1]+b[3])/2});
     const title=svg('title',{});title.textContent=name+' (#'+r.id+')';
     g.append(title,rect,t);
-    let dirG=null;
+    let dirG=null,floorSel=null;
     if(r.attrs&&r.attrs.floor==='Holz'&&(r.attrs.direction==='horizontal'||r.attrs.direction==='vertical')){
       dirG=svg('g',{class:'rdir'});
       const d='M-10 0h20M-10 0l3.5-3.5M-10 0l3.5 3.5M10 0l-3.5-3.5M10 0l-3.5 3.5';
@@ -951,7 +972,7 @@ function buildRooms(){
     li.append(btn,hid,ren);
     const at=r.attrs||{},sets=(at.settings||[]).filter(x=>x.key!=='order'&&!(x.key==='times'&&tm!=null));
     const chipKeys=['mode','suction','water'],chips=sets.filter(x=>chipKeys.includes(x.key)),rest=sets.filter(x=>!chipKeys.includes(x.key));
-    if(at.floor||at.type!=null||sets.length){
+    {
       const d=document.createElement('div');d.className='rattr';
       const chip=(label,value,sure)=>{
         const c=document.createElement('span');c.className='chip2'+(sure?'':' unsure');if(label===null){c.classList.add('floor');c.title='Bodenbelag'}
@@ -960,7 +981,7 @@ function buildRooms(){
         if(!sure){c.title='Zuordnung noch nicht belegt';anyUnsure=true}
         d.append(c);
       };
-      if(at.floor)chip(null,at.floor+(at.direction&&at.floor==='Holz'?' · '+at.direction:''),true);
+      const fs=floorSelect(r,name);d.append(fs);floorSel=fs;
       if(at.type!=null)chip('Typ',at.type+(at.type_name?' · '+at.type_name:'')+(at.index?' · Nr. '+at.index:''),false);
       for(const x of chips)chip(x.label,x.value,x.sure);
       if(rest.length){
@@ -977,7 +998,7 @@ function buildRooms(){
       li.append(d);
     }
     lf.append(li);
-    roomEls.set(r.id,{r,g,t,btn,ren,li,dirG,txt:null,on:false});
+    roomEls.set(r.id,{r,g,t,btn,ren,li,dirG,flr:floorSel,txt:null,on:false});
   }
   gRooms.append(gf);listEl.append(lf);mkSig='';
   put($('attrNote'),'hidden',!anyUnsure);
@@ -1177,7 +1198,7 @@ function applySelection(){
   }
   put($('merge'),'disabled',off||!data||n!==2);
   put($('clean'),'disabled',off||!data||n===0);
-  for(const e of roomEls.values())put(e.ren,'disabled',off);
+  for(const e of roomEls.values()){put(e.ren,'disabled',off);if(e.flr)put(e.flr,'disabled',off)}
   put($('split'),'disabled',off||!data||(n!==1&&!splitMode));
   attr($('split'),'aria-pressed',splitMode);
   let tool='';
@@ -1709,12 +1730,6 @@ for(const b of rotBtns){
     await post({action:'rotate_map',map_id:id,angle},'Karte drehen');
   };
 }
-$('floorSet').onclick=async()=>{
-  if(selected.size!==1){toast('Genau einen Raum auswählen.',null,'warn');return}
-  const id=[...selected][0],opt=$('floorSel'),label=opt.options[opt.selectedIndex].textContent;
-  const [material,direction]=opt.value.split(',').map(Number);
-  if(await ask({title:'Bodenart von „'+roomName(id)+'“ setzen?',body:['Neue Bodenart: '+label+'.','Hinweis: Bei manchen Modellen setzt der Roboter dabei Raumnamen und Typen zurück (Tasshack-Issue 1877). Notiere dir die Namen vorher oder sichere die Karte.'],confirm:'Setzen'}))post({action:'set_floor',id,material,direction},'Bodenart');
-};
 $('fastmap').onclick=async()=>{
   const ok=await ask({title:'Schnellkartierung starten?',body:['Der Roboter startet eine Schnellkartierung und fährt dafür los.'],confirm:'Schnellkartierung starten'});
   if(ok)post({action:'fast_map'},'Schnellkartierung');
