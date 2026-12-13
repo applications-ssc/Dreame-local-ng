@@ -115,6 +115,7 @@ def room_attributes(map_info: dict, cleanset: Any = None, mop_temperature: bool 
             "floor": MATERIAL.get(mat, f"Code {mat}") if mat is not None else None,
             "floor_code": mat,
             "direction": DIRECTION.get(direction, f"Code {direction}") if direction is not None else None,
+            "direction_code": direction,
         }
     for item in map_info.get("cleanareaorder") or []:
         if isinstance(item, dict):
