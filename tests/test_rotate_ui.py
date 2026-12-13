@@ -22,6 +22,12 @@ class RotateUiTests(unittest.TestCase):
         self.assertIn("gegen den Uhrzeigersinn", SRC)
         self.assertNotIn("um '+angle", SRC)
 
+    def test_buttons_locked_until_map_updates(self):
+        # Sperre haengt an inflight und pending, nicht nur am Request
+        self.assertIn("const off=inflight||!!pending;", SRC)
+        self.assertNotIn("rotBtns.forEach(x=>x.disabled=false)", SRC)
+        self.assertGreaterEqual(SRC.count("syncRotLock()"), 6)
+
 
 if __name__ == "__main__":
     unittest.main()

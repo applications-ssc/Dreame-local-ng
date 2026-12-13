@@ -1580,20 +1580,22 @@ let rz=0;new ResizeObserver(()=>{cancelAnimationFrame(rz);rz=requestAnimationFra
 
 // ---- Befehle
 function stateSig(){return mapVer+'|'+roomsSig+'|'+JSON.stringify((data&&data.zones)||{})}
-function startPending(){pending={sig:stateSig(),until:Date.now()+25000};$('sync').hidden=false;poller.now()}
+// Drehknoepfe sind gesperrt, solange ein Befehl laeuft oder die Karte noch auf die Antwort des Roboters wartet.
+function syncRotLock(){const off=inflight||!!pending;for(const b of document.querySelectorAll('[data-rot]'))b.disabled=off}
+function startPending(){pending={sig:stateSig(),until:Date.now()+25000};$('sync').hidden=false;syncRotLock();poller.now()}
 function checkPending(){
   if(!pending)return;
   if(stateSig()!==pending.sig){
-    pending=null;$('sync').hidden=true;holdZones=0;
+    pending=null;$('sync').hidden=true;holdZones=0;syncRotLock();
     if(!zonesDirty){syncZones();render()}
     toast('Karte aktualisiert.');
   }else if(Date.now()>pending.until){
-    pending=null;$('sync').hidden=true;holdZones=0;
+    pending=null;$('sync').hidden=true;holdZones=0;syncRotLock();
     toast('Noch keine neue Karte vom Roboter.','„Karte anfordern“ fragt sie erneut ab.','warn');
   }
 }
 async function post(body,label){
-  inflight=true;applySelection();applyZoneUI();
+  inflight=true;applySelection();applyZoneUI();syncRotLock();
   try{
     const r=await j('api/rooms/action',POST(body));
     if(!r.ok)throw new Error(r.error||'unbekannt');
@@ -1604,7 +1606,7 @@ async function post(body,label){
   }catch(e){
     pending=null;$('sync').hidden=true;
     toast(label+' fehlgeschlagen.',e.message,'err');return false;
-  }finally{inflight=false;render()}
+  }finally{inflight=false;syncRotLock();render()}
 }
 function requestMap(){
   const frame=JSON.stringify({req_type:1,frame_type:'I',force_type:1,time:Date.now()});
@@ -1703,9 +1705,7 @@ for(const b of rotBtns){
   b.onclick=async()=>{
     const id=selMap();if(!id)return;
     if(!await ask({title:'Karte '+id+' auf '+angle+'° drehen?',body:['Dreht die Karte auf '+angle+'° (gegen den Uhrzeigersinn).'],confirm:'Drehen'}))return;
-    rotBtns.forEach(x=>x.disabled=true);
-    try{await post({action:'rotate_map',map_id:id,angle},'Karte drehen')}
-    finally{rotBtns.forEach(x=>x.disabled=false)}
+    await post({action:'rotate_map',map_id:id,angle},'Karte drehen');
   };
 }
 $('floorSet').onclick=async()=>{
