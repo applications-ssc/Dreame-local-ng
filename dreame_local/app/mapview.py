@@ -61,8 +61,26 @@ def room_bboxes(img: bytes, width: int, height: int) -> dict[int, list[int]]:
     return boxes
 
 
-def render_png(img: bytes, width: int, height: int, scale: int = 4, level: int = 6) -> bytes:
-    """Kartenbild als RGB-PNG (von oben nach unten, Rohbild ist gespiegelt)."""
+def hide_rooms(img: bytes, hidden) -> bytes:
+    """Pixel ausgeblendeter Raeume (IDs 1..63) wie unbekannt (0) zeichnen.
+
+    Annahme: Wert 0 bedeutet ausserhalb/unbekannt. Das Rohbild selbst bleibt unveraendert.
+    """
+    ids = {int(i) for i in hidden or () if isinstance(i, int) and 0 < i < 64}
+    if not ids:
+        return img
+    table = bytearray(range(256))
+    for i in ids:
+        table[i] = 0
+    return img.translate(bytes(table))
+
+
+def render_png(img: bytes, width: int, height: int, scale: int = 4, level: int = 6, hidden=()) -> bytes:
+    """Kartenbild als RGB-PNG (von oben nach unten, Rohbild ist gespiegelt).
+
+    ``hidden``: Raum-IDs, die wie unbekannt gezeichnet werden (siehe ``hide_rooms``).
+    """
+    img = hide_rooms(img, hidden)
     W, H = width * scale, height * scale
     out = []
     for y in range(height):
