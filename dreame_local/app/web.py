@@ -534,6 +534,7 @@ body.rooms-page{min-height:100vh}
 .zone .core{stroke:var(--ov-ink);stroke-width:3px}
 #pathLine{fill:none;stroke:var(--path);stroke-width:2px;stroke-opacity:.9;stroke-linejoin:round;vector-effect:non-scaling-stroke;pointer-events:none}
 #gMarkers{pointer-events:none}
+.mapname{font-weight:600;font-size:.875rem;max-width:14rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:center;padding:0 .25rem}
 .mklegend{display:flex;flex-wrap:wrap;gap:.25rem;flex:1 1 auto;min-width:0}
 @media (max-width:40rem){.mklegend .lb{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.mklegend .btn{min-width:2.5rem;justify-content:center}}
 .mklegend .btn{padding-inline:.5rem;gap:.3rem}
@@ -649,6 +650,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
   <div class="stage-bar">
     <p class="maphint" id="maphint" aria-live="polite">Karte wird geladen …</p>
     <button type="button" class="btn sm" id="toolCancel" hidden>@@i:x@@Abbrechen</button>
+    <span class="mapname" id="mapName" hidden></span>
     <div class="mklegend" id="mklegend" role="group" aria-label="Anzeige auf der Karte" hidden>
       <button type="button" class="btn sm quiet" data-mk="charger" aria-pressed="true">@@i:mk-bolt@@<span class="lb">Station</span></button>
       <button type="button" class="btn sm quiet" data-mk="carpet" aria-pressed="true">@@i:mk-carpet@@<span class="lb">Teppiche</span></button>
@@ -699,7 +701,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
   <section class="tabpanel" role="tabpanel" id="p-rooms" aria-labelledby="t-rooms">
     <div class="listtop">
     <div class="listhead"><h2>Räume <span class="muted" id="roomCount"></span></h2>
-      <button type="button" class="btn sm quiet" id="selAll">Alle</button><button type="button" class="btn sm quiet" id="selNone">Keine</button></div>
+      <button type="button" class="btn sm quiet" id="showHidden" aria-pressed="false" hidden>@@i:eye@@<span></span></button><button type="button" class="btn sm quiet" id="selAll">Alle</button><button type="button" class="btn sm quiet" id="selNone">Keine</button></div>
     <div class="sortbar" id="sortbar" hidden><label for="roomSort">Sortieren nach</label>
       <select id="roomSort"><option value="order">Reinigungsreihenfolge</option><option value="name">Name</option><option value="times">Anzahl Reinigungen</option><option value="id">ID (#Nr)</option></select>
       <button type="button" class="btn sm quiet" id="sortDir"></button></div>
@@ -775,6 +777,16 @@ const plural=(n,one,many)=>n+' '+(n===1?one:many);
 function colorFor(id){return palette[(Number(id)-1+palette.length)%palette.length]}
 function toPx(x,y){return [(x-data.origin[0])/data.grid,data.height-1-(y-data.origin[1])/data.grid]}
 function toMap(px,py){return [Math.round(data.origin[0]+px*data.grid),Math.round(data.origin[1]+(data.height-1-py)*data.grid)]}
+let showHidden=(()=>{try{return localStorage.getItem('showHiddenRooms')==='1'}catch(e){return false}})();
+// Ausgeblendete Raeume (delsr) werden nicht gezeichnet und nicht gelistet, ausser der Umschalter ist an.
+function visibleRooms(){return ((data&&data.rooms)||[]).filter(r=>showHidden||!r.hidden)}
+// Nachbarschaft laut seg_inf.nei_id: true/false, null = keine Daten (dann keine Warnung)
+function adjacent(a,b){
+  const ra=((data&&data.rooms)||[]).find(r=>r.id===a),rb=((data&&data.rooms)||[]).find(r=>r.id===b);
+  const na=ra&&ra.nei,nb=rb&&rb.nei;
+  if(!na&&!nb)return null;
+  return (na||[]).includes(b)||(nb||[]).includes(a);
+}
 function roomName(id){const r=((data&&data.rooms)||[]).find(x=>x.id===id);return (r&&r.name)||('Raum '+id)}
 function svgPt(ev){const p=overlay.createSVGPoint();p.x=ev.clientX;p.y=ev.clientY;const q=p.matrixTransform(overlay.getScreenCTM().inverse());return [Math.max(0,Math.min(data.width,q.x)),Math.max(0,Math.min(data.height,q.y))]}
 
@@ -816,8 +828,10 @@ async function load(force){
     if(!imgFailed)setStage(null);
     fillMaps(d.maps);
     setText($('status'),(d.rooms||[]).length+' Räume geladen · Karte '+d.map_id+' · '+d.width+'×'+d.height);
-    const ver=d.map_id+'-'+d.mtime+'-'+d.width+'x'+d.height;
-    if(ver!==mapVer){mapVer=ver;imgFailed=false;img.src='api/map.png?v='+encodeURIComponent(ver)}
+    const hid=(d.rooms||[]).filter(r=>r.hidden).map(r=>r.id).join('.');
+    const ver=d.map_id+'-'+d.mtime+'-'+d.width+'x'+d.height+'-h'+hid+(showHidden?'a':'');
+    if(ver!==mapVer){mapVer=ver;imgFailed=false;img.src='api/map.png?v='+encodeURIComponent(ver)+(showHidden?'&hidden=1':'')}
+    const mn=$('mapName'),nm=d.map_name||('Karte '+d.map_id);setText(mn,nm);mn.title=nm+' (Karte '+d.map_id+')';mn.hidden=false;
     const dk=d.width+'x'+d.height;
     if(dk!==dimKey){dimKey=dk;overlay.setAttribute('viewBox','0 0 '+d.width+' '+d.height);zoomer.style.aspectRatio=d.width+' / '+d.height;layoutMap()}
     render();
@@ -836,8 +850,11 @@ img.addEventListener('error',()=>{imgFailed=true;setStage('error','Das Kartenbil
 function pruneSelection(sel,rooms){const ids=new Set((rooms||[]).map(r=>r.id));for(const id of [...sel]) if(!ids.has(id)) sel.delete(id)}
 function render(){
   if(!data) return;
-  pruneSelection(selected,data.rooms);
-  const rs=(data.rooms||[]).map(r=>r.id+':'+(r.name||'')+':'+(r.color||'')+':'+r.bbox.join(',')+':'+JSON.stringify(r.attrs||{})).join('|');
+  const vis=visibleRooms();
+  pruneSelection(selected,vis);
+  const hn=(data.rooms||[]).filter(r=>r.hidden).length,sh=$('showHidden');
+  put(sh,'hidden',!hn);attr(sh,'aria-pressed',showHidden);setText(sh.lastChild,showHidden?'Ausgeblendete ('+hn+') verbergen':'Ausgeblendete ('+hn+') anzeigen');
+  const rs=showHidden+'#'+vis.map(r=>r.id+':'+(r.name||'')+':'+(r.color||'')+':'+r.bbox.join(',')+':'+JSON.stringify(r.attrs||{})).join('|');
   if(rs!==roomsSig){roomsSig=rs;buildRooms()}
   drawPath();drawRobot();
   if(drawZones())renderZoneList();
@@ -861,7 +878,7 @@ let sortDirs=(()=>{try{return JSON.parse(localStorage.getItem('roomSortDirs')||'
 function sortDir(){const d=sortDirs[sortKey];return d==='asc'||d==='desc'?d:(SORT_DEF[sortKey]||'asc')}
 let sortKey=(()=>{try{return localStorage.getItem('roomSort')||'order'}catch(e){return 'order'}})();
 function applySort(){
-  const rooms=(data&&data.rooms)||[];
+  const rooms=visibleRooms();
   put($('sortbar'),'hidden',rooms.length<2);
   const sel=$('roomSort');if(sel.value!==sortKey)sel.value=sortKey;
   const cmpNum=(a,b,desc)=>a==null?(b==null?0:1):b==null?-1:(desc?b-a:a-b);
@@ -880,6 +897,7 @@ function applySort(){
   const sorted=[...rooms].sort((a,b)=>cmp(a,b)||cmpNum(orderKey(a),orderKey(b))||a.id-b.id);
   listEl.append(...sorted.map(r=>roomEls.get(r.id)&&roomEls.get(r.id).li).filter(Boolean));
 }
+$('showHidden').onclick=()=>{showHidden=!showHidden;try{localStorage.setItem('showHiddenRooms',showHidden?'1':'0')}catch(e){}if(data)load(false)};
 $('sortDir').onclick=()=>{sortDirs[sortKey]=sortDir()==='asc'?'desc':'asc';try{localStorage.setItem('roomSortDirs',JSON.stringify(sortDirs))}catch(e){}applySort()};
 $('roomSort').onchange=()=>{sortKey=$('roomSort').value;try{localStorage.setItem('roomSort',sortKey)}catch(e){}applySort()};
 function buildRooms(){
@@ -887,7 +905,7 @@ function buildRooms(){
   const gf=document.createDocumentFragment(),lf=document.createDocumentFragment();
   let anyUnsure=false;
   const ranks=orderRanks(data.rooms||[]);
-  for(const r of data.rooms||[]){
+  for(const r of visibleRooms()){
     const color=r.color||colorFor(r.id),b=r.bbox,name=r.name||('Raum '+r.id);
     const g=svg('g',{class:'room','data-id':r.id});
     const rect=svg('rect',{x:b[0],y:b[1],width:Math.max(1,b[2]-b[0]),height:Math.max(1,b[3]-b[1])});
@@ -966,7 +984,7 @@ function buildRooms(){
   renderLists();applySort();fitLabels();applyFilter();
 }
 function renderLists(){
-  const n=data?(data.rooms||[]).length:0;
+  const n=data?visibleRooms().length:0;
   $('roomCount').textContent=n?'('+n+')':'';
   put($('roomEmpty'),'hidden',n>0);
   put($('roomFilter'),'hidden',n<=12);
@@ -1221,7 +1239,7 @@ function applyFilter(){
   for(const e of roomEls.values()){const name=(e.r.name||'Raum '+e.r.id).toLowerCase();e.li.hidden=!!q&&!name.includes(q)&&!('#'+e.r.id).includes(q)}
 }
 $('roomFilter').oninput=applyFilter;
-$('selAll').onclick=()=>{for(const [id,e] of roomEls)if(!e.li.hidden)selected.add(id);applySelection()};
+$('selAll').onclick=()=>{for(const [id,e] of roomEls)if(!e.li.hidden&&!e.r.hidden)selected.add(id);applySelection()};
 $('selNone').onclick=()=>{selected.clear();if(splitMode)setTool(null);applySelection()};
 
 /*ZD-BEGIN*/
@@ -1614,7 +1632,9 @@ $('split').onclick=ev=>{if(splitMode||selected.size===1)startSplit(splitMode?spl
 $('merge').onclick=async()=>{
   if(selected.size!==2)return;
   const ids=[...selected];
-  const ok=await ask({title:'Räume zusammenführen?',body:['„'+roomName(ids[0])+'“ (#'+ids[0]+') und „'+roomName(ids[1])+'“ (#'+ids[1]+') werden zu einem Raum.','Die Karte wird auf dem Roboter geändert und lässt sich nicht einfach zurücknehmen.'],confirm:'Zusammenführen',danger:true});
+  const body=['„'+roomName(ids[0])+'“ (#'+ids[0]+') und „'+roomName(ids[1])+'“ (#'+ids[1]+') werden zu einem Raum.','Die Karte wird auf dem Roboter geändert und lässt sich nicht einfach zurücknehmen.'];
+  if(adjacent(ids[0],ids[1])===false)body.unshift('Warnung: Die Räume sind laut Karte nicht benachbart (nei_id). Der Roboter lehnt das vermutlich ab (Code 1). Dass Nachbarschaft nötig ist, ist eine Vermutung.');
+  const ok=await ask({title:'Räume zusammenführen?',body,confirm:'Zusammenführen',danger:true});
   if(ok)post({action:'merge',ids},'Zusammenführen');
 };
 document.querySelectorAll('button[data-zone]').forEach(b=>b.onclick=ev=>setTool(zoneMode===b.dataset.zone?null:b.dataset.zone,ev.detail===0));
@@ -2430,6 +2450,7 @@ class Web:
                 "id": rid,
                 "attrs": attrs.get(rid) or {},
                 "hidden": rid in hidden,
+                "nei": mapactions.neighbor_ids(m.get("info"), rid),
                 "name": names.get(str(rid)) or (attrs.get(rid) or {}).get("name") or f"Raum {rid}",
                 "color": palette[(rid - 1) % len(palette)],
                 "bbox": display_bbox,
@@ -2441,10 +2462,17 @@ class Web:
             })
         return rooms
 
-    def _map_png(self, m) -> bytes:
-        png = m.get("_png")
+    def _map_png(self, m, show_hidden: bool = False) -> bytes:
+        """Kartenbild; ausgeblendete Raeume (``delsr``) erscheinen darin als unbekannt."""
+        hidden = [] if show_hidden else mapactions.hidden_rooms(m.get("info"))
+        key = "_png_all" if not hidden else "_png_" + ",".join(map(str, sorted(hidden)))
+        cache = m.setdefault("_pngs", {})
+        png = cache.get(key)
         if png is None:
-            png = m["_png"] = render_png(m["raw"][27:27 + m["width"] * m["height"]], m["width"], m["height"])
+            if len(cache) > 4:
+                cache.clear()
+            png = cache[key] = render_png(
+                m["raw"][27:27 + m["width"] * m["height"]], m["width"], m["height"], hidden=hidden)
         return png
 
     def _saved_maps(self) -> dict:
@@ -2507,6 +2535,8 @@ class Web:
             "height": m["height"],
             "origin": m["origin"],
             "grid": m["grid"],
+            "map_name": next((x["name"] for x in self._saved_maps()["items"]
+                              if x["id"] == m["map_id"] and x["name"]), ""),
             "source": m["name"],
             "mtime": int(m["mtime"]),
             "rooms": self._room_list(m),
@@ -2547,7 +2577,8 @@ class Web:
         m = await asyncio.to_thread(self._load_map)
         if not m:
             raise web.HTTPNotFound()
-        body = await asyncio.to_thread(self._map_png, m)
+        show_hidden = request.query.get("hidden") == "1"
+        body = await asyncio.to_thread(self._map_png, m, show_hidden)
         return web.Response(body=body, content_type="image/png")
 
     async def room_action(self, request: web.Request) -> web.Response:

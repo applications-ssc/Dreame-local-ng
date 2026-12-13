@@ -67,6 +67,36 @@ def hidden_rooms(info: dict | None) -> list[int]:
         return []
 
 
+def neighbor_ids(info: dict | None, room_id: Any) -> list[int] | None:
+    """Benachbarte Raum-IDs aus ``seg_inf[<Raum>].nei_id``; None, wenn nicht vorhanden."""
+    seg = (info or {}).get("seg_inf")
+    entry = seg.get(str(room_id)) if isinstance(seg, dict) else None
+    value = entry.get("nei_id") if isinstance(entry, dict) else None
+    if not isinstance(value, list):
+        return None
+    try:
+        return _room_ids(value)
+    except ValueError:
+        return None
+
+
+def merge_adjacency(info: dict | None, a: Any, b: Any) -> bool | None:
+    """Sind zwei Raeume laut ``nei_id`` benachbart? None, wenn keine Nachbarschaftsdaten da sind.
+
+    True, sobald einer der beiden den anderen nennt; False nur, wenn Daten vorliegen und keiner
+    den anderen nennt. Dass Nachbarschaft Voraussetzung fuers Zusammenfuehren ist, ist eine
+    Vermutung (ein Fehlschlag mit piid 6 = 1); das Ergebnis dient nur einer Warnung.
+    """
+    na, nb = neighbor_ids(info, a), neighbor_ids(info, b)
+    if na is None and nb is None:
+        return None
+    try:
+        ia, ib = int(a), int(b)
+    except (TypeError, ValueError):
+        return None
+    return ib in (na or []) or ia in (nb or [])
+
+
 def update_hidden(current: Iterable[Any], room_id: Any, hidden: bool) -> list[int]:
     """Neue ``delsr``-Liste: Raum hinzufuegen (ausblenden) oder entfernen (einblenden).
 
