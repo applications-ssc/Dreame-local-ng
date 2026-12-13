@@ -2373,7 +2373,7 @@ class Web:
         if self._obstacle_source:
             return info
         found, source = None, None
-        for slot, frame in self._frames():
+        for slot, frame in self._frames(self.ALL_SLOTS):
             if frame.get("ai_obstacle"):
                 found, source = frame["ai_obstacle"], f"frame_{slot}"
                 break
@@ -2394,7 +2394,7 @@ class Web:
         """Neueste archivierte Frame-Liste mit Hindernissen: (Liste, Quelle) oder (None, None)."""
         did = self.dev.did
         sig = []
-        for slot in ("0", "1"):
+        for slot in self.ALL_SLOTS:
             files = list_archive(self.data_dir, did, slot)[-self.ARCHIVE_SCAN:]
             sig.append((slot, tuple(f.name for f in files)))
         sig = (map_id, tuple(sig))
@@ -2421,12 +2421,14 @@ class Web:
         self._arch_scanned = scanned
         return self._arch_val
 
-    def _frames(self):
-        """[(Slot, JSON-Teil)] der Frames in Slot 0 und 1, neuester zuerst; fehlende Slots entfallen."""
+    ALL_SLOTS = tuple(str(i) for i in range(10)) + ("9.frame",)
+
+    def _frames(self, slots=("0", "1")):
+        """[(Slot, JSON-Teil)] der Frames in den Slots, neuester zuerst; fehlende Slots entfallen."""
         root = upload_root(self.data_dir, self.dev.uid, self.dev.did)
         cache = self.__dict__.setdefault("_frame_cache", {})
         found = []
-        for name in ("0", "1"):
+        for name in slots:
             try:
                 st = (root / name).stat()
             except OSError:
@@ -2600,10 +2602,13 @@ class Web:
             "obstacle_source": getattr(self, "_obstacle_source", None),
             "frame_shapes": {slot: {k: self._shape(v) for k, v in fr.items()
                                     if isinstance(v, (list, dict))} for slot, fr in self._frames()},
+            # Slots (Datei im Upload-Ordner), in denen ``ai_obstacle`` vorkommt: nur Form.
             "obstacle_shape": {
                 "map": self._shape(m["info"].get("ai_obstacle")),
-                **{f"frame_{slot}": self._shape(fr.get("ai_obstacle")) for slot, fr in self._frames()},
+                **{f"slot_{slot}": self._shape(fr.get("ai_obstacle"))
+                   for slot, fr in self._frames(self.ALL_SLOTS) if "ai_obstacle" in fr},
             },
+            "slots_present": [slot for slot, _fr in self._frames(self.ALL_SLOTS)],
         })
 
     async def backups_page(self, request: web.Request) -> web.Response:
