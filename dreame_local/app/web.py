@@ -61,6 +61,22 @@ _ICONS = {
     "mk-carpet": '<rect x="4" y="6" width="16" height="12" rx="1"/><path d="m10 6-6 8M15 6 4 18M20 8l-8 10"/>',
     "mk-furn": '<rect x="5" y="8" width="14" height="9" rx="2"/><path d="M7.5 17v2M16.5 17v2"/>',
     "mk-target": '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/>',
+    "rt-0": '<rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M4 12h6M14 12h6M12 4v4"/>',
+    "rt-1": '<path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3M3.5 12.5a1.5 1.5 0 0 1 3 0V15h11v-2.5a1.5 1.5 0 0 1 3 0V17.5h-17zM6 17.5V19M18 17.5V19"/>',
+    "rt-2": '<path d="M3.5 18.5V6M3.5 14h17v4.5M20.5 14v-2.5a2 2 0 0 0-2-2H11v4.5"/><circle cx="7" cy="11" r="1.6"/>',
+    "rt-3": '<rect x="5" y="5" width="14" height="9" rx="1"/><path d="M9 18.5h6M12 14v4.5"/>',
+    "rt-4": '<path d="M5 10h14v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM3 10h2M19 10h2M9 6.5c0-1 1-1 1-2M13 6.5c0-1 1-1 1-2"/>',
+    "rt-5": '<path d="M8 4v6a2 2 0 0 0 2 2v8M6 4v5M10 4v5M16 20V4c-2 1.5-3 4-3 7h3"/>',
+    "rt-6": '<path d="M4 12h16v2.5a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM6 12V6.5a2 2 0 0 1 3.5-1.3M7 18.5 6 20M17 18.5l1 1.5"/>',
+    "rt-7": '<path d="M4 9h16M4 19V9M20 19V9M8 9v10M12 9v10M16 9v10M4 19h16"/>',
+    "rt-8": '<path d="M7 20V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v15M4.5 20h15M14 12.5h.01"/>',
+    "rt-9": '<rect x="5" y="3.5" width="14" height="17" rx="2"/><circle cx="12" cy="13.5" r="4"/><path d="M8 7h.01M11 7h.01"/>',
+    "rt-10": '<path d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/>',
+    "rt-11": '<rect x="6" y="11" width="12" height="4" rx="1.5"/><circle cx="8" cy="7" r="1.5"/><circle cx="16" cy="7" r="1.5"/><path d="M8 15v4M16 15v4"/>',
+    "rt-12": '<rect x="4" y="8" width="16" height="11" rx="2"/><path d="M9 8V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M4 13h16"/>',
+    "rt-13": '<path d="M6.5 8v8M17.5 8v8M3.5 10v4M20.5 10v4M6.5 12h11"/>',
+    "rt-14": '<rect x="3.5" y="8" width="17" height="9" rx="4"/><path d="M8 10.5v4M6 12.5h4M15.5 11.5h.01M17.5 13.5h.01"/>',
+    "rt-15": '<path d="M3.5 18V8M3.5 14.5h17V18M20.5 14.5v-2a2 2 0 0 0-2-2H10v4.5"/><path d="M16 4.5a3 3 0 1 1-3 3 2.2 2.2 0 0 0 3-3z"/>',
     "mk-dir": '<path d="M4 12h16M4 12l3-3M4 12l3 3M20 12l-3-3M20 12l-3 3"/>',
 }
 
@@ -555,6 +571,8 @@ body.rooms-page{min-height:100vh}
 .mk-hit{outline:none}
 #overlay:not(.drawing) .mk-hit{pointer-events:all;cursor:pointer}
 .mk-hit:focus-visible circle:first-of-type{stroke:var(--focus);stroke-width:3px}
+.rtype{pointer-events:none;color:#fff}
+.rtype use{filter:drop-shadow(0 0 1.5px rgb(0 0 0/.9)) drop-shadow(0 0 1px rgb(0 0 0/.9))}
 .rdir path{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .rdir .halo{stroke:rgb(0 0 0/.8);stroke-width:4.5px}
 .rdir .core{stroke:#fff;stroke-width:2px}
@@ -597,6 +615,9 @@ body.rooms-page{min-height:100vh}
 .rattr .chip2{display:inline-flex;align-items:baseline;gap:.35rem;padding:.12rem .6rem;border-radius:999px;background:var(--surface-2);color:var(--ink);font-weight:650;font-variant-numeric:tabular-nums}
 .rattr .chip2 small{font-size:.6875rem;font-weight:500;color:var(--muted)}
 .rattr .chip2.floor{box-shadow:inset 0 0 0 1px var(--line-strong)}
+.rattr .typechip{display:inline-flex;align-items:center;gap:.3rem;padding-left:.5rem}
+.rattr .typechip .tic{display:inline-grid;place-items:center}
+.rattr .typechip .ic{width:1rem;height:1rem}
 .rattr select.floorsel{width:auto;min-height:0;padding:.12rem .4rem;border:0;font:inherit;font-weight:650;cursor:pointer}
 .rattr .chip2.unsure{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line-strong);outline:0}
 .rattr dl{display:flex;flex-wrap:wrap;gap:.2rem .85rem;min-width:0;flex-basis:100%;margin-top:.1rem}
@@ -934,18 +955,21 @@ function floorSelect(r,name){
 // bisherigem Namen und Index; Wirkung am Roboter noch nicht belegt, Typen nach Tasshack.
 function typeSelect(r,name){
   const a=r.attrs||{},types=(data&&data.room_types)||{},cur=a.type!=null?String(a.type):'';
-  const sel=document.createElement('select');sel.className='chip2 floorsel unsure';
-  sel.setAttribute('aria-label','Raumtyp von „'+name+'“');sel.title='Raumtyp ändern (noch nicht am Roboter belegt)';
-  if(cur===''||!(cur in types)){const o=document.createElement('option');o.value='';o.textContent='Typ'+(cur!==''?' '+cur:' –');o.disabled=true;sel.append(o)}
-  for(const [v,l] of Object.entries(types)){const o=document.createElement('option');o.value=v;o.textContent='Typ · '+l;sel.append(o)}
+  const wrap=document.createElement('span');wrap.className='chip2 unsure typechip';
+  const ic=document.createElement('span');ic.className='tic';ic.innerHTML=ICON('rt-'+(cur in types?cur:'0'));
+  const sel=document.createElement('select');sel.className='floorsel';
+  sel.setAttribute('aria-label','Raumtyp von „'+name+'“');wrap.title='Raumtyp ändern (noch nicht am Roboter belegt)';
+  if(!(cur in types)){const o=document.createElement('option');o.value='';o.textContent=cur!==''?'Code '+cur:'–';o.disabled=true;sel.append(o)}
+  for(const [v,l] of Object.entries(types)){const o=document.createElement('option');o.value=v;o.textContent=l;sel.append(o)}
   sel.value=cur in types?cur:'';
   sel.onchange=async()=>{
     const v=Number(sel.value),label=types[sel.value];
-    const ok=await ask({title:'Raumtyp von „'+name+'“ auf „'+label+'“ setzen?',body:['Experimentell: Das Format ist noch nicht am Roboter belegt. Name und Index des Raums werden unverändert mitgesendet.'],confirm:'Setzen'});
+    const ok=await ask({title:'Raumtyp von „'+name+'“ auf „'+label+'“ setzen?',body:['Name und Index des Raums werden unverändert mitgesendet.'],confirm:'Setzen'});
     if(ok)await post({action:'set_room_type',id:r.id,type:v},'Raumtyp');
     sel.value=cur in types?cur:'';
   };
-  return sel;
+  wrap.append(ic,sel);wrap.select=sel;
+  return wrap;
 }
 function buildRooms(){
   gRooms.replaceChildren();listEl.replaceChildren();roomEls.clear();
@@ -960,7 +984,8 @@ function buildRooms(){
     const t=svg('text',{x:(b[0]+b[2])/2,y:(b[1]+b[3])/2});
     const title=svg('title',{});title.textContent=name+' (#'+r.id+')';
     g.append(title,rect,t);
-    let dirG=null,floorSel=null,typeSel=null;
+    let dirG=null,floorSel=null,typeSel=null,typG=null;
+    if(r.attrs&&r.attrs.type>0&&r.attrs.type<16){typG=svg('g',{class:'rtype'});const u=svg('use',{href:'#i-rt-'+r.attrs.type});typG.append(u);g.append(typG)}
     if(r.attrs&&r.attrs.floor==='Holz'&&(r.attrs.direction==='horizontal'||r.attrs.direction==='vertical')){
       dirG=svg('g',{class:'rdir'});
       const d='M-10 0h20M-10 0l3.5-3.5M-10 0l3.5 3.5M10 0l-3.5-3.5M10 0l-3.5 3.5';
@@ -997,7 +1022,7 @@ function buildRooms(){
     if(r.hidden){btn.classList.add('is-hidden');btn.title='Raum ist ausgeblendet'}
     li.append(btn,hid,ren);
     const at=r.attrs||{},sets=(at.settings||[]).filter(x=>x.key!=='order'&&!(x.key==='times'&&tm!=null));
-    const chipKeys=['mode','suction','water'],chips=sets.filter(x=>chipKeys.includes(x.key)),rest=sets.filter(x=>!chipKeys.includes(x.key));
+    const chipKeys=['mode','suction','water'],chips=chipKeys.map(k=>sets.find(x=>x.key===k)).filter(Boolean),rest=sets.filter(x=>!chipKeys.includes(x.key));
     {
       const d=document.createElement('div');d.className='rattr';
       const chip=(label,value,sure)=>{
@@ -1007,8 +1032,8 @@ function buildRooms(){
         if(!sure){c.title='Zuordnung noch nicht belegt';anyUnsure=true}
         d.append(c);
       };
+      {const ts=typeSelect(r,name);d.append(ts);typeSel=ts.select;anyUnsure=true}
       const fs=floorSelect(r,name);d.append(fs);floorSel=fs;
-      {const ts=typeSelect(r,name);d.append(ts);typeSel=ts;anyUnsure=true}
       for(const x of chips)chip(x.label,x.value,x.sure);
       if(rest.length){
         const dl=document.createElement('dl');
@@ -1024,7 +1049,7 @@ function buildRooms(){
       li.append(d);
     }
     lf.append(li);
-    roomEls.set(r.id,{r,g,t,btn,ren,li,dirG,flr:floorSel,typ:typeSel,txt:null,on:false});
+    roomEls.set(r.id,{r,g,t,btn,ren,li,dirG,flr:floorSel,typ:typeSel,typG,txt:null,on:false});
   }
   gRooms.append(gf);listEl.append(lf);mkSig='';
   put($('attrNote'),'hidden',!anyUnsure);
@@ -1053,6 +1078,14 @@ function fitLabels(){
       else if(w>=String(r.id).length*8+10)txt=String(r.id);
     }
     if(txt!==e.txt){e.txt=txt;e.t.textContent=txt}
+    if(e.typG){
+      const show=w>=26&&h>=(txt?48:26),u=e.typG.firstChild;
+      e.typG.style.display=show?'':'none';
+      if(show){
+        const cx=(r.bbox[0]+r.bbox[2])/2,cy=(r.bbox[1]+r.bbox[3])/2-(txt?17:0)*U,sz=18*U;
+        u.setAttribute('x',cx-sz/2);u.setAttribute('y',cy-sz/2);u.setAttribute('width',sz);u.setAttribute('height',sz);
+      }
+    }
     if(e.dirG){
       const show=w>=34&&h>=(txt?38:24);
       e.dirG.style.display=show?'':'none';

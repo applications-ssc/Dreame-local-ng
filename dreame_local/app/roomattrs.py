@@ -31,7 +31,7 @@ DIRECTION = {0: "horizontal", 1: "vertikal"}
 # Quelle fremd und fuer den MOVA nicht geprueft: in der Oberflaeche als nicht belegt markiert.
 SEGMENT_TYPES = {
     0: "Raum", 1: "Wohnzimmer", 2: "Hauptschlafzimmer", 3: "Arbeitszimmer", 4: "Küche",
-    5: "Esszimmer", 6: "Badezimmer", 7: "Balkon", 8: "Flur", 9: "Hauswirtschaftsraum",
+    5: "Esszimmer", 6: "Badezimmer / WC", 7: "Balkon", 8: "Flur", 9: "Hauswirtschaftsraum",
     10: "Abstellraum", 11: "Besprechungsraum", 12: "Büro", 13: "Fitnessbereich",
     14: "Freizeitbereich", 15: "Nebenschlafzimmer",
 }
@@ -39,7 +39,7 @@ SEGMENT_TYPES = {
 # Position in cleanset -> (Schluessel, Anzeigename, belegt?)
 CLEANSET_FIELDS = (
     ("suction", "Saugstufe", False),
-    ("water", "Wasser", False),
+    ("water", "Wassermenge", False),
     ("times", "Wiederholungen", False),
     ("order", "Reihenfolge", True),
     ("mode", "", True),
