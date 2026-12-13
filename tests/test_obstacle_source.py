@@ -66,6 +66,13 @@ class ObstacleSourceTests(unittest.TestCase):
         self.assertEqual(out["ai_obstacle"], [[5, 6, 133, 0.9]])
         self.assertEqual(self.w._obstacle_source, "frame_3")
 
+    def test_saved_list_used_when_frames_empty(self):
+        import obstacles
+        obstacles.save(self.w.data_dir, 15, [[7, 8, 130, 0.9]])
+        out = self.w._marker_info({}, 15)
+        self.assertEqual(out["ai_obstacle"], [[7, 8, 130, 0.9]])
+        self.assertTrue(self.w._obstacle_source.startswith("saved@"))
+
     def test_nothing_found(self):
         self.archive("0", "20260102T000000Z_00.bin", {"ai_obstacle": []})
         self.assertEqual(self.w._marker_info({}, 15), {})

@@ -407,6 +407,21 @@ class Device:
         log.info("UID aus Topic gelernt: %s (did=%s)", uid, did)
         self.save_identity()
 
+    on_map_frame = None  # optional: Callable[[str], Any], bekommt jeden neuen Live-Kartenframe
+
+    def _map_frame_seen(self, text: str) -> None:
+        hook = self.on_map_frame
+        if hook is None:
+            return
+        now = time.monotonic()
+        if now - getattr(self, "_frame_hook_t", 0.0) < 2.0:  # hoechstens alle 2 s
+            return
+        self._frame_hook_t = now
+        try:
+            hook(text)
+        except Exception:
+            log.debug("Live-Frame-Hook fehlgeschlagen", exc_info=True)
+
     async def on_message(self, topic: str, payload: bytes) -> None:
         self._learn_identity(topic)
         if topic.startswith("/query/"):
@@ -462,6 +477,8 @@ class Device:
                 if self.props.get(key) != p.get("value"):
                     self.props[key] = p.get("value")
                     changed = True
+                    if key == "6.1" and isinstance(p.get("value"), str):
+                        self._map_frame_seen(p["value"])
         elif method == "props" and isinstance(params, dict):
             self.extra.update(params)
             changed = True
