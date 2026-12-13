@@ -1639,11 +1639,23 @@ $('zoneClear').onclick=async()=>{
 };
 $('request').onclick=requestMap;
 $('backup').onclick=()=>post({action:'backup_map'},'Karte sichern');
+let mapItems=[];
+function markRot(){
+  const it=mapItems.find(x=>x.id===selMap());
+  for(const b of document.querySelectorAll('[data-rot]'))b.setAttribute('aria-pressed',it&&it.angle===Number(b.dataset.rot)?'true':'false');
+}
 function fillMaps(m){
   const sel=$('mapSel'),prev=sel.value;sel.replaceChildren();
-  for(const id of (m&&m.ids)||[]){const o=document.createElement('option');o.value=id;o.textContent='Karte '+id+(id===m.current?' (gespeichert aktiv)':'');sel.append(o)}
+  mapItems=(m&&m.items)||[];
+  for(const id of (m&&m.ids)||[]){
+    const it=mapItems.find(x=>x.id===id)||{};
+    const o=document.createElement('option');o.value=id;
+    o.textContent='Karte '+id+(it.name?' · '+it.name:'')+(it.angle!=null?' · '+it.angle+'°':'')+(id===m.current?' (gespeichert aktiv)':'');
+    sel.append(o);
+  }
   if(!sel.options.length){const o=document.createElement('option');o.value='';o.textContent='keine Kartenliste';sel.append(o)}
   else if(prev&&[...sel.options].some(o=>o.value===prev))sel.value=prev;
+  markRot();
 }
 const selMap=()=>Number($('mapSel').value)||null;
 $('mapSelect').onclick=async()=>{
@@ -1660,6 +1672,7 @@ $('mapRename').onclick=async()=>{
 };
 // Drehung: ein Knopf je Winkel (Gegenuhrzeigersinn). Bis zur Antwort des Roboters gesperrt.
 const rotBtns=[...document.querySelectorAll('[data-rot]')];
+$('mapSel').onchange=markRot;
 for(const b of rotBtns){
   const angle=Number(b.dataset.rot);
   b.innerHTML=ICON('rot').replace('class="ic"','class="ic" style="transform:rotate('+(-angle)+'deg)"')+'<span>'+angle+'°</span>';
@@ -2440,7 +2453,7 @@ class Web:
         except OSError:
             text = ""
         ids, curr = mapactions.saved_maps(text)
-        return {"ids": ids, "current": curr}
+        return {"ids": ids, "current": curr, "items": mapactions.saved_map_infos(text)}
 
     async def rooms_page(self, request: web.Request) -> web.Response:
         return web.Response(text=ROOMS_PAGE, content_type="text/html")

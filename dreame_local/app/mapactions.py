@@ -203,3 +203,35 @@ def saved_maps(slot9_text: str) -> tuple[list[int], int | None]:
     except (TypeError, ValueError):
         curr = None
     return ids, curr
+
+
+def saved_map_infos(slot9_text: str) -> list[dict]:
+    """Je Karte der Liste: ``id`` (aus dem Frame), ``name`` und ``angle`` des mapstr-Eintrags.
+
+    Belegt durch einen Eintrag am Roboter: ``{'id': 0, 'name': '', 'angle': '270'}``
+    (``angle`` als Text). Das ``id`` des Eintrags ist nicht die Karten-ID; die kommt
+    weiter aus dem Frame. Unbekannte Winkel ergeben ``angle`` = None.
+    """
+    try:
+        data = json.loads(slot9_text)
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(data, dict):
+        return []
+    out: list[dict] = []
+    seen: set[int] = set()
+    for entry in data.get("mapstr") or []:
+        if not isinstance(entry, dict):
+            continue
+        mid = _frame_map_id(entry.get("map"))
+        if not mid or mid in seen:
+            continue
+        seen.add(mid)
+        try:
+            angle = int(entry.get("angle"))
+        except (TypeError, ValueError):
+            angle = None
+        name = entry.get("name")
+        out.append({"id": mid, "name": name if isinstance(name, str) else "",
+                    "angle": angle if angle in ROTATIONS else None})
+    return out
