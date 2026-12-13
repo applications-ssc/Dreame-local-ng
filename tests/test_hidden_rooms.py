@@ -49,6 +49,12 @@ class HiddenRoomsTests(unittest.TestCase):
         self.assertIn('id="mapName"', SRC)
         self.assertIn("nicht benachbart", SRC)
 
+    def test_listhead_buttons_compact(self):
+        for b in ("showHidden", "selAll", "selNone"):
+            self.assertIn('class="btn sm" id="%s"' % b, SRC)
+        # Folgezustand: ausgeblendet = offenes Auge, sichtbar = geschlossenes
+        self.assertIn("ICON(showHidden?'eye-off':'eye')", SRC)
+
     def test_map_title_format(self):
         self.assertIn("function mapTitle(id,name,w,h){return '#'+id+': '+(name||'ohne Namen')+(w&&h?' ('+w+' x '+h+')':'')}", SRC)
         self.assertIn("' - aktiv'", SRC)
