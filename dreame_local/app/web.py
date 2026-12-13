@@ -521,6 +521,7 @@ body.rooms-page{min-height:100vh}
 .zoomer{position:relative;flex:none;margin:auto;width:100%}
 #mapimg{display:block;width:100%;height:100%;opacity:0;transition:opacity .35s ease-out}
 #mapimg.ready{opacity:1}
+.rotbox{position:absolute;left:50%;top:50%}
 .zoomer::before{content:"";position:absolute;inset:0;background:var(--scrim);pointer-events:none}
 .stage-msg{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:.6rem;padding:1.25rem;text-align:center;border:1px dashed var(--line-strong);border-radius:var(--r);background:var(--surface)}
 .stage-msg h2{font-size:1.0625rem;text-wrap:balance}
@@ -691,6 +692,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
   <div class="stage-body">
     <div class="viewport" id="viewport" hidden>
       <div class="zoomer" id="zoomer">
+      <div class="rotbox" id="rotbox">
         <img id="mapimg" alt="Karte der Wohnung" decoding="async" draggable="false">
         <svg id="overlay" preserveAspectRatio="none" role="img" aria-label="Räume und Zonen auf der Karte" tabindex="-1">
           <defs><pattern id="furnChk" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="4" height="4" style="fill:var(--ov-ink)" fill-opacity=".32"/><rect x="4" y="4" width="4" height="4" style="fill:var(--ov-ink)" fill-opacity=".32"/></pattern><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" style="stroke:var(--z-nogo)" stroke-width="2.4" stroke-opacity=".75"/></pattern><pattern id="hatchC" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="7" style="stroke:var(--ov-ink)" stroke-width="1.2" stroke-opacity=".55"/></pattern></defs>
@@ -700,6 +702,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
           <g id="gDraft"></g>
           <g id="gEdit"></g>
         </svg>
+      </div>
       </div>
     </div>
     <div class="stage-msg" id="stageMsg"><h2>Karte wird geladen …</h2></div>
@@ -783,10 +786,10 @@ _ROOMS_JS = r"""
 const palette=['#4c78a8','#f58518','#54a24b','#b279a2','#72b7b2','#e45756','#9d755d','#bab0ac'];
 let mapVer='',data=null,selected=new Set(),splitMode=false,splitPts=[],splitRoom=null;
 let zones={line:[],rect:[],mop:[]},cleanZones=[],zoneMode=null,editRef=null,zoneExtra={},zonesDirty=false;
-let roomsSig='',zsig='',pathSig='',zkey='',dimKey='',inflight=false,pending=null,holdZones=0,zoomF=1,U=1,cursor=null,kbdMode=false,mouse=null,robotState={},loadFailed=false,imgFailed=false;
+let roomsSig='',zsig='',pathSig='',zkey='',dimKey='',inflight=false,pending=null,holdZones=0,zoomF=1,rotA=0,U=1,cursor=null,kbdMode=false,mouse=null,robotState={},loadFailed=false,imgFailed=false;
 const ZOOMS=[1,1.5,2,3,4,6,8],ZMAX=8;
 const ZONE_NAMES={nogo:'Sperrzone',nomop:'Wisch-Verbot',wall:'Virtuelle Wand',clean:'Reinigungszone'};
-const img=$('mapimg'),overlay=$('overlay'),viewport=$('viewport'),zoomer=$('zoomer'),listEl=$('roomlist'),hint=$('hint');
+const rotbox=$('rotbox'),img=$('mapimg'),overlay=$('overlay'),viewport=$('viewport'),zoomer=$('zoomer'),listEl=$('roomlist'),hint=$('hint');
 const gRooms=$('gRooms'),gZones=$('gZones'),gRobot=$('gRobot'),gMarkers=$('gMarkers'),gDraft=$('gDraft'),gEdit=$('gEdit'),pathLine=$('pathLine'),hatch=$('hatch'),furnChk=$('furnChk');
 const roomEls=new Map();
 const NS='http://www.w3.org/2000/svg';
@@ -851,7 +854,9 @@ async function load(force){
     if(ver!==mapVer){mapVer=ver;imgFailed=false;img.src='api/map.png?v='+encodeURIComponent(ver)+(showHidden?'&hidden=1':'')}
     const mn=$('mapName'),nm=mapTitle(d.map_id,d.map_name,d.width,d.height);setText($('mapNameText'),nm);mn.title=nm;mn.hidden=false;
     const dk=d.width+'x'+d.height;
-    if(dk!==dimKey){dimKey=dk;overlay.setAttribute('viewBox','0 0 '+d.width+' '+d.height);zoomer.style.aspectRatio=d.width+' / '+d.height;layoutMap()}
+    rotA=[90,180,270].includes(d.map_angle)?d.map_angle:0;
+    const dk2=dk+'@'+rotA;
+    if(dk2!==dimKey){dimKey=dk2;overlay.setAttribute('viewBox','0 0 '+d.width+' '+d.height);layoutMap()}
     render();
     checkPending();
   }catch(e){
@@ -1068,7 +1073,7 @@ function renderLists(){
 }
 function fitLabels(){
   for(const e of roomEls.values()){
-    const r=e.r,w=(r.bbox[2]-r.bbox[0])/U,h=(r.bbox[3]-r.bbox[1])/U,name=r.name||('Raum '+r.id);
+    const r=e.r,odd=rotA===90||rotA===270,w=(odd?(r.bbox[3]-r.bbox[1]):(r.bbox[2]-r.bbox[0]))/U,h=(odd?(r.bbox[2]-r.bbox[0]):(r.bbox[3]-r.bbox[1]))/U,name=r.name||('Raum '+r.id);
     let txt='';
     if(h>=16){
       const fit=Math.floor((w-8)/7.4);
@@ -1077,12 +1082,15 @@ function fitLabels(){
       else if(w>=String(r.id).length*8+10)txt=String(r.id);
     }
     if(txt!==e.txt){e.txt=txt;e.t.textContent=txt}
+    {const tf=upr((r.bbox[0]+r.bbox[2])/2,(r.bbox[1]+r.bbox[3])/2);if(tf)e.t.setAttribute('transform',tf);else e.t.removeAttribute('transform')}
     if(e.typG){
       const show=w>=26&&h>=(txt?48:26),u=e.typG.firstChild;
       e.typG.style.display=show?'':'none';
       if(show){
-        const cx=(r.bbox[0]+r.bbox[2])/2,cy=(r.bbox[1]+r.bbox[3])/2-(txt?17:0)*U,sz=18*U;
+        // Symbol liegt auf dem Bildschirm ueber dem Namen: Versatz in Kartenachsen zurueckrechnen, aufrecht gegendrehen
+        const ra=rotA*Math.PI/180,off=txt?17*U:0,cx=(r.bbox[0]+r.bbox[2])/2+off*Math.sin(ra),cy=(r.bbox[1]+r.bbox[3])/2-off*Math.cos(ra),sz=18*U;
         u.setAttribute('x',cx-sz/2);u.setAttribute('y',cy-sz/2);u.setAttribute('width',sz);u.setAttribute('height',sz);
+        const tf=upr(cx,cy);if(tf)u.setAttribute('transform',tf);else u.removeAttribute('transform');
       }
     }
     if(e.dirG){
@@ -1095,14 +1103,21 @@ function fitLabels(){
     }
   }
 }
+// Beschriftungen und Symbole bleiben aufrecht: um ihren Ankerpunkt gegendrehen
+const upr=(x,y)=>rotA?'rotate('+rotA+' '+x+' '+y+')':null;
 function layoutMap(){
   if(!data)return;
   const vw=viewport.clientWidth,vh=viewport.clientHeight;
   if(!vw||!vh)return;
-  const fit=Math.max(120,Math.min(vw-2,(vh-2)*data.width/data.height));
-  const w=fit*zoomF;
-  zoomer.style.width=w+'px';
-  U=data.width/w;
+  // Anzeige um rotA Grad gegen den Uhrzeigersinn gedreht (mapstr.angle); Bild und Overlay drehen
+  // gemeinsam in #rotbox, die an den Roboter gesendeten Kartenkoordinaten bleiben unveraendert.
+  const odd=rotA===90||rotA===270,dw=odd?data.height:data.width,dh=odd?data.width:data.height;
+  const fit=Math.max(120,Math.min(vw-2,(vh-2)*dw/dh));
+  const w=fit*zoomF,sc=w/dw;
+  zoomer.style.width=w+'px';zoomer.style.aspectRatio=dw+' / '+dh;
+  rotbox.style.width=(data.width*sc)+'px';rotbox.style.height=(data.height*sc)+'px';
+  rotbox.style.transform='translate(-50%,-50%)'+(rotA?' rotate('+(-rotA)+'deg)':'');
+  U=1/sc;
   overlay.style.setProperty('--u',U);
   hatch.setAttribute('patternTransform','rotate(45) scale('+U+')');
   furnChk.setAttribute('patternTransform','scale('+U+')');
@@ -1156,7 +1171,8 @@ function drawMarkers(){
     });
   }
   if(mkSel&&mkLabel){
-    const tx=svg('text',{class:'mk-label',x:mkLabel.px,y:mkLabel.py-18*U});tx.textContent=mkLabel.name;kids.push(tx);
+    const ra=rotA*Math.PI/180,lx=mkLabel.px+18*U*Math.sin(ra),ly=mkLabel.py-18*U*Math.cos(ra);
+    const tx=svg('text',{class:'mk-label',x:lx,y:ly});{const tf=upr(lx,ly);if(tf)tx.setAttribute('transform',tf)}tx.textContent=mkLabel.name;kids.push(tx);
   }
   gMarkers.replaceChildren(...kids);
   const has={charger:!!(m&&m.charger),carpet:!!(m&&(m.carpets||[]).length),furn:!!(m&&(m.furniture||[]).length),pt:!!(m&&(m.points||[]).length),dir:!!document.querySelector('#gRooms .rdir')};
@@ -1167,7 +1183,7 @@ function drawMarkers(){
 // Marker mit Beschriftung bei Tippen/Fokus
 let mkSel=null,mkLabel=null;
 function hit(cls,key,name,px,py){
-  const g=svg('g',{class:cls+' mk-hit',transform:'translate('+px+' '+py+') scale('+U+')',tabindex:'0',role:'button','aria-label':name,'data-k':key});
+  const g=svg('g',{class:cls+' mk-hit',transform:'translate('+px+' '+py+') scale('+U+')'+(rotA?' rotate('+rotA+')':''),tabindex:'0',role:'button','aria-label':name,'data-k':key});
   g.dataset.name=name;g.dataset.px=px;g.dataset.py=py;
   return g;
 }
@@ -1213,7 +1229,13 @@ function drawZones(){
     const x=Math.min(p[0],q[0]),y=Math.min(p[1],q[1]),w=Math.max(.5,Math.abs(q[0]-p[0])),h=Math.max(.5,Math.abs(q[1]-p[1]));
     g.append(svg('rect',{x,y,width:w,height:h}));
     const label=ZONE_NAMES[kind]+' '+(i+1);
-    if(w/U>=label.length*6.6+8&&h/U>=18){const t=svg('text',{x:x+w/2,y:y+11*U});t.textContent=label;g.append(t)}
+    const odd=rotA===90||rotA===270,sw=odd?h:w,sh=odd?w:h;
+    if(sw/U>=label.length*6.6+8&&sh/U>=18){
+      // Beschriftung am oberen Rand der Zone, wie sie auf dem Bildschirm erscheint (aufrecht)
+      const ra=rotA*Math.PI/180,d=sh/2-11*U,lx=x+w/2+d*Math.sin(ra),ly=y+h/2-d*Math.cos(ra);
+      const t=svg('text',{x:lx,y:ly});{const tf=upr(lx,ly);if(tf)t.setAttribute('transform',tf)}
+      t.textContent=label;g.append(t);
+    }
     kids.push(g);
   };
   zones.rect.forEach((a,i)=>rectZone(a,'nogo',i));
@@ -2620,6 +2642,7 @@ class Web:
             "height": m["height"],
             "origin": m["origin"],
             "grid": m["grid"],
+            "map_angle": next((x["angle"] for x in self._saved_maps()["items"] if x["id"] == m["map_id"]), None),
             "map_name": next((x["name"] for x in self._saved_maps()["items"]
                               if x["id"] == m["map_id"] and x["name"]), ""),
             "source": m["name"],
