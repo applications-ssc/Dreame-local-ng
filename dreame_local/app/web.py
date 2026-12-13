@@ -921,6 +921,23 @@ function floorSelect(r,name){
   };
   return sel;
 }
+// Raumtyp direkt am Raum: Auswahl im Chip, danach Bestaetigungsdialog. Sendet nsr (Repo-Form) mit
+// bisherigem Namen und Index; Wirkung am Roboter noch nicht belegt, Typen nach Tasshack.
+function typeSelect(r,name){
+  const a=r.attrs||{},types=(data&&data.room_types)||{},cur=a.type!=null?String(a.type):'';
+  const sel=document.createElement('select');sel.className='chip2 floorsel unsure';
+  sel.setAttribute('aria-label','Raumtyp von „'+name+'“');sel.title='Raumtyp ändern (noch nicht am Roboter belegt)';
+  if(cur===''||!(cur in types)){const o=document.createElement('option');o.value='';o.textContent='Typ'+(cur!==''?' '+cur:' –');o.disabled=true;sel.append(o)}
+  for(const [v,l] of Object.entries(types)){const o=document.createElement('option');o.value=v;o.textContent='Typ · '+l;sel.append(o)}
+  sel.value=cur in types?cur:'';
+  sel.onchange=async()=>{
+    const v=Number(sel.value),label=types[sel.value];
+    const ok=await ask({title:'Raumtyp von „'+name+'“ auf „'+label+'“ setzen?',body:['Experimentell: Das Format ist noch nicht am Roboter belegt. Name und Index des Raums werden unverändert mitgesendet.'],confirm:'Setzen'});
+    if(ok)await post({action:'set_room_type',id:r.id,type:v},'Raumtyp');
+    sel.value=cur in types?cur:'';
+  };
+  return sel;
+}
 function buildRooms(){
   gRooms.replaceChildren();listEl.replaceChildren();roomEls.clear();
   const gf=document.createDocumentFragment(),lf=document.createDocumentFragment();
@@ -934,7 +951,7 @@ function buildRooms(){
     const t=svg('text',{x:(b[0]+b[2])/2,y:(b[1]+b[3])/2});
     const title=svg('title',{});title.textContent=name+' (#'+r.id+')';
     g.append(title,rect,t);
-    let dirG=null,floorSel=null;
+    let dirG=null,floorSel=null,typeSel=null;
     if(r.attrs&&r.attrs.floor==='Holz'&&(r.attrs.direction==='horizontal'||r.attrs.direction==='vertical')){
       dirG=svg('g',{class:'rdir'});
       const d='M-10 0h20M-10 0l3.5-3.5M-10 0l3.5 3.5M10 0l-3.5-3.5M10 0l-3.5 3.5';
@@ -982,7 +999,7 @@ function buildRooms(){
         d.append(c);
       };
       const fs=floorSelect(r,name);d.append(fs);floorSel=fs;
-      if(at.type!=null)chip('Typ',at.type+(at.type_name?' · '+at.type_name:'')+(at.index?' · Nr. '+at.index:''),false);
+      {const ts=typeSelect(r,name);d.append(ts);typeSel=ts;anyUnsure=true}
       for(const x of chips)chip(x.label,x.value,x.sure);
       if(rest.length){
         const dl=document.createElement('dl');
@@ -998,7 +1015,7 @@ function buildRooms(){
       li.append(d);
     }
     lf.append(li);
-    roomEls.set(r.id,{r,g,t,btn,ren,li,dirG,flr:floorSel,txt:null,on:false});
+    roomEls.set(r.id,{r,g,t,btn,ren,li,dirG,flr:floorSel,typ:typeSel,txt:null,on:false});
   }
   gRooms.append(gf);listEl.append(lf);mkSig='';
   put($('attrNote'),'hidden',!anyUnsure);
@@ -1198,7 +1215,7 @@ function applySelection(){
   }
   put($('merge'),'disabled',off||!data||n!==2);
   put($('clean'),'disabled',off||!data||n===0);
-  for(const e of roomEls.values()){put(e.ren,'disabled',off);if(e.flr)put(e.flr,'disabled',off)}
+  for(const e of roomEls.values()){put(e.ren,'disabled',off);if(e.flr)put(e.flr,'disabled',off);if(e.typ)put(e.typ,'disabled',off)}
   put($('split'),'disabled',off||!data||(n!==1&&!splitMode));
   attr($('split'),'aria-pressed',splitMode);
   let tool='';
@@ -1619,7 +1636,7 @@ async function post(body,label){
     const r=await j('api/rooms/action',POST(body));
     if(!r.ok)throw new Error(r.error||'unbekannt');
     if(body.action==='merge'||body.action==='split'){selected.clear();splitMode=false;splitPts=[]}
-    if(['merge','split','rename','hide_room','select_map','save_map','rename_map','rotate_map','set_floor','zones','request_map'].includes(body.action)){toast(label+': an den Roboter gesendet.','Die Karte aktualisiert sich, sobald er antwortet.');startPending()}
+    if(['merge','split','rename','hide_room','select_map','save_map','rename_map','rotate_map','set_floor','set_room_type','zones','request_map'].includes(body.action)){toast(label+': an den Roboter gesendet.','Die Karte aktualisiert sich, sobald er antwortet.');startPending()}
     else toast(label+': an den Roboter gesendet.');
     return true;
   }catch(e){
@@ -2558,6 +2575,7 @@ class Web:
             "source": m["name"],
             "mtime": int(m["mtime"]),
             "rooms": self._room_list(m),
+            "room_types": {str(k): v for k, v in roomattrs.SEGMENT_TYPES.items()},
             "maps": self._saved_maps(),
             "zones": m["info"].get("vw") or {},
             "robot": robot,
@@ -2700,6 +2718,14 @@ class Web:
                 # Karten-Edits auf der gewaehlten Karte; Kartenname/Winkel werden geprueft.
                 payload = mapactions.build_map_payload(
                     action, map_id=map_id, name=body.get("name"), angle=body.get("angle"))
+            elif action == "set_room_type":
+                rid = int(body.get("id"))
+                seg = (m.get("info") or {}).get("seg_inf")
+                entry = seg.get(str(rid)) if isinstance(seg, dict) else None
+                entry = entry if isinstance(entry, dict) else {}
+                payload = mapactions.build_map_payload(
+                    "set_room_type", id=rid, type=body.get("type"), index=entry.get("index"),
+                    name=entry.get("name"), map_id=map_id)
             elif action == "set_floor":
                 payload = mapactions.build_map_payload(
                     "set_floor", id=body.get("id"), material=body.get("material"),
