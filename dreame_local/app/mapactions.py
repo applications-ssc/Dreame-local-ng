@@ -8,7 +8,9 @@ Roboter geprueft**. Nutzlast-Tabelle: Projektordner docs/MAP-ACTIONS.md (nicht i
 """
 from __future__ import annotations
 
+import base64
 import json
+import zlib
 from typing import Any, Iterable
 
 SIID = 6
@@ -16,6 +18,10 @@ AIID = 2
 PIID = 4
 
 ROTATIONS = (0, 90, 180, 270)
+# Werte aus seg_inf der Archivdaten (siehe roomattrs): material 1 = Holz, 2 = Fliese;
+# direction 0 = horizontal, 1 = vertikal. Andere Werte sind nicht belegt und werden abgelehnt.
+MATERIALS = (1, 2)
+DIRECTIONS = (0, 1)
 
 
 def _room_ids(values: Iterable[Any]) -> list[int]:
@@ -102,6 +108,16 @@ def build_map_payload(action: str, **args: Any) -> dict:
         if angle not in ROTATIONS:
             raise ValueError("Drehwinkel nur 0, 90, 180 oder 270")
         return {"smra": {str(_map_id(args.get("map_id"))): {"ra": angle}}}
+    if action == "set_floor":
+        rid = _room_ids([args.get("id")])[0]
+        try:
+            material, direction = int(args.get("material")), int(args.get("direction"))
+        except (TypeError, ValueError):
+            raise ValueError("ungueltige Bodenart") from None
+        if material not in MATERIALS or direction not in DIRECTIONS:
+            raise ValueError("Bodenart nur Holz (1) oder Fliese (2), Richtung 0 oder 1")
+        return {"nsm": {str(rid): {"material": material, "direction": direction}},
+                "mapid": _map_id(args.get("map_id"))}
     if action == "merge":
         ids = _room_ids(args.get("ids") or [])
         if len(ids) != 2:
@@ -149,3 +165,41 @@ def rejection_message(result: Any) -> str | None:
     if code is None or code == 0:
         return None
     return f"Der Roboter hat die Änderung abgelehnt (Ergebnis {code}). Es folgt keine neue Karte."
+
+
+def _frame_map_id(blob: Any) -> int | None:
+    """Karten-ID (erste zwei Bytes, little endian) eines Karten-Frames (Base64, zlib)."""
+    if not isinstance(blob, str) or not blob:
+        return None
+    text = blob.split(",", 1)[0].strip().replace("_", "/").replace("-", "+")
+    text += "=" * (-len(text) % 4)
+    try:
+        raw = zlib.decompress(base64.b64decode(text))
+    except Exception:
+        return None
+    return int.from_bytes(raw[0:2], "little") if len(raw) >= 2 else None
+
+
+def saved_maps(slot9_text: str) -> tuple[list[int], int | None]:
+    """Gespeicherte Karten aus der Kartenliste (Slot 9): (IDs, curr_id).
+
+    ``mapstr`` enthaelt je Karte ein ``map``-Frame, dessen erste zwei Bytes die
+    Karten-ID sind. Namen und Drehung stehen hier nicht (Fundort nicht belegt).
+    """
+    try:
+        data = json.loads(slot9_text)
+    except (TypeError, ValueError):
+        return [], None
+    if not isinstance(data, dict):
+        return [], None
+    ids: list[int] = []
+    for entry in data.get("mapstr") or []:
+        mid = _frame_map_id(entry.get("map")) if isinstance(entry, dict) else None
+        if mid and mid not in ids:
+            ids.append(mid)
+    curr = data.get("curr_id")
+    try:
+        curr = int(curr) if curr else None
+    except (TypeError, ValueError):
+        curr = None
+    return ids, curr

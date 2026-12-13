@@ -110,5 +110,41 @@ class ResultTest(unittest.TestCase):
         self.assertIn("15", ma.rejection_message(self.ok(15)))
 
 
+
+class SavedMapsTest(unittest.TestCase):
+    @staticmethod
+    def frame(map_id):
+        import base64, zlib
+        raw = map_id.to_bytes(2, "little") + bytes(30)
+        return base64.b64encode(zlib.compress(raw)).decode().replace("/", "_").replace("+", "-")
+
+    def test_ids_and_current(self):
+        text = json.dumps({"curr_id": 15, "mapstr": [{"map": self.frame(15)}, {"map": self.frame(7)}, {"map": self.frame(7)}]})
+        self.assertEqual(ma.saved_maps(text), ([15, 7], 15))
+
+    def test_broken_input(self):
+        for bad in ("", "{", "[]", '{"mapstr":"x"}', '{"mapstr":[null,{"map":"?"}]}'):
+            self.assertEqual(ma.saved_maps(bad)[0], [])
+        self.assertEqual(ma.saved_maps('{"curr_id":"x"}'), ([], None))
+
+
+
+class FloorTest(unittest.TestCase):
+    def test_payload(self):
+        self.assertEqual(ma.build_map_payload("set_floor", id=3, material=1, direction=1, map_id=7),
+                         {"nsm": {"3": {"material": 1, "direction": 1}}, "mapid": 7})
+        self.assertEqual(ma.build_map_payload("set_floor", id="3", material="2", direction="0", map_id=7)["nsm"]["3"],
+                         {"material": 2, "direction": 0})
+
+    def test_invalid(self):
+        for kw in ({"material": 0, "direction": 0}, {"material": 3, "direction": 0},
+                   {"material": 1, "direction": 2}, {"material": "x", "direction": 0},
+                   {"material": None, "direction": 0}):
+            with self.assertRaises(ValueError):
+                ma.build_map_payload("set_floor", id=3, map_id=7, **kw)
+        with self.assertRaises(ValueError):
+            ma.build_map_payload("set_floor", id=0, material=1, direction=0, map_id=7)
+
+
 if __name__ == "__main__":
     unittest.main()

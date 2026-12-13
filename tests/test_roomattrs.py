@@ -25,6 +25,14 @@ class RoomAttrsTest(unittest.TestCase):
         self.assertIsNone(r[5]["floor"])
         self.assertEqual(r[5]["name"], "WWR")  # kein gueltiges Base64 -> Klartext
 
+    def test_type_and_index(self):
+        info = {"seg_inf": {"1": {"type": 4, "index": 2}, "2": {"type": 99}, "3": {}}}
+        r = roomattrs.room_attributes(info)
+        self.assertEqual((r[1]["type"], r[1]["type_name"], r[1]["index"]), (4, "Küche", 2))
+        self.assertEqual((r[2]["type"], r[2]["type_name"]), (99, None))
+        self.assertIsNone(r[3]["type"])
+        self.assertIsNone(r[3]["type_name"])
+
     def test_cleanset_text_and_dict(self):
         text = '{"1":[1,3,1,10,2,546,0],"x":[1]}'
         for value in (text, {"1": [1, 3, 1, 10, 2, 546, 0]}):
