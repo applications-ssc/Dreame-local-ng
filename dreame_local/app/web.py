@@ -19,7 +19,7 @@ from device import Device, MODE, SUCTION, WATER, list_archive, upload_root
 import backups
 import mapactions
 import roomattrs
-from mapview import map_markers, render_png, room_bboxes
+from mapview import floor_kinds, map_markers, render_png, room_bboxes
 
 log = logging.getLogger("web")
 
@@ -2483,14 +2483,19 @@ class Web:
     def _map_png(self, m, show_hidden: bool = False) -> bytes:
         """Kartenbild; ausgeblendete Raeume (``delsr``) erscheinen darin als unbekannt."""
         hidden = [] if show_hidden else mapactions.hidden_rooms(m.get("info"))
-        key = "_png_all" if not hidden else "_png_" + ",".join(map(str, sorted(hidden)))
+        try:
+            floors = floor_kinds(roomattrs.room_attributes(m.get("info") or {}))
+        except Exception:
+            floors = {}
+        key = ("_png_all" if not hidden else "_png_" + ",".join(map(str, sorted(hidden)))) \
+            + "|" + ",".join(f"{k}{v}" for k, v in sorted(floors.items()))
         cache = m.setdefault("_pngs", {})
         png = cache.get(key)
         if png is None:
             if len(cache) > 4:
                 cache.clear()
             png = cache[key] = render_png(
-                m["raw"][27:27 + m["width"] * m["height"]], m["width"], m["height"], hidden=hidden)
+                m["raw"][27:27 + m["width"] * m["height"]], m["width"], m["height"], hidden=hidden, floors=floors)
         return png
 
     def _saved_maps(self) -> dict:

@@ -75,23 +75,91 @@ def hide_rooms(img: bytes, hidden) -> bytes:
     return img.translate(bytes(table))
 
 
-def render_png(img: bytes, width: int, height: int, scale: int = 4, level: int = 6, hidden=()) -> bytes:
+# Bodenmuster im Kartenbild (analog zur HA-Darstellung): Linien in einer dunkleren Variante der
+# Raumfarbe, nur auf den Pixeln der betroffenen Raeume. Masse in Ausgabepixeln (Skalierung 4).
+FLOOR_KINDS = ("wood_v", "wood_h", "tile")
+_FLOOR_DARK = 0.72
+
+
+def floor_kinds(attrs: dict) -> dict[int, str]:
+    """{Raum-ID: Muster} aus roomattrs-Attributen: Holz vertikal/horizontal, Fliese."""
+    out: dict[int, str] = {}
+    for rid, a in (attrs or {}).items():
+        code = (a or {}).get("floor_code")
+        if code == 2:
+            out[int(rid)] = "tile"
+        elif code == 1:
+            out[int(rid)] = "wood_v" if (a or {}).get("direction_code") == 1 else "wood_h"
+    return out
+
+
+def _dark_planes(ids) -> tuple[bytes, bytes, bytes]:
+    cols = [tuple(int(c * _FLOOR_DARK) for c in col) if v in ids else col for v, col in enumerate(_COLORS)]
+    return tuple(bytes(c[i] for c in cols) for i in range(3))
+
+
+def render_png(img: bytes, width: int, height: int, scale: int = 4, level: int = 6, hidden=(), floors=None) -> bytes:
     """Kartenbild als RGB-PNG (von oben nach unten, Rohbild ist gespiegelt).
 
     ``hidden``: Raum-IDs, die wie unbekannt gezeichnet werden (siehe ``hide_rooms``).
+    ``floors``: {Raum-ID: "wood_v" | "wood_h" | "tile"}; zeichnet ein Bodenmuster auf die Raumpixel.
     """
+    hid = {int(i) for i in hidden or () if isinstance(i, int)}
     img = hide_rooms(img, hidden)
+    floors = {int(k): v for k, v in (floors or {}).items() if v in FLOOR_KINDS and 0 < int(k) < 64 and int(k) not in hid}
     W, H = width * scale, height * scale
-    out = []
-    for y in range(height):
-        src = img[(height - 1 - y) * width:(height - y) * width]
-        r, g, b = (src.translate(p) for p in _PLANES)
+
+    def expand(r: bytes, g: bytes, b: bytes) -> bytearray:
         px = bytearray(W * 3)
         for k in range(scale):
             px[k * 3 + 0::scale * 3] = r
             px[k * 3 + 1::scale * 3] = g
             px[k * 3 + 2::scale * 3] = b
-        out.append((b"\x00" + bytes(px)) * scale)
+        return px
+
+    out = []
+    if not floors:
+        for y in range(height):
+            src = img[(height - 1 - y) * width:(height - y) * width]
+            out.append((b"\x00" + bytes(expand(*(src.translate(p) for p in _PLANES)))) * scale)
+    else:
+        by_kind = {k: {rid for rid, v in floors.items() if v == k} for k in FLOOR_KINDS}
+        by_kind = {k: v for k, v in by_kind.items() if v}
+        plane_cache: dict[frozenset, tuple] = {}
+
+        def planes(kinds) -> tuple:
+            key = frozenset(kinds)
+            if key not in plane_cache:
+                plane_cache[key] = _dark_planes(set().union(*(by_kind[k] for k in key)))
+            return plane_cache[key]
+
+        def row_line(kind: str, yo: int) -> bool:
+            return (kind == "tile" and yo % 40 < 3) or (kind == "wood_h" and yo % 20 < 2)
+
+        def patch_cols(row: bytearray, dpx: bytearray, period: int, thick: int, offset: int) -> None:
+            for dx in range(thick):
+                for ch in range(3):
+                    start = ch + 3 * ((offset + dx) % period)
+                    row[start::3 * period] = dpx[start::3 * period]
+
+        for y in range(height):
+            src = img[(height - 1 - y) * width:(height - y) * width]
+            base = expand(*(src.translate(p) for p in _PLANES))
+            dark = {k: expand(*(src.translate(p) for p in planes([k]))) for k in by_kind}
+            for k in range(scale):
+                yo = y * scale + k
+                active = [kd for kd in by_kind if row_line(kd, yo)]
+                if active:
+                    row = expand(*(src.translate(p) for p in planes(active)))
+                else:
+                    row = bytearray(base)
+                if "tile" in by_kind and "tile" not in active:
+                    patch_cols(row, dark["tile"], 40, 3, 0)
+                if "wood_v" in by_kind:
+                    patch_cols(row, dark["wood_v"], 20, 2, 0)
+                if "wood_h" in by_kind and "wood_h" not in active:
+                    patch_cols(row, dark["wood_h"], 80, 2, ((yo // 20) * 28) % 80)
+                out.append(b"\x00" + bytes(row))
 
     def chunk(tag: bytes, data: bytes) -> bytes:
         return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", binascii.crc32(tag + data) & 0xFFFFFFFF)
