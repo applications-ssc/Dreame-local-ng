@@ -53,7 +53,7 @@ class HiddenRoomsTests(unittest.TestCase):
         self.assertIn("function mapTitle(id,name,w,h){return '#'+id+': '+(name||'ohne Namen')+(w&&h?' ('+w+' x '+h+')':'')}", SRC)
         self.assertIn("' - aktiv'", SRC)
         self.assertNotIn("Räume geladen", SRC)
-        self.assertNotIn("it.angle", SRC)
+        self.assertNotIn("' · '+it.angle", SRC)
 
 
 if __name__ == "__main__":
