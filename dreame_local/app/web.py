@@ -534,7 +534,9 @@ body.rooms-page{min-height:100vh}
 .zone .core{stroke:var(--ov-ink);stroke-width:3px}
 #pathLine{fill:none;stroke:var(--path);stroke-width:2px;stroke-opacity:.9;stroke-linejoin:round;vector-effect:non-scaling-stroke;pointer-events:none}
 #gMarkers{pointer-events:none}
-.mapname{font-weight:600;font-size:.875rem;max-width:14rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:center;padding:0 .25rem}
+.mapname{display:inline-flex;align-items:center;gap:.4rem;min-height:2.125rem;max-width:16rem;padding:.25rem .8rem;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink);font-weight:650;font-size:.9375rem;line-height:1.2;align-self:center;flex:none}
+.mapname .ic{flex:none;width:1.05rem;height:1.05rem}
+.mapname span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mklegend{display:flex;flex-wrap:wrap;gap:.25rem;flex:1 1 auto;min-width:0}
 @media (max-width:40rem){.mklegend .lb{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.mklegend .btn{min-width:2.5rem;justify-content:center}}
 .mklegend .btn{padding-inline:.5rem;gap:.3rem}
@@ -650,7 +652,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
   <div class="stage-bar">
     <p class="maphint" id="maphint" aria-live="polite">Karte wird geladen …</p>
     <button type="button" class="btn sm" id="toolCancel" hidden>@@i:x@@Abbrechen</button>
-    <span class="mapname" id="mapName" hidden></span>
+    <div class="mapname" id="mapName" role="group" aria-label="Aktive Karte" hidden>@@i:map@@<span id="mapNameText"></span></div>
     <div class="mklegend" id="mklegend" role="group" aria-label="Anzeige auf der Karte" hidden>
       <button type="button" class="btn sm quiet" data-mk="charger" aria-pressed="true">@@i:mk-bolt@@<span class="lb">Station</span></button>
       <button type="button" class="btn sm quiet" data-mk="carpet" aria-pressed="true">@@i:mk-carpet@@<span class="lb">Teppiche</span></button>
@@ -831,7 +833,7 @@ async function load(force){
     const hid=(d.rooms||[]).filter(r=>r.hidden).map(r=>r.id).join('.');
     const ver=d.map_id+'-'+d.mtime+'-'+d.width+'x'+d.height+'-h'+hid+(showHidden?'a':'');
     if(ver!==mapVer){mapVer=ver;imgFailed=false;img.src='api/map.png?v='+encodeURIComponent(ver)+(showHidden?'&hidden=1':'')}
-    const mn=$('mapName'),nm=d.map_name||('Karte '+d.map_id);setText(mn,nm);mn.title=nm+' (Karte '+d.map_id+')';mn.hidden=false;
+    const mn=$('mapName'),nm=d.map_name||('Karte '+d.map_id);setText($('mapNameText'),nm);mn.title=nm+' (Karte '+d.map_id+')';mn.hidden=false;
     const dk=d.width+'x'+d.height;
     if(dk!==dimKey){dimKey=dk;overlay.setAttribute('viewBox','0 0 '+d.width+' '+d.height);zoomer.style.aspectRatio=d.width+' / '+d.height;layoutMap()}
     render();
