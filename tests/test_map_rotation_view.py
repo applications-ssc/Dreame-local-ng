@@ -17,8 +17,8 @@ class MapRotationViewTests(unittest.TestCase):
 
     def test_labels_stay_upright(self):
         self.assertIn("const upr=(x,y)=>", SRC)
-        # Raumnamen, Zonenbeschriftung, Marker-Beschriftung und Marker-Symbole
-        self.assertGreaterEqual(SRC.count("upr("), 4)
+        # Raumnamen, Zonen- und Marker-Beschriftung (Marker-Symbole drehen ueber rotate(rotA))
+        self.assertGreaterEqual(SRC.count("upr("), 3)
         self.assertIn("' rotate('+rotA+')'", SRC)
 
 
