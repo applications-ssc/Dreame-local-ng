@@ -535,15 +535,15 @@ body.rooms-page{min-height:100vh}
 @media (min-width:24rem){.actionbar .btn{white-space:nowrap}}
 @media (max-height:34rem) and (orientation:landscape){.stage{position:static}.stage-body{height:75dvh}}
 
-#overlay{--u:1;position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#overlay{--u:1;--ul:1;position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #overlay.drawing{cursor:crosshair}
 #overlay:focus-visible{outline-offset:-3px}
 #overlay .room rect{fill:var(--c);fill-opacity:.22;stroke:rgb(0 0 0/.5);stroke-width:1px;vector-effect:non-scaling-stroke;cursor:pointer;transition:fill-opacity .12s}
 #overlay .room:hover rect{fill-opacity:.4}
 #overlay .room.sel rect{fill-opacity:.45;stroke:var(--ov-sel);stroke-width:3px}
 #overlay.drawing .room rect{cursor:crosshair}
-#overlay text{pointer-events:none;font:700 calc(var(--u)*12px)/1 var(--font);fill:#fff;paint-order:stroke;stroke:rgb(0 0 0/.8);stroke-width:calc(var(--u)*3px);stroke-linejoin:round;text-anchor:middle;dominant-baseline:central}
-#overlay .zone text{font-size:calc(var(--u)*11px);font-weight:650}
+#overlay text{pointer-events:none;font:700 calc(var(--ul)*12px)/1 var(--font);fill:#fff;paint-order:stroke;stroke:rgb(0 0 0/.8);stroke-width:calc(var(--ul)*3px);stroke-linejoin:round;text-anchor:middle;dominant-baseline:central}
+#overlay .zone text{font-size:calc(var(--ul)*11px);font-weight:650}
 .zone rect{vector-effect:non-scaling-stroke;stroke-width:2px;pointer-events:none}
 .z-nogo rect{fill:url(#hatch);stroke:var(--z-nogo)}
 .z-nomop rect{fill:color-mix(in srgb,var(--z-nomop) 25%,transparent);stroke:var(--z-nomop);stroke-dasharray:6 4}
@@ -788,7 +788,7 @@ _ROOMS_JS = r"""
 const palette=['#4c78a8','#f58518','#54a24b','#b279a2','#72b7b2','#e45756','#9d755d','#bab0ac'];
 let mapVer='',data=null,selected=new Set(),splitMode=false,splitPts=[],splitRoom=null;
 let zones={line:[],rect:[],mop:[]},cleanZones=[],zoneMode=null,editRef=null,zoneExtra={},zonesDirty=false;
-let roomsSig='',zsig='',pathSig='',zkey='',dimKey='',inflight=false,pending=null,holdZones=0,zoomF=1,rotA=0,U=1,cursor=null,kbdMode=false,mouse=null,robotState={},loadFailed=false,imgFailed=false;
+let roomsSig='',zsig='',pathSig='',zkey='',dimKey='',inflight=false,pending=null,holdZones=0,zoomF=1,rotA=0,U=1,UL=1,cursor=null,kbdMode=false,mouse=null,robotState={},loadFailed=false,imgFailed=false;
 const ZOOMS=[1,1.5,2,3,4,6,8],ZMAX=8;
 const ZONE_NAMES={nogo:'Sperrzone',nomop:'Wisch-Verbot',wall:'Virtuelle Wand',clean:'Reinigungszone'};
 const rotbox=$('rotbox'),img=$('mapimg'),overlay=$('overlay'),viewport=$('viewport'),zoomer=$('zoomer'),listEl=$('roomlist'),hint=$('hint');
@@ -1075,7 +1075,7 @@ function renderLists(){
 }
 function fitLabels(){
   for(const e of roomEls.values()){
-    const r=e.r,odd=rotA===90||rotA===270,w=(odd?(r.bbox[3]-r.bbox[1]):(r.bbox[2]-r.bbox[0]))/U,h=(odd?(r.bbox[2]-r.bbox[0]):(r.bbox[3]-r.bbox[1]))/U,name=r.name||('Raum '+r.id);
+    const r=e.r,odd=rotA===90||rotA===270,w=(odd?(r.bbox[3]-r.bbox[1]):(r.bbox[2]-r.bbox[0]))/UL,h=(odd?(r.bbox[2]-r.bbox[0]):(r.bbox[3]-r.bbox[1]))/UL,name=r.name||('Raum '+r.id);
     let txt='';
     if(h>=16){
       const fit=Math.floor((w-8)/7.4);
@@ -1086,11 +1086,11 @@ function fitLabels(){
     if(txt!==e.txt){e.txt=txt;e.t.textContent=txt}
     {const tf=upr((r.bbox[0]+r.bbox[2])/2,(r.bbox[1]+r.bbox[3])/2);if(tf)e.t.setAttribute('transform',tf);else e.t.removeAttribute('transform')}
     if(e.typG){
-      const show=w>=26&&h>=(txt?48:26),u=e.typG.firstChild;
+      const show=w>=38&&h>=(txt?68:40),u=e.typG.firstChild;
       e.typG.style.display=show?'':'none';
       if(show){
         // Symbol liegt auf dem Bildschirm ueber dem Namen: Versatz in Kartenachsen zurueckrechnen, aufrecht gegendrehen
-        const ra=rotA*Math.PI/180,off=txt?17*U:0,cx=(r.bbox[0]+r.bbox[2])/2+off*Math.sin(ra),cy=(r.bbox[1]+r.bbox[3])/2-off*Math.cos(ra),sz=18*U;
+        const ra=rotA*Math.PI/180,off=txt?25*UL:0,cx=(r.bbox[0]+r.bbox[2])/2+off*Math.sin(ra),cy=(r.bbox[1]+r.bbox[3])/2-off*Math.cos(ra),sz=27*UL;
         u.setAttribute('x',cx-sz/2);u.setAttribute('y',cy-sz/2);u.setAttribute('width',sz);u.setAttribute('height',sz);
         const tf=upr(cx,cy);if(tf)u.setAttribute('transform',tf);else u.removeAttribute('transform');
       }
@@ -1099,8 +1099,8 @@ function fitLabels(){
       const show=w>=34&&h>=(txt?38:24);
       e.dirG.style.display=show?'':'none';
       if(show){
-        const cx=(r.bbox[0]+r.bbox[2])/2,cy=(r.bbox[1]+r.bbox[3])/2+(txt?16:0)*U;
-        e.dirG.setAttribute('transform','translate('+cx+' '+cy+') scale('+U+')'+(e.dirG.dataset.v?' rotate(90)':''));
+        const cx=(r.bbox[0]+r.bbox[2])/2,cy=(r.bbox[1]+r.bbox[3])/2+(txt?16:0)*UL;
+        e.dirG.setAttribute('transform','translate('+cx+' '+cy+') scale('+UL+')'+(e.dirG.dataset.v?' rotate(90)':''));
       }
     }
   }
@@ -1120,7 +1120,9 @@ function layoutMap(){
   rotbox.style.width=(data.width*sc)+'px';rotbox.style.height=(data.height*sc)+'px';
   rotbox.style.transform='translate(-50%,-50%)'+(rotA?' rotate('+(-rotA)+'deg)':'');
   U=1/sc;
-  overlay.style.setProperty('--u',U);
+  // Schrift und Symbole: nicht kleiner als bei 1x, mit dem Zoom leicht wachsend (1x 1,0 / 3x 1,18 / 8x 1,37)
+  UL=U*Math.pow(zoomF,.15);
+  overlay.style.setProperty('--u',U);overlay.style.setProperty('--ul',UL);
   hatch.setAttribute('patternTransform','rotate(45) scale('+U+')');
   furnChk.setAttribute('patternTransform','scale('+U+')');
   zkey='';
@@ -1138,7 +1140,7 @@ const OBS_NAMES={base:'Ladestation',scale:'Waage',power_strip:'Steckdosenleiste'
 let mkSig='';
 function drawMarkers(){
   const m=data&&data.markers;
-  const sig=JSON.stringify([m,U.toFixed(3)]);
+  const sig=JSON.stringify([m,UL.toFixed(3)]);
   if(sig===mkSig)return;mkSig=sig;
   const kids=[];
   if(m){
@@ -1173,7 +1175,7 @@ function drawMarkers(){
     });
   }
   if(mkSel&&mkLabel){
-    const ra=rotA*Math.PI/180,lx=mkLabel.px+18*U*Math.sin(ra),ly=mkLabel.py-18*U*Math.cos(ra);
+    const ra=rotA*Math.PI/180,lx=mkLabel.px+18*UL*Math.sin(ra),ly=mkLabel.py-18*UL*Math.cos(ra);
     const tx=svg('text',{class:'mk-label',x:lx,y:ly});{const tf=upr(lx,ly);if(tf)tx.setAttribute('transform',tf)}tx.textContent=mkLabel.name;kids.push(tx);
   }
   gMarkers.replaceChildren(...kids);
@@ -1185,7 +1187,7 @@ function drawMarkers(){
 // Marker mit Beschriftung bei Tippen/Fokus
 let mkSel=null,mkLabel=null;
 function hit(cls,key,name,px,py){
-  const g=svg('g',{class:cls+' mk-hit',transform:'translate('+px+' '+py+') scale('+U+')'+(rotA?' rotate('+rotA+')':''),tabindex:'0',role:'button','aria-label':name,'data-k':key});
+  const g=svg('g',{class:cls+' mk-hit',transform:'translate('+px+' '+py+') scale('+UL+')'+(rotA?' rotate('+rotA+')':''),tabindex:'0',role:'button','aria-label':name,'data-k':key});
   g.dataset.name=name;g.dataset.px=px;g.dataset.py=py;
   return g;
 }
@@ -1219,11 +1221,11 @@ function drawRobot(){
   const r=data&&data.robot;
   if(!r){gRobot.style.display='none';return}
   gRobot.style.display='';
-  const tf='translate('+r.px+' '+r.py+') rotate('+(-r.a)+') scale('+U+')';
+  const tf='translate('+r.px+' '+r.py+') rotate('+(-r.a)+') scale('+UL+')';
   if(gRobot.getAttribute('transform')!==tf)gRobot.setAttribute('transform',tf);
 }
 function drawZones(){
-  const key=JSON.stringify([zones,cleanZones,editRef,U.toFixed(3)]);
+  const key=JSON.stringify([zones,cleanZones,editRef,UL.toFixed(3)]);
   if(key===zkey)return false;zkey=key;
   const kids=[];
   const rectZone=(a,kind,i)=>{
@@ -1232,9 +1234,9 @@ function drawZones(){
     g.append(svg('rect',{x,y,width:w,height:h}));
     const label=ZONE_NAMES[kind]+' '+(i+1);
     const odd=rotA===90||rotA===270,sw=odd?h:w,sh=odd?w:h;
-    if(sw/U>=label.length*6.6+8&&sh/U>=18){
+    if(sw/UL>=label.length*6.6+8&&sh/UL>=18){
       // Beschriftung am oberen Rand der Zone, wie sie auf dem Bildschirm erscheint (aufrecht)
-      const ra=rotA*Math.PI/180,d=sh/2-11*U,lx=x+w/2+d*Math.sin(ra),ly=y+h/2-d*Math.cos(ra);
+      const ra=rotA*Math.PI/180,d=sh/2-11*UL,lx=x+w/2+d*Math.sin(ra),ly=y+h/2-d*Math.cos(ra);
       const t=svg('text',{x:lx,y:ly});{const tf=upr(lx,ly);if(tf)t.setAttribute('transform',tf)}
       t.textContent=label;g.append(t);
     }
@@ -1375,6 +1377,15 @@ function zdCreate(env){
       if(pend){dropPending();if(wall&&s.last)env.edit(s.last.ref)}
       s.phase='idle';s.ref=null;s.last=null;env.changed();
     },
+    // Rechtsklick/Escape beim Wandzeichnen: nur das laufende, unfertige Segment verwerfen, fertige bleiben.
+    // Liefert true, wenn etwas verworfen wurde (Flaechen behalten ihre Standardgroesse).
+    cancelPending(){
+      if(s.kind!=='wall'||!(s.phase==='drag'||s.phase==='armed'||s.phase==='armedDown'))return false;
+      dropPending();
+      if(s.last)env.edit(s.last.ref);
+      s.phase='idle';s.ref=null;s.last=null;env.changed();
+      return true;
+    },
     // Geste abbrechen (z. B. zweiter Finger): bereits gesetzte Elemente bleiben
     abort(){
       if(s.phase==='down')s.phase='idle';
@@ -1450,7 +1461,7 @@ function zoneRedraw(){
 }
 function zoneToolHint(){
   const w=zoneMode==='wall',ph=zd.state.phase;
-  if(ph==='armed')return w?'Klicken setzt das Ende der Wand und beginnt die nächste, Doppelklick beendet.':'Klicken setzt die gegenüberliegende Ecke.';
+  if(ph==='armed')return w?'Klicken setzt das Ende der Wand und beginnt die nächste, Doppelklick beendet, Rechtsklick oder Escape verwirft das offene Segment.':'Klicken setzt die gegenüberliegende Ecke.';
   return w?'Ziehen oder zweimal klicken, um eine Wand zu zeichnen. Weiterklicken setzt einen Linienzug fort.':'Ziehen oder zweimal klicken, um die Fläche aufzuspannen.';
 }
 // Zeichnen ist beendet: Bearbeiten (Griffpunkte) endet, unfertiges Wandsegment wird verworfen
@@ -1503,7 +1514,7 @@ function setTool(kind,viaKeyboard,id){
   overlay.classList.toggle('drawing',drawing);
   overlay.tabIndex=drawing?0:-1;
   overlay.setAttribute('role',drawing?'application':'img');
-  overlay.setAttribute('aria-label',drawing?'Zeichenfläche. Pfeiltasten bewegen den Punkt, Umschalt plus Pfeiltasten springen weiter, Eingabetaste setzt ihn, Escape bricht ab.':'Räume und Zonen auf der Karte');
+  overlay.setAttribute('aria-label',drawing?'Zeichenfläche. Pfeiltasten bewegen den Punkt, Umschalt plus Pfeiltasten springen weiter, Eingabetaste setzt ihn, Escape oder Rechtsklick verwirft das offene Segment.':'Räume und Zonen auf der Karte');
   if(drawing&&data){
     if(!cursor)cursor=[data.width/2,data.height/2];
     if(viaKeyboard){kbdMode=true;overlay.focus({preventScroll:true})}else kbdMode=false;
@@ -1511,7 +1522,18 @@ function setTool(kind,viaKeyboard,id){
   applySelection();applyZoneUI();drawDraft();
 }
 $('toolCancel').onclick=()=>setTool(null);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(zoneMode||splitMode)&&!$('dlg').open)setTool(null)});
+// Escape: erst ein unfertiges Segment verwerfen (fertige bleiben), erst ohne offenes Segment das Werkzeug beenden
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||!(zoneMode||splitMode)||$('dlg').open)return;
+  if(zoneMode&&zd.cancelPending()){e.preventDefault();return}
+  setTool(null);
+});
+// Rechtsklick beim Zeichnen: wie Escape, ohne Kontextmenue
+overlay.addEventListener('contextmenu',ev=>{
+  if(!zoneMode)return;
+  ev.preventDefault();
+  zd.cancelPending();
+});
 function placePoint(px,py){
   if(splitMode&&splitRoom!=null){
     splitPts.push([px,py]);
