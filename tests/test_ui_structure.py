@@ -53,7 +53,9 @@ class UiStructureTests(unittest.TestCase):
 
     def test_map_image_reloaded_only_on_version_change(self):
         self.assertRegex(SRC, r"if\(ver!==mapVer\)\{mapVer=ver;[^}]*img\.src=")
-        self.assertEqual(SRC.count("img.src="), 1)
+        # nur im Karten-Skript zaehlen; die Sicherungsseite hat eine eigene Vorschau mit img.src
+        rooms = SRC[SRC.index('_ROOMS_JS = r"""'):SRC.index("ROOMS_PAGE = _build_page")]
+        self.assertEqual(rooms.count("img.src="), 1)
 
     def test_destructive_actions_use_confirmation_dialog(self):
         for call in ("title:'Räume zusammenführen?'", "title:'Raum teilen?'", "title:'Zonen an den Roboter senden?'",

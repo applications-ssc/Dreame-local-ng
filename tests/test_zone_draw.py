@@ -70,6 +70,14 @@ const S=(x,y)=>[x,y];
 {const t=mk();t.c.setTool('nogo');
  t.c.down(S(10,10),S(10,10),0);t.c.move(S(12,11),S(12,11));t.c.up(S(12,11),S(12,11),40);
  out.tiny={n:t.list.length,phase:t.c.state.phase,end:t.list[0].b}}
+// 8) Rechtsklick/Escape: nur offenes Wandsegment weg, fertige bleiben; Flaeche unberuehrt
+{const t=mk();t.c.setTool('wall');
+ t.c.down(S(10,10),S(10,10),0);t.c.up(S(10,10),S(10,10),50);
+ t.c.down(S(50,10),S(50,10),1000);t.c.up(S(50,10),S(50,10),1050);
+ const r1=t.c.cancelPending();
+ out.cp={r1,n:t.list.length,phase:t.c.state.phase,edit:t.edit,r2:t.c.cancelPending()};
+ const u=mk();u.c.setTool('nogo');u.c.down(S(10,10),S(10,10),0);u.c.up(S(10,10),S(10,10),50);
+ out.cpRect={r:u.c.cancelPending(),n:u.list.length}}
 // Griffe
 out.handles=zdHandles([1,2,5,8],true).map(h=>h.id+':'+h.x+','+h.y);
 out.hw=zdHandles([1,2,5,8],false).length;
@@ -125,6 +133,11 @@ class ZoneDrawTest(unittest.TestCase):
     def test_tiny_move_is_click(self):
         t = self.o["tiny"]
         self.assertEqual((t["n"], t["phase"], t["end"]), (1, "armed", [30, 30]))
+
+    def test_cancel_pending_keeps_finished_segments(self):
+        c = self.o["cp"]
+        self.assertEqual((c["r1"], c["n"], c["phase"], c["edit"], c["r2"]), (True, 1, "idle", 0, False))
+        self.assertEqual(self.o["cpRect"], {"r": False, "n": 1})
 
     def test_handles(self):
         self.assertEqual(self.o["handles"], ["p1:1,2", "p2:5,8", "c3:1,8", "c4:5,2"])
