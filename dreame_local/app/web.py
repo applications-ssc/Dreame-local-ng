@@ -15,7 +15,7 @@ from typing import Any
 from aiohttp import web
 
 import events
-from device import Device, MODE, SUCTION, WATER, list_archive, upload_root
+from device import Device, ERROR_IMAGES, ERROR_IMAGE_DIR, MODE, SUCTION, WATER, list_archive, upload_root
 import backups
 import mapblob
 import obstacles
@@ -182,6 +182,7 @@ select:disabled{opacity:.6}
 .alert.err .ic{color:var(--danger)}
 .alert.warn{background:var(--warn-soft);border-color:var(--warn)}
 .alert.warn .ic{color:var(--warn)}
+.errimg{display:block;margin-top:.5rem;width:160px;max-width:100%;height:auto;background:#fff;border-radius:12px;padding:6px}
 .toasts{position:fixed;left:50%;bottom:max(1rem,env(safe-area-inset-bottom));transform:translateX(-50%);display:grid;gap:.5rem;width:min(30rem,calc(100vw - 2rem));z-index:50;pointer-events:none}
 .toast{pointer-events:auto;display:flex;align-items:flex-start;gap:.6rem;padding:.7rem .75rem .7rem .9rem;border-radius:var(--r);background:var(--ink);color:var(--bg);box-shadow:var(--shadow);animation:rise .24s cubic-bezier(.16,1,.3,1)}
 .toast.err{background:var(--danger);color:var(--on-danger)}
@@ -392,7 +393,7 @@ _HOME_BODY = r"""<main class="wrap" id="main" tabindex="-1">
   <div class="wide" style="display:grid;gap:.6rem" id="alerts">
     <div class="alert warn" id="lostAlert" role="alert" hidden>@@i:alert@@<div><strong>Add-on nicht erreichbar.</strong><br>Die Anzeige zeigt den letzten bekannten Stand; der Abruf wird automatisch wiederholt.</div></div>
     <div class="alert warn" id="offlineAlert" hidden>@@i:alert@@<div><strong>Roboter nicht verbunden.</strong><br>Er hat keine aktive Sitzung am lokalen Broker. Befehle erreichen ihn derzeit vermutlich nicht.</div></div>
-    <div class="alert err" id="errAlert" role="alert" hidden>@@i:alert@@<div id="errText"></div></div>
+    <div class="alert err" id="errAlert" role="alert" hidden>@@i:alert@@<div id="errText"></div><img id="errImg" class="errimg" alt="Erklärgrafik zur Meldung" hidden></div>
   </div>
 
   <section class="box status wide" id="status" aria-labelledby="stateLabel">
@@ -466,7 +467,7 @@ function applyState(s,failed){
   if(b!=null)bar.setAttribute('aria-valuenow',b);else bar.removeAttribute('aria-valuenow');
   const err=s.error_title||s.error;
   $('errAlert').hidden=!err;
-  if(err){const t=$('errText');t.replaceChildren();const st=document.createElement('strong');st.textContent='Fehler: ';t.append(st,err+(s.error_code!=null?' (Code '+s.error_code+')':''));if(s.error_desc){t.append(document.createElement('br'),s.error_desc)}}
+  if(err){const t=$('errText');t.replaceChildren();const st=document.createElement('strong');st.textContent='Fehler: ';t.append(st,err+(s.error_code!=null?' (Code '+s.error_code+')':''));if(s.error_desc){t.append(document.createElement('br'),s.error_desc)}const im=$('errImg');if(s.error_image){if(im.getAttribute('src')!==s.error_image)im.src=s.error_image;im.hidden=false}else{im.hidden=true;im.removeAttribute('src')}}
   $('area').textContent=fmt(s.cleaned_area,' m²');
   $('time').textContent=s.cleaning_time!=null ? s.cleaning_time+' min' : '–';
   $('fw').textContent=s.ver||'–';
@@ -2195,6 +2196,7 @@ class Web:
                 web.get("/api/backup_image", self.backup_image),
                 web.get("/api/rooms", self.rooms_data),
                 web.get("/api/map.png", self.map_png),
+                web.get("/api/error_image/{code:\\d+}", self.error_image),
                 web.post("/api/rooms/action", self.room_action),
                 web.post("/api/command", self.command),
                 web.put("/upload/{name:.*}", self.upload),
@@ -2687,6 +2689,14 @@ class Web:
         show_hidden = request.query.get("hidden") == "1"
         body = await asyncio.to_thread(self._map_png, m, show_hidden)
         return web.Response(body=body, content_type="image/png")
+
+    async def error_image(self, request: web.Request) -> web.Response:
+        code = int(request.match_info["code"])
+        if code not in ERROR_IMAGES:
+            raise web.HTTPNotFound()
+        body = await asyncio.to_thread((ERROR_IMAGE_DIR / f"{code}.png").read_bytes)
+        return web.Response(body=body, content_type="image/png",
+                            headers={"Cache-Control": "public, max-age=86400"})
 
     async def room_action(self, request: web.Request) -> web.Response:
         body = await request.json()

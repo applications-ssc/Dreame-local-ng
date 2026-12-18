@@ -53,5 +53,13 @@ class ErrorNameTests(unittest.TestCase):
         self.assertIsInstance(extra, list)
 
 
+class ErrorImageTests(unittest.TestCase):
+    def test_images_match_app_codes(self):
+        from device import ERROR_IMAGES, ERROR_IMAGE_DIR
+        self.assertIn(69, ERROR_IMAGES)
+        self.assertTrue((ERROR_IMAGE_DIR / "69.png").read_bytes().startswith(b"\x89PNG"))
+        self.assertNotIn(68, ERROR_IMAGES)  # die App hat dazu kein Bild
+
+
 if __name__ == "__main__":
     unittest.main()

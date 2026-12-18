@@ -39,6 +39,11 @@ ERROR_TEXTS: dict[str, dict[str, Any]] = json.loads(
     (Path(__file__).parent / "error_names.json").read_text(encoding="utf-8"))
 
 
+ERROR_IMAGE_DIR = Path(__file__).parent / "error_images"
+# Erklaergrafiken der App: resources/image/light/warn_<Code>.png (auf 320 px verkleinert)
+ERROR_IMAGES: set[int] = {int(p.stem) for p in ERROR_IMAGE_DIR.glob("*.png") if p.stem.isdigit()}
+
+
 def error_text(code: Any, lang: str = "de") -> dict[str, Any]:
     """Anzeigetexte zu einem Fehlercode: title (App-Name oder Ersatz), desc, known.
 
@@ -827,6 +832,7 @@ class Device:
             "error": ERROR_NAMES.get(error_code) if error_code else None,
             "error_title": error_text(error_code)["title"],
             "error_desc": error_text(error_code)["desc"],
+            "error_image": f"api/error_image/{error_code}" if error_code in ERROR_IMAGES else None,
             "battery": self.get("BATTERY_LEVEL"),
             "charging": self.get("CHARGING_STATUS"),
             "cleaned_area": self.get("CLEANED_AREA"),
