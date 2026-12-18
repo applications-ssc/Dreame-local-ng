@@ -265,6 +265,7 @@ def map_markers(raw: bytes, info: dict, origin, grid: int, height: int) -> dict:
             out["furniture"].append({
                 "px": px, "py": py, "w": float(f[3]) / grid, "h": float(f[4]) / grid,
                 "a": float(f[9]), "type": int(f[2]),
+                "rw": float(f[3]), "rh": float(f[4]),
             })
         except (TypeError, ValueError, IndexError):
             continue
