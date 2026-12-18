@@ -32,6 +32,31 @@ def _rev(d: dict[str, int]) -> dict[int, str]:
 
 STATE_NAMES = _rev(STATES)
 ERROR_NAMES = _rev(ERRORS)
+
+# Klartexte der MOVA-Home-App (Plugin mova.vacuum.r9540h, DE/EN) je Fehlercode,
+# erzeugt mit tools/gen_error_names.py aus der APK-Analyse.
+ERROR_TEXTS: dict[str, dict[str, Any]] = json.loads(
+    (Path(__file__).parent / "error_names.json").read_text(encoding="utf-8"))
+
+
+ERROR_IMAGE_DIR = Path(__file__).parent / "error_images"
+# Erklaergrafiken der App: resources/image/light/warn_<Code>.png (auf 320 px verkleinert)
+ERROR_IMAGES: set[int] = {int(p.stem) for p in ERROR_IMAGE_DIR.glob("*.png") if p.stem.isdigit()}
+
+
+def error_text(code: Any, lang: str = "de") -> dict[str, Any]:
+    """Anzeigetexte zu einem Fehlercode: title (App-Name oder Ersatz), desc, known.
+
+    Ohne App-Eintrag wird die technische Bezeichnung als Ersatz genannt, damit
+    nichts verschluckt wird (known=False)."""
+    if code in (None, 0):
+        return {"title": None, "desc": None, "known": False}
+    e = ERROR_TEXTS.get(str(code))
+    if e and e.get(lang):
+        return {"title": e[lang], "desc": e.get(f"desc_{lang}"), "known": True}
+    tech = ERROR_NAMES.get(code)
+    title = f"Unbekannte Meldung ({tech})" if tech else "Unbekannte Meldung"
+    return {"title": title, "desc": None, "known": False}
 SUCTION_NAMES = _rev(SUCTION)
 WATER_NAMES = _rev(WATER)
 MODE_NAMES = _rev(MODE)
@@ -805,6 +830,9 @@ class Device:
             "ha_state": HA_STATE.get(state_name, "idle"),
             "error_code": error_code,
             "error": ERROR_NAMES.get(error_code) if error_code else None,
+            "error_title": error_text(error_code)["title"],
+            "error_desc": error_text(error_code)["desc"],
+            "error_image": f"api/error_image/{error_code}" if error_code in ERROR_IMAGES else None,
             "battery": self.get("BATTERY_LEVEL"),
             "charging": self.get("CHARGING_STATUS"),
             "cleaned_area": self.get("CLEANED_AREA"),
