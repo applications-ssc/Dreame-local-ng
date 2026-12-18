@@ -1,4 +1,4 @@
-"""Moebel: Grundflaeche wird um den einfachen Winkel gedreht; Karomuster."""
+"""Moebel: Tiefe liegt in Richtung des Winkels (rotate(90 - a)); Karomuster."""
 from pathlib import Path
 import unittest
 
@@ -6,9 +6,10 @@ SRC = (Path(__file__).resolve().parents[1] / "dreame_local" / "app" / "web.py").
 
 
 class FurnitureUiTests(unittest.TestCase):
-    def test_rotation_is_single_angle(self):
-        self.assertIn("rotate('+f.a+')", SRC)
+    def test_rotation_depth_follows_angle(self):
+        self.assertIn("rotate('+(90-f.a)+')", SRC)
         self.assertNotIn("rotate('+(2*f.a)+')", SRC)
+        self.assertNotIn("rotate('+f.a+')", SRC)
 
     def test_checker_pattern_for_furniture(self):
         self.assertIn('<pattern id="furnChk"', SRC)
