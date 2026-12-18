@@ -8,6 +8,7 @@ bytes.translate / find / Slice-Zuweisung (C-Geschwindigkeit).
 from __future__ import annotations
 
 import binascii
+import math
 import struct
 import zlib
 
@@ -208,6 +209,20 @@ def _pt(x, y, origin, grid, height):
     return (x - origin[0]) / grid, height - 1 - (y - origin[1]) / grid
 
 
+def _furniture_center(x, y, w, h, angle):
+    """Mittelpunkt der gedrehten Moebel-Grundflaeche in Kartenkoordinaten (mm, y nach oben).
+
+    Gespeichert ist (x, y) fuer die ungedrehte Flaeche w x h (Mitte). Die Flaeche wird um
+    90 - Winkel (gegen den Uhrzeigersinn) um ihre obere linke Ecke gedreht; bei 90 Grad bleibt
+    alles unveraendert. Angepasst an eine echte Karte (Winkel 0: Mitte liegt ca. (w+h)/2 hoeher als
+    gespeichert; Winkel 90: Position stimmt); alles andere ist Annahme.
+    """
+    t = math.radians(90.0 - angle)
+    c, s = math.cos(t), math.sin(t)
+    vx, vy = w / 2.0, -h / 2.0
+    return (x - w / 2.0 + vx * c - vy * s, y + h / 2.0 + vx * s + vy * c)
+
+
 def map_markers(raw: bytes, info: dict, origin, grid: int, height: int) -> dict:
     """Marker einer Karte in Bildpixeln (y von oben), wie sie Tasshack liest.
 
@@ -261,7 +276,8 @@ def map_markers(raw: bytes, info: dict, origin, grid: int, height: int) -> dict:
         try:
             if len(f) < 10 or int(f[2]) < 0:
                 continue
-            px, py = _pt(float(f[6]), float(f[7]), origin, grid, height)
+            fx, fy = _furniture_center(float(f[6]), float(f[7]), float(f[3]), float(f[4]), float(f[9]))
+            px, py = _pt(fx, fy, origin, grid, height)
             out["furniture"].append({
                 "px": px, "py": py, "w": float(f[3]) / grid, "h": float(f[4]) / grid,
                 "a": float(f[9]), "type": int(f[2]),
