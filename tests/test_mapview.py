@@ -162,3 +162,12 @@ class MapMarkerRealFormatTests(unittest.TestCase):
         self.assertEqual(len(m["furniture"]), 1)
         self.assertEqual((m["furniture"][0]["w"], m["furniture"][0]["h"], m["furniture"][0]["a"]), (15.0, 47.0, 90.0))
         self.assertEqual(len(m["points"]), 1)
+
+    def test_furniture_center_real_angles(self):
+        from mapview import _furniture_center
+        # Winkel 90: unveraendert
+        self.assertEqual(_furniture_center(10525.0, 20275.0, 750, 2350, 90.0), (10525.0, 20275.0))
+        # Winkel 0 (1500 x 2000): Mitte (7925, 21675), also (w+h)/2 hoeher als gespeichert
+        x, y = _furniture_center(7675.0, 19925.0, 1500, 2000, 0.0)
+        self.assertAlmostEqual(x, 7925.0)
+        self.assertAlmostEqual(y, 21675.0)

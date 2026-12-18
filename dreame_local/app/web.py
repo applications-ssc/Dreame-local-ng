@@ -1154,9 +1154,10 @@ function drawMarkers(){
       // Belegt an einer echten Karte (funiture_info [.., breite, tiefe, .., x, y, .., winkel]):
       // Die Tiefe (f.h) liegt in Richtung des Winkels (Weltkoordinaten, y nach oben), die Breite
       // quer dazu. Winkel 90 = Tiefe entlang y (Hochformat, keine Drehung), Winkel 0 = Tiefe
-      // entlang x (Querformat). In Bildkoordinaten (y nach unten) ergibt das rotate(90 - Winkel).
+      // entlang x (Querformat). Gedreht wird gegen den Uhrzeigersinn um 90 - Winkel, in SVG rotate(Winkel - 90);
+      // die Position wird in mapview._furniture_center fuer diese Drehung um die obere linke Ecke angepasst.
       // Drehrichtung bei Winkeln ausser 0/90/180/270 ist Annahme.
-      const g=svg('g',{class:'mk-furn',transform:'translate('+f.px+' '+f.py+') rotate('+(90-f.a)+')'});
+      const g=svg('g',{class:'mk-furn',transform:'translate('+f.px+' '+f.py+') rotate('+(f.a-90)+')'});
       const w=Math.max(f.w,4*U),h=Math.max(f.h,4*U),rx=Math.min(3*U,w/4,h/4);
       g.append(svg('rect',{x:-w/2,y:-h/2,width:w,height:h,rx}),svg('rect',{class:'chk',x:-w/2,y:-h/2,width:w,height:h,rx}));
       const t=svg('title',{});t.textContent='Möbel (Typ '+f.type+', '+f.rw+' x '+f.rh+' mm, '+f.a+'°)';g.append(t);kids.push(g);
