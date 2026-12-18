@@ -1151,11 +1151,12 @@ function drawMarkers(){
       const t=svg('title',{});t.textContent='Teppich';g.append(t);kids.push(g);
     });
     (m.furniture||[]).forEach(f=>{
-      // Breite/Hoehe (f.w x f.h) sind die ungedrehten Masse; der Winkel f.a dreht die ganze
-      // Grundflaeche um den Mittelpunkt (nur 1 x Winkel). Tasshack (map.py, render_furniture)
-      // staucht das um f.a gedrehte Symbol auf Breite x Hoehe und dreht es um -2*f.a zurueck;
-      // bei 90 Grad bleibt der Rahmen dadurch im Hochformat statt ins Querformat zu kippen.
-      const g=svg('g',{class:'mk-furn',transform:'translate('+f.px+' '+f.py+') rotate('+f.a+')'});
+      // Belegt an einer echten Karte (funiture_info [.., breite, tiefe, .., x, y, .., winkel]):
+      // Die Tiefe (f.h) liegt in Richtung des Winkels (Weltkoordinaten, y nach oben), die Breite
+      // quer dazu. Winkel 90 = Tiefe entlang y (Hochformat, keine Drehung), Winkel 0 = Tiefe
+      // entlang x (Querformat). In Bildkoordinaten (y nach unten) ergibt das rotate(90 - Winkel).
+      // Drehrichtung bei Winkeln ausser 0/90/180/270 ist Annahme.
+      const g=svg('g',{class:'mk-furn',transform:'translate('+f.px+' '+f.py+') rotate('+(90-f.a)+')'});
       const w=Math.max(f.w,4*U),h=Math.max(f.h,4*U),rx=Math.min(3*U,w/4,h/4);
       g.append(svg('rect',{x:-w/2,y:-h/2,width:w,height:h,rx}),svg('rect',{class:'chk',x:-w/2,y:-h/2,width:w,height:h,rx}));
       const t=svg('title',{});t.textContent='Möbel (Typ '+f.type+', '+f.rw+' x '+f.rh+' mm, '+f.a+'°)';g.append(t);kids.push(g);
