@@ -464,9 +464,9 @@ function applyState(s,failed){
   const bar=$('battBar');bar.firstElementChild.style.width=(b!=null?Math.max(0,Math.min(100,b)):0)+'%';
   bar.dataset.low=b!=null&&b<20;
   if(b!=null)bar.setAttribute('aria-valuenow',b);else bar.removeAttribute('aria-valuenow');
-  const err=s.error;
+  const err=s.error_title||s.error;
   $('errAlert').hidden=!err;
-  if(err){const t=$('errText');t.replaceChildren();const st=document.createElement('strong');st.textContent='Fehler: ';t.append(st,err+(s.error_code!=null?' (Code '+s.error_code+')':''))}
+  if(err){const t=$('errText');t.replaceChildren();const st=document.createElement('strong');st.textContent='Fehler: ';t.append(st,err+(s.error_code!=null?' (Code '+s.error_code+')':''));if(s.error_desc){t.append(document.createElement('br'),s.error_desc)}}
   $('area').textContent=fmt(s.cleaned_area,' m²');
   $('time').textContent=s.cleaning_time!=null ? s.cleaning_time+' min' : '–';
   $('fw').textContent=s.ver||'–';

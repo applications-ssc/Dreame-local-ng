@@ -237,7 +237,7 @@ class HaBridge:
         values = {
             "battery": s.get("battery"),
             "state_text": s.get("state"),
-            "error": s.get("error") or "kein Fehler",
+            "error": s.get("error_title") or s.get("error") or "kein Fehler",
             "area": s.get("cleaned_area"),
             "time": s.get("cleaning_time"),
             "suction": s.get("suction"),

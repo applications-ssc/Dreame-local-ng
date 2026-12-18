@@ -1,0 +1,812 @@
+{
+ "1": {
+  "de": "Räder hängen im Leeren",
+  "desc_de": "Bewegen Sie den Roboter an eine neue Position und setzen Sie die Aufgabe fort.",
+  "en": "Wheels suspended.",
+  "desc_en": "Move robot to a new position and resume the task.",
+  "key": "warn_wheelTitle"
+ },
+ "2": {
+  "de": "Klippensensor-Fehler",
+  "desc_de": "Bitte reinigen Sie den Klippensensor und entfernen Sie das Gerät vor der Reinigung vom den Stufen.",
+  "en": "Cliff sensor error",
+  "desc_en": "Please wipe the cliff sensor and resume cleaning away from edges.",
+  "key": "warn_cliffSensorTitle"
+ },
+ "3": {
+  "de": "Kollisionssensor klemmt",
+  "desc_de": "Bitte reinigen und vorsichtig auf den Kollisionssensor klopfen.",
+  "en": "Bumper is stuck.",
+  "desc_en": "Please clean and gently tap the bumper.",
+  "key": "warn_collisionSensorStuckTitle"
+ },
+ "4": {
+  "de": "Roboter ist gekippt",
+  "desc_de": "Bitte stellen Sie den Roboter auf eine ebene Fläche und starten Sie erneut.",
+  "en": "Robot is tilted.",
+  "desc_en": "Please move robot to a level surface and start again.",
+  "key": "warn_hosTiltTitle"
+ },
+ "5": {
+  "de": "Kollisionssensor klemmt",
+  "desc_de": "Bitte reinigen und vorsichtig auf den Kollisionssensor klopfen.",
+  "en": "Bumper is stuck.",
+  "desc_en": "Please clean and gently tap the bumper.",
+  "key": "warn_collisionSensorStuckTitle"
+ },
+ "6": {
+  "de": "Räder hängen im Leeren",
+  "desc_de": "Bewegen Sie den Roboter an eine neue Position und setzen Sie die Aufgabe fort.",
+  "en": "Wheels suspended.",
+  "desc_en": "Move robot to a new position and resume the task.",
+  "key": "warn_wheelTitle"
+ },
+ "7": {
+  "de": "Interner Fehler (-7)",
+  "desc_de": "Bitte versuchen Sie den Roboter neu zu starten.",
+  "en": "Internal Error (-7)",
+  "desc_en": "Please try restarting robot.",
+  "key": "warn_internalErrorTitle"
+ },
+ "8": {
+  "de": "Staubbehälter nicht installiert",
+  "desc_de": "Bitte installieren Sie den Staubbehälter und den Filter.",
+  "en": "Dust box not installed.",
+  "desc_en": "Please install the dust box and filter.",
+  "key": "warn_dustBoxUninstallTitle"
+ },
+ "11": {
+  "de": "Der Filter ist möglicherweise nass oder verstopft.",
+  "desc_de": "Bitte prüfen Sie, ob der Filter getrocknet ist oder gereinigt werden muss.",
+  "en": "Filter may be wet or blocked.",
+  "desc_en": "Please check if the filter is dry or needs cleaning.",
+  "key": "warn_meshPlugTitle"
+ },
+ "12": {
+  "de": "Die Hauptbürste ist möglicherweise verheddert.",
+  "desc_de": "Entfernen und reinigen Sie die Hauptbürste.",
+  "en": "Main brush may be tangled.",
+  "desc_en": "Please remove the main brush and clean it.",
+  "key": "warn_mainBrushTitle"
+ },
+ "13": {
+  "de": "Die Seitenbürste ist möglicherweise verheddert.",
+  "desc_de": "Entfernen und reinigen Sie die Seitenbürste.",
+  "en": "Side brush may be tangled.",
+  "desc_en": "Please remove the side brush and clean it.",
+  "key": "warn_sideBrushTitle"
+ },
+ "14": {
+  "de": "Der Filter ist möglicherweise nass oder verstopft.",
+  "desc_de": "Bitte prüfen Sie, ob der Filter getrocknet ist oder gereinigt werden muss.",
+  "en": "Filter may be wet or blocked.",
+  "desc_en": "Please check if the filter is dry or needs cleaning.",
+  "key": "warn_meshPlugTitle"
+ },
+ "15": {
+  "de": "Der Roboter ist möglicherweise festgefahren, oder die Haupträder sind verheddert.",
+  "desc_de": "Überprüfen Sie, ob die Räder durch einen Fremdkörper blockiert sind und setzen Sie den Roboter an einen anderen Ort.",
+  "en": "Robot may be stuck, or the main wheels may be tangled.",
+  "desc_en": "Check the main wheels for any stuck objects and move robot to a new position.",
+  "key": "warn_mayStuckTitle"
+ },
+ "16": {
+  "de": "Der Roboter ist möglicherweise festgefahren, oder die Haupträder sind verheddert.",
+  "desc_de": "Überprüfen Sie, ob die Räder durch einen Fremdkörper blockiert sind und setzen Sie den Roboter an einen anderen Ort.",
+  "en": "Robot may be stuck, or the main wheels may be tangled.",
+  "desc_en": "Check the main wheels for any stuck objects and move robot to a new position.",
+  "key": "warn_mayStuckTitle"
+ },
+ "17": {
+  "de": "Der Roboter steckt fest",
+  "desc_de": "Bitte entfernen Sie Hindernisse um den Roboter herum.",
+  "en": "Robot is stuck",
+  "desc_en": "Please clear obstacles around robot.",
+  "key": "warn_hostStuckTitle"
+ },
+ "18": {
+  "de": "Der Roboter steckt fest",
+  "desc_de": "Bitte entfernen Sie Hindernisse um den Roboter herum.",
+  "en": "Robot is stuck",
+  "desc_en": "Please clear obstacles around robot.",
+  "key": "warn_hostStuckTitle"
+ },
+ "20": {
+  "de": "Niedriger Akkustand",
+  "desc_de": "Akkustand ist zu niedrig. Bitte aufladen.",
+  "en": "Low battery",
+  "desc_en": "Battery level is too low. Please charge.",
+  "key": "warn_lowPowerTitle"
+ },
+ "21": {
+  "de": "Ladefehler",
+  "desc_de": "Ladefehler. Bitte versuchen Sie, die Ladekontaktfläche zu reinigen.",
+  "en": "Charging error",
+  "desc_en": "Charging error. Please clean the charging contacts.",
+  "key": "warn_chargeTitle"
+ },
+ "23": {
+  "de": "Interner Fehler (-23)",
+  "desc_de": "Bitte versuchen Sie den Roboter neu zu starten.",
+  "en": "Internal Error (-23)",
+  "desc_en": "Please try restarting robot.",
+  "key": "warn_internalErrorTitle"
+ },
+ "24": {
+  "de": "Fehler des visuellen Sensors",
+  "desc_de": "Bitte reinigen Sie den visuellen Sensor.",
+  "en": "Visual sensor error",
+  "desc_en": "Please clean the visual sensor.",
+  "key": "warn_visualSensorTitle"
+ },
+ "25": {
+  "de": "Interner Fehler (-25)",
+  "desc_de": "Bitte versuchen Sie den Roboter neu zu starten.",
+  "en": "Internal Error (-25)",
+  "desc_en": "Please try restarting robot.",
+  "key": "warn_internalErrorTitle"
+ },
+ "26": {
+  "de": "Fehler des optischen Sensors",
+  "desc_de": "Wischen Sie den optischen Sensor ab und starten Sie den Roboter neu.",
+  "en": "Optical sensor error",
+  "desc_en": "Please wipe the optical sensor and restart robot.",
+  "key": "warn_flowSensorTitle"
+ },
+ "28": {
+  "de": "Die Basisstation ist nicht eingeschaltet",
+  "desc_de": "Die Basisstation ist nicht eingeschaltet. Bitte prüfen Sie, ob das Netzkabel richtig eingesteckt ist.",
+  "en": "Dock is not powered on.",
+  "desc_en": "Dock is not powered on. Please make sure the power cord is properly plugged in.",
+  "key": "warn_noPowerTitle"
+ },
+ "29": {
+  "de": "Akkufehler",
+  "desc_de": "Bitte warten Sie, bis die Akkutemperatur wieder normal ist.",
+  "en": "Battery error",
+  "desc_en": "Please wait until the battery temperature is normal.",
+  "key": "warn_batteryTitle"
+ },
+ "30": {
+  "de": "Fehlfunktion des Gebläses.",
+  "desc_de": "Bitte starten Sie die Aufgabe neu.",
+  "en": "Fan malfunction.",
+  "desc_en": "Please restart the task.",
+  "key": "waio22"
+ },
+ "31": {
+  "de": "Der Roboter ist möglicherweise festgefahren, oder die Haupträder sind verheddert.",
+  "desc_de": "Überprüfen Sie, ob die Räder durch einen Fremdkörper blockiert sind und setzen Sie den Roboter an einen anderen Ort.",
+  "en": "Robot may be stuck, or the main wheels may be tangled.",
+  "desc_en": "Check the main wheels for any stuck objects and move robot to a new position.",
+  "key": "warn_mayStuckTitle"
+ },
+ "32": {
+  "de": "Der Roboter ist möglicherweise festgefahren, oder die Haupträder sind verheddert.",
+  "desc_de": "Überprüfen Sie, ob die Räder durch einen Fremdkörper blockiert sind und setzen Sie den Roboter an einen anderen Ort.",
+  "en": "Robot may be stuck, or the main wheels may be tangled.",
+  "desc_en": "Check the main wheels for any stuck objects and move robot to a new position.",
+  "key": "warn_mayStuckTitle"
+ },
+ "33": {
+  "de": "Interner Fehler (-33)",
+  "desc_de": "Bitte versuchen Sie den Roboter neu zu starten.",
+  "en": "Internal Error (-33)",
+  "desc_en": "Please try restarting robot.",
+  "key": "warn_internalErrorTitle"
+ },
+ "34": {
+  "de": "Interner Fehler (-34)",
+  "desc_de": "Bitte versuchen Sie den Roboter neu zu starten.",
+  "en": "Internal Error (-34)",
+  "desc_en": "Please try restarting robot.",
+  "key": "warn_internalErrorTitle"
+ },
+ "35": {
+  "de": "Interner Fehler (-35)",
+  "desc_de": "Bitte versuchen Sie den Roboter neu zu starten.",
+  "en": "Internal Error (-35)",
+  "desc_en": "Please try restarting robot.",
+  "key": "warn_internalErrorTitle"
+ },
+ "36": {
+  "de": "Interner Fehler (-36)",
+  "desc_de": "Bitte versuchen Sie den Roboter neu zu starten.",
+  "en": "Internal Error (-36)",
+  "desc_en": "Please try restarting robot.",
+  "key": "warn_internalErrorTitle"
+ },
+ "37": {
+  "de": "Interner Fehler (-37)",
+  "desc_de": "Bitte versuchen Sie den Roboter neu zu starten.",
+  "en": "Internal Error (-37)",
+  "desc_en": "Please try restarting robot.",
+  "key": "warn_internalErrorTitle"
+ },
+ "38": {
+  "de": "Interner Fehler (-38)",
+  "desc_de": "Bitte versuchen Sie den Roboter neu zu starten.",
+  "en": "Internal Error (-38)",
+  "desc_en": "Please try restarting robot.",
+  "key": "warn_internalErrorTitle"
+ },
+ "39": {
+  "de": "Interner Fehler (-39)",
+  "desc_de": "Bitte versuchen Sie den Roboter neu zu starten.",
+  "en": "Internal Error (-39)",
+  "desc_en": "Please try restarting robot.",
+  "key": "warn_internalErrorTitle"
+ },
+ "40": {
+  "de": "Interner Fehler (-40)",
+  "desc_de": "Bitte versuchen Sie den Roboter neu zu starten.",
+  "en": "Internal Error (-40)",
+  "desc_en": "Please try restarting robot.",
+  "key": "warn_internalErrorTitle"
+ },
+ "41": {
+  "de": "Starkes Magnetfeld erkannt",
+  "desc_de": "Starkes Magnetfeld erkannt. Bitte starten Sie den Roboter entfernt von der virtuellen Wand.",
+  "en": "Strong magnetic field detected.",
+  "desc_en": "Strong magnetic field detected. Please move robot away from the virtual wall before starting.",
+  "key": "warn_magneticTitle"
+ },
+ "42": {
+  "de": "Bitte überprüfen Sie das Waschbrett und reinigen Sie eventuelle Ablagerungen.",
+  "en": "Please check the washboard and clean any scale.",
+  "key": "word1611"
+ },
+ "47": {
+  "de": "Routenwarnung",
+  "desc_de": "Die Reinigungsroute ist blockiert. Rückkehr zur Basisstation.",
+  "en": "Route alert.",
+  "desc_en": "Cleaning path is blocked. Returning to the dock.",
+  "key": "warn_pathTitle"
+ },
+ "48": {
+  "de": "Fehler des Laserdistanzsensors",
+  "desc_de": "Bitte überprüfen Sie den LDS auf eventuelle Verunreinigungen.",
+  "en": "Laser distance sensor error",
+  "desc_en": "Please check the LDS for any debris.",
+  "key": "warn_laserSensorTitle"
+ },
+ "49": {
+  "de": "Laserdistanzsensor-Fehler in der Stoßstange",
+  "desc_de": "Bitte überprüfen Sie, ob die LDS-Stoßstange feststeckt.",
+  "en": "Laser distance sensor bumper error",
+  "desc_en": "Please check whether the LDS bumper is stuck.",
+  "key": "warn_laserCollisionTitle"
+ },
+ "51": {
+  "de": "Der Filter ist möglicherweise nass oder verstopft.",
+  "desc_de": "Bitte prüfen Sie, ob der Filter getrocknet ist oder gereinigt werden muss.",
+  "en": "Filter may be wet or blocked.",
+  "desc_en": "Please check if the filter is dry or needs cleaning.",
+  "key": "warn_meshPlugTitle"
+ },
+ "54": {
+  "de": "Kanten-Sensor-Fehler",
+  "desc_de": "Kanten-Sensor-Fehler. Bitte überprüfen und reinigen Sie den Sensor.",
+  "en": "Edge sensor error",
+  "desc_en": "Edge sensor error. Please check and clean it.",
+  "key": "warn_edgeSensorTitle"
+ },
+ "55": {
+  "de": "Bitte starten Sie den Roboter auf einer teppichfreien Fläche",
+  "desc_de": "Bitte starten Sie den Roboter auf einer teppichfreien Fläche",
+  "en": "Please start robot on a non-carpet area",
+  "desc_en": "Please start robot on a non-carpet area.",
+  "key": "warn_carpetTitle"
+ },
+ "56": {
+  "de": "Fehler des 3D-Hindernisvermeidungssensors",
+  "desc_de": "Bitte reinigen Sie den 3D-Hindernisvermeidungssensors",
+  "en": "3D obstacle avoidance sensor error",
+  "desc_en": "Please clean the 3D obstacle avoidance sensor.",
+  "key": "warn_3DSensorTitle"
+ },
+ "58": {
+  "de": "Teppichsensorfehler",
+  "desc_de": "Bitte Starten Sie den Roboter neu und versuchen Sie es erneut.",
+  "en": "Carpet sensor error",
+  "desc_en": "Please restart robot and try again.",
+  "key": "warn_ultrasonicSensorTitle"
+ },
+ "59": {
+  "de": "Sperrzone oder virtuelle Wand erkannt.",
+  "desc_de": "Sperrzone oder virtuelle Wand erkannt. Bitte den Saugroboter aus dem Bereich entfernen und neu starten.",
+  "en": "No-go zone or virtual wall detected.",
+  "desc_en": "No-go zone or virtual wall detected. Please move robot away from the area and restart.",
+  "key": "warn_virtualTitle"
+ },
+ "61": {
+  "de": "Der angegebene Bereich ist nicht erreichbar",
+  "desc_de": "Bitte vergewissern Sie sich, dass alle Türen geöffnet sind, und entfernen Sie alle Hindernisse auf der Route",
+  "en": "Unable to reach the specified area.",
+  "desc_en": "Please ensure all doors are open and clear any obstacles along the path.",
+  "key": "warn_unreachedTitle"
+ },
+ "62": {
+  "de": "Der angegebene Bereich ist nicht erreichbar",
+  "desc_de": "Bitte entfernen Sie die Sperrzonen/unpassierbaren Schwellen auf dem Pfad.",
+  "en": "Unable to reach the specified area.",
+  "desc_en": "Please remove the no-go zones/impassable thresholds on the path.",
+  "key": "warn_unreachedTitle"
+ },
+ "63": {
+  "de": "Die Reinigungsaufgabe wird aufgrund von Hindernissen ausgesetzt",
+  "desc_de": "Bitte vergewissern Sie sich, dass alle Türen geöffnet sind, und entfernen Sie alle Hindernisse rund um den Roboter.",
+  "en": "Cleaning task is paused due to obstacles.",
+  "desc_en": "Please make sure all doors are open and clear any obstacles around robot.",
+  "key": "warn_pathBlockedTitle"
+ },
+ "64": {
+  "de": "Die Reinigungsaufgabe wird aufgrund von Hindernissen ausgesetzt",
+  "desc_de": "Bitte entfernen Sie die Sperrzonen/unpassierbaren Schwellen auf der Karte oder entfernen Sie den Roboter aus dem Bereich.",
+  "en": "Cleaning task is paused due to obstacles.",
+  "desc_en": "Please remove the no-go zone/impassable threshold from the map or move robot out of the area.",
+  "key": "warn_pathBlockedTitle"
+ },
+ "65": {
+  "de": "Roboter in Sperrzone/unpassierbarer Schwelle",
+  "desc_de": "Bitte nehmen Sie den Roboter aus diesem Bereich.",
+  "en": "Robot in no-go zone/impassable threshold",
+  "desc_en": "Please move robot out of this area.",
+  "key": "word1101"
+ },
+ "68": {
+  "key": "removeWaterBoxTitle",
+  "de": "Entfernen Sie das Brett des Wischers.",
+  "en": "Remove the mop's board.",
+  "app_hidden": true,
+  "desc_de": "Die Reinigungsaufgabe ist abgeschlossen. Entfernen und reinigen Sie den Wischmopp umgehend.",
+  "desc_en": "The cleaning task is complete. Remove and clean the mop pad promptly."
+ },
+ "69": {
+  "de": "Die Mopp-Pads lösen sich",
+  "desc_de": "Die Mopp-Pads lösen sich. Setzen Sie sie vor der Wiederaufnahme der Aufgabe ein.",
+  "en": "Mop detached.",
+  "desc_en": "Mop detached. Please install it before resuming cleaning.",
+  "key": "warn_mopoffTitle"
+ },
+ "70": {
+  "key": "removeMopMessage",
+  "de": "Bitte stellen Sie sicher, dass der Wischbezug nicht installiert ist, bevor die Karte schnell erstellt wird.",
+  "en": "Please make sure the mop pad is not installed before fast mapping.",
+  "app_hidden": false
+ },
+ "71": {
+  "de": "Wischmopprollenfehler.",
+  "desc_de": "Achten Sie bitte auf Fremdkörper in der Nähe des Rollenmopps und der Moppabdeckung des Roboters.",
+  "en": "Roller mop error.",
+  "desc_en": "Please check for any debris near the robot's roller mop and mop cover.",
+  "key": "word2581"
+ },
+ "72": {
+  "de": "Wischmopprollenfehler.",
+  "desc_de": "Achten Sie bitte auf Fremdkörper in der Nähe des Rollenmopps und der Moppabdeckung des Roboters.",
+  "en": "Roller mop error.",
+  "desc_en": "Please check for any debris near the robot's roller mop and mop cover.",
+  "key": "word2581"
+ },
+ "74": {
+  "de": "Installation des Mopp-Pads fehlgeschlagen",
+  "desc_de": "Das Mopp-Pad konnte nicht installiert werden. Bitte manuell installieren.",
+  "en": "Mop installation failed.",
+  "desc_en": "Mop installation failed. Please install manually.",
+  "key": "warn_mopInstallFailedTitle"
+ },
+ "75": {
+  "de": "Akku schwach. Der Roboter wird bald abgeschaltet.",
+  "en": "Low battery. Robot will shut down soon.",
+  "key": "warn_LowBatteryTurnoff"
+ },
+ "76": {
+  "de": "Der Schmutzwasserbehälter des Roboters ist nicht installiert.",
+  "desc_de": "Bitte setzen Sie den Schmutzwasserbehälter des Roboters ein.",
+  "en": "Robot's used water box not installed.",
+  "desc_en": "Please install the robot's used water box.",
+  "key": "warn_dirtyTankUninstallTitle"
+ },
+ "78": {
+  "de": "Ausgeblendeter Bereich. Bitte bewegen Sie den Roboter in einen gültigen Bereich und versuchen Sie es erneut.",
+  "en": "Hidden area. Please move robot to a valid area and try again.",
+  "key": "warn_inHideAreaTitle"
+ },
+ "79": {
+  "de": "Anheben des LDS-Moduls fehlgeschlagen",
+  "desc_de": "Bitte entfernen Sie die Verunreinigungen rund um den LDS und bewegen Sie den Roboter in einen offenen Bereich, um die Aufgabe fortzusetzen.",
+  "en": "Failed to lift LDS module.",
+  "desc_en": "Please clear any debris around the LDS and move robot to an open area to resume the task.",
+  "key": "word543"
+ },
+ "80": {
+  "de": "Bewegen Sie den Roboter in einen offenen Bereich und starten Sie die Aufgabe erneut",
+  "desc_de": "LDS kann hier nicht zur Positionierung angehoben werden.",
+  "en": "Move robot to an open area and resume the task.",
+  "desc_en": "LDS cannot be raised here for positioning.",
+  "key": "word545"
+ },
+ "81": {
+  "de": "Bewegen Sie den Roboter in einen offenen Bereich und starten Sie die Aufgabe erneut",
+  "desc_de": "Bewegen Sie den Roboter in einen offenen Bereich und starten Sie die Aufgabe erneut",
+  "en": "Move robot to an open area and resume the task.",
+  "desc_en": "Move robot to an open area and resume the task.",
+  "key": "word545"
+ },
+ "82": {
+  "de": "Rutschiger Boden. Versuchen Sie es später erneut.",
+  "en": "Slippery floor. Please try again later.",
+  "key": "word432"
+ },
+ "85": {
+  "de": "Anweisungen zur Installation des Wischmopps",
+  "desc_de": "Schauen Sie sich das Video an, um sicherzustellen, dass der Wischmopp richtig installiert ist.",
+  "en": "Mop Installation Instructions",
+  "desc_en": "Please watch the video to check if the mop is installed properly.",
+  "key": "word644"
+ },
+ "86": {
+  "de": "Anormaler Wasserstand im Schmutzwasserbehälter des Roboters",
+  "desc_de": "Der Schmutzwasserbehälter des Roboters ist verschmutzt. Bitte reinigen Sie ihn umgehend.",
+  "en": "Abnormal water level in the robot's used water box",
+  "desc_en": "Robot's used water box is dirty. Please clean it promptly.",
+  "key": "warn_dirtyTankErrorTitle"
+ },
+ "88": {
+  "de": "Die Einziehbare Beine sind möglicherweise verheddert",
+  "desc_de": "Bitte prüfen Sie, ob sich die Hebefüße verheddert haben.",
+  "en": "Retractable legs may be tangled.",
+  "desc_en": "Please check if the retractable legs are tangled.",
+  "key": "word1067"
+ },
+ "89": {
+  "de": "Interner Fehler (-89)",
+  "desc_de": "Bitte versuchen Sie den Roboter neu zu starten.",
+  "en": "Internal Error (-89)",
+  "desc_en": "Please try restarting robot.",
+  "key": "warn_internalErrorTitle"
+ },
+ "90": {
+  "de": "Der Roboter steckt fest",
+  "desc_de": "Bitte entfernen Sie Hindernisse um den Roboter herum.",
+  "en": "Robot is stuck",
+  "desc_en": "Please clear obstacles around robot.",
+  "key": "warn_hostStuckTitle"
+ },
+ "91": {
+  "de": "Der Roboter steckt fest",
+  "desc_de": "Roboter steckt zwischen Tischen und Stühlen fest",
+  "en": "Robot is stuck",
+  "desc_en": "Robot is stuck among the tables and chairs.",
+  "key": "warn_hostStuckTitle"
+ },
+ "92": {
+  "de": "Der Roboter steckt fest",
+  "desc_de": "Roboter steckt im schmalen Durchgang fest",
+  "en": "Robot is stuck",
+  "desc_en": "Robot stuck in a narrow passage",
+  "key": "warn_hostStuckTitle"
+ },
+ "93": {
+  "de": "Der Roboter steckt fest",
+  "desc_de": "Roboter steckt an der Stufe/Schwelle fest",
+  "en": "Robot is stuck",
+  "desc_en": "Robot stuck at the step/threshold.",
+  "key": "warn_hostStuckTitle"
+ },
+ "94": {
+  "de": "Der Roboter steckt fest",
+  "desc_de": "Der Roboter steckt in einem Bereich mit geringer Durchfahrtshöhe fest.",
+  "en": "Robot is stuck",
+  "desc_en": "Robot stuck in a low-clearance area.",
+  "key": "warn_hostStuckTitle"
+ },
+ "95": {
+  "de": "Der Roboter steckt fest",
+  "desc_de": "Auf der Route wurden leicht sturzgefährdete Rampen erkannt.",
+  "en": "Robot is stuck",
+  "desc_en": "Easy-to-fall ramps detected on the path.",
+  "key": "warn_hostStuckTitle"
+ },
+ "96": {
+  "de": "Der Roboter steckt fest",
+  "desc_de": "Hindernisse auf der Route erkannt",
+  "en": "Robot is stuck",
+  "desc_en": "Obstacles detected on the path.",
+  "key": "warn_hostStuckTitle"
+ },
+ "97": {
+  "de": "Der Roboter steckt fest",
+  "desc_de": "Der Roboter hat Personen oder Haustiere auf dem Weg erkannt",
+  "en": "Robot is stuck",
+  "desc_en": "People or pets detected on the path.",
+  "key": "warn_hostStuckTitle"
+ },
+ "98": {
+  "de": "Der Roboter steckt fest",
+  "desc_de": "Der Roboter steckt durch Rutschen fest",
+  "en": "Robot is stuck",
+  "desc_en": "Robot stuck due to slipping.",
+  "key": "warn_hostStuckTitle"
+ },
+ "99": {
+  "de": "Der Roboter steckt fest",
+  "desc_de": "Roboter rutscht auf dem Teppich",
+  "en": "Robot is stuck",
+  "desc_en": "Robot slipping on the carpet.",
+  "key": "warn_hostStuckTitle"
+ },
+ "101": {
+  "de": "Der Staubbeutel ist voll oder der Luftkanal ist verstopft.",
+  "desc_de": "Der Staubbeutel ist voll oder der Luftkanal ist verstopft.",
+  "en": "Dust bag full or air duct blocked.",
+  "desc_en": "Dust bag full or air duct blocked.",
+  "key": "warn_dustBagFullTitle"
+ },
+ "102": {
+  "de": "Die Abdeckung der Auto-Entleerungsstation ist nicht geschlossen oder der Staubbeutel ist nicht installiert",
+  "desc_de": "Die Abdeckung der Auto-Entleerungsstation ist nicht geschlossen oder der Staubbeutel ist nicht installiert",
+  "en": "Auto-empty base cover not closed or dust bag not installed.",
+  "desc_en": "Auto-empty base cover not closed or dust bag not installed.",
+  "key": "warn_bucketCoverNotClosedTitle"
+ },
+ "103": {
+  "de": "Die Abdeckung der Auto-Entleerungsstation ist nicht geschlossen oder der Staubbeutel ist nicht installiert",
+  "desc_de": "Die Abdeckung der Auto-Entleerungsstation ist nicht geschlossen oder der Staubbeutel ist nicht installiert",
+  "en": "Auto-empty base cover not closed or dust bag not installed.",
+  "desc_en": "Auto-empty base cover not closed or dust bag not installed.",
+  "key": "warn_bucketCoverNotClosedTitle"
+ },
+ "104": {
+  "de": "Der Staubbeutel ist voll oder der Luftkanal ist verstopft.",
+  "desc_de": "Der Staubbeutel ist voll oder der Luftkanal ist verstopft.",
+  "en": "Dust bag full or air duct blocked.",
+  "desc_en": "Dust bag full or air duct blocked.",
+  "key": "warn_dustBagFullTitle"
+ },
+ "105": {
+  "de": "Der Frischwassertank ist nicht installiert",
+  "desc_de": "Der Frischwassertank ist nicht installiert. Bitte vor Gebrauch installieren.",
+  "en": "Clean water tank not installed.",
+  "desc_en": "Clean water tank not installed. Please install before use.",
+  "key": "warn_cleanTankUninstallTitle"
+ },
+ "106": {
+  "de": "Bitte überprüfen Sie den Schmutzwassertank",
+  "desc_de": "Der Schmutzwassertank ist voll oder nicht installiert.",
+  "en": "Please check the used water tank.",
+  "desc_en": "Used water tank full or not installed.",
+  "key": "warn_dirtyTankTitle"
+ },
+ "107": {
+  "de": "Niedriger Wasserstand im Frischwassertank.",
+  "desc_de": "Niedriger Wasserstand im Frischwassertank, bitte rechtzeitig mit Wasser füllen.",
+  "en": "Low water level in the clean water tank.",
+  "desc_en": "Low water level in the clean water tank. Please add water promptly.",
+  "key": "warn_InsufficientWaterTitle"
+ },
+ "108": {
+  "de": "Bitte überprüfen Sie den Schmutzwassertank",
+  "desc_de": "Der Schmutzwassertank ist voll oder nicht installiert.",
+  "en": "Please check the used water tank.",
+  "desc_en": "Used water tank full or not installed.",
+  "key": "warn_dirtyTankTitle"
+ },
+ "111": {
+  "de": "Das Waschbrett ist nicht richtig installiert",
+  "desc_de": "Bitte installieren Sie das Waschbrett.",
+  "en": "Washboard not installed properly.",
+  "desc_en": "Please install the washboard.",
+  "key": "warn_washDishUninstallTitle"
+ },
+ "112": {
+  "de": "Abnormaler Wasserstand im Waschbrett",
+  "desc_de": "Abnormaler Wasserstand im Waschbrett. Überprüfen Sie das Waschbrett und den Schmutzwassertank.",
+  "en": "Abnormal water level in the washboard",
+  "desc_en": "Abnormal water level in the washboard. Please check the washboard and the used water tank.",
+  "key": "warn_washDishTitle"
+ },
+ "114": {
+  "de": "Reinigen Sie Staubbehälter und Waschbrett",
+  "desc_de": "Aufgabe erledigt. Bitte reinigen Sie den Staubbehälter sowie das Waschbrett.",
+  "en": "Please clean dust box and washboard.",
+  "desc_en": "Task completed. Please clean the dust box and washboard.",
+  "key": "warn_cleanMopPadTitle"
+ },
+ "116": {
+  "de": "Bitte überprüfen Sie den Frischwassertank",
+  "desc_de": "Die Wassermenge im Frischwassertank ist nicht ausreichend, um diese Reinigungsaufgabe abzuschließen.",
+  "en": "Please check the clean water tank.",
+  "desc_en": "Not enough water in the clean water tank to complete the cleaning task.",
+  "key": "warn_cleanTankShortageTitle"
+ },
+ "117": {
+  "de": "Basisstation nicht eingeschaltet",
+  "desc_de": "Bitte überprüfen Sie, ob ein Stromausfall vorliegt oder ob der Netzschalter eingeschaltet ist.",
+  "en": "Dock not powered.",
+  "desc_en": "Please check if there is a power outage or if the power switch is turned on.",
+  "key": "warn_stationDisconnectionTitle"
+ },
+ "118": {
+  "de": "Der Wasserstand im Schmutzwassertank ist zu hoch",
+  "desc_de": "Bitte prüfen Sie, ob der Schmutzwassertank voll ist.",
+  "en": "Water level in the used water tank is too high.",
+  "desc_en": "Please check if the used water tank is full.",
+  "key": "warn_autoDirtyTankTitle"
+ },
+ "119": {
+  "de": "Der Wasserstand im Waschbrett ist zu hoch",
+  "desc_de": "Bitte reinigen Sie den Schmutzwassertank und das Waschbrett rechtzeitig.",
+  "en": "Water level in the washboard is too high.",
+  "desc_en": "Please clean the used water tank and washboard.",
+  "key": "warn_washDishAtuoTitle"
+ },
+ "120": {
+  "de": "Mopp-Pad ist nicht richtig angebracht",
+  "desc_de": "Überprüfen Sie, ob sich das Brett des Mopp-Pads in der Basisstation befindet, oder installieren Sie das Brett des Mopp-Pads manuell auf dem Roboter.",
+  "en": "Mop not in place.",
+  "desc_en": "Please check if the mop is in the dock, or install it manually on the robot.",
+  "key": "warn_mopNotInStationTitle"
+ },
+ "121": {
+  "de": "Prüfen Sie, ob der Staubbeutel voll ist.",
+  "desc_de": "Wenn der Staubbeutel voll ist, ersetzen Sie ihn bitte.",
+  "en": "Check if the dust bag is full.",
+  "desc_en": "If the dust bag is full, please replace it.",
+  "key": "warn_dustBagReplaceTitle"
+ },
+ "123": {
+  "key": "warn_moudlePlumbingTitle2",
+  "de": "Kein Wasser im Frischwasserbehälter der automatischen Wasserzufuhr- und Abflussvorrichtung.",
+  "en": "No water in the clean water tank of the automatic water supply and drainage device.",
+  "app_hidden": false
+ },
+ "124": {
+  "de": "Waschbrett funktioniert nicht mehr",
+  "desc_de": "Waschbrett funktioniert nicht mehr. Bitte überprüfen.",
+  "en": "Washboard stopped working.",
+  "desc_en": "Washboard stopped working. Please check.",
+  "key": "cleanPadStopWork"
+ },
+ "125": {
+  "de": "Abnormaler Wasserabfluss aus dem Schmutzwassertank",
+  "desc_de": "Fehler der Schmutzwasserpumpe. Bitte wenden Sie sich an den Kundendienst.",
+  "en": "Used water tank drainage error",
+  "desc_en": "Drain pump error. Please contact customer service.",
+  "key": "checkFail5"
+ },
+ "126": {
+  "de": "Mopp nicht erkannt.",
+  "desc_de": "Bitte installieren Sie ihn und setzen Sie die Aufgabe fort.",
+  "en": "Mop not detected.",
+  "desc_en": "Please install and continue the task.",
+  "key": "word1595"
+ },
+ "127": {
+  "de": "Fehler der Basisstation",
+  "desc_de": "Bitte überprüfen Sie die Basisstation und versuchen Sie die folgenden Schritte:",
+  "en": "Dock Error",
+  "desc_en": "Please check the dock and try the following steps:",
+  "key": "word2404"
+ },
+ "128": {
+  "de": "Wischmopphalterungsfehler in der Basisstation.",
+  "desc_de": "Wischmopphalterungsfehler in der Basisstation. Bitte prüfen Sie die Menge und Platzierung.",
+  "en": "Mop holder error in the dock.",
+  "desc_en": "Mop holder error in the dock. Please check the quantity and placement.",
+  "key": "word1654"
+ },
+ "129": {
+  "de": "Das Waschen des schmutzigen Mopps ist fehlgeschlagen.",
+  "desc_de": "Bitte überprüfen Sie die Basisstation und versuchen Sie die folgenden Schritte:",
+  "en": "Failed to wash dirty mop.",
+  "desc_en": "Please check the dock and try the following steps:",
+  "key": "word3156"
+ },
+ "200": {
+  "de": "Der Roboter steckt fest",
+  "desc_de": "Roboter rutscht im Vorhangbereich",
+  "en": "Robot is stuck",
+  "desc_en": "Robot slips near curtains.",
+  "key": "warn_hostStuckTitle"
+ },
+ "201": {
+  "de": "Der FlexMop hört auf, sich zu drehen",
+  "desc_de": "Bitte prüfen Sie, ob der FlexMop aufgehört hat, sich zu drehen",
+  "en": "FlexMop stopped rotating.",
+  "desc_en": "Please check if the edge mop stopped rotating.",
+  "key": "word1081"
+ },
+ "202": {
+  "de": "Der FlexMop hat sich gelöst.",
+  "desc_de": "Der FlexMop hat sich gelöst. Bitte installieren Sie ihn und setzen Sie danach die Aufgabe fort.",
+  "en": "Edge mop detached.",
+  "desc_en": "Edge mop detached. Please install it before resuming cleaning.",
+  "key": "word1086"
+ },
+ "203": {
+  "de": "Fehlfunktion des Fahrgestellliftes.",
+  "desc_de": "Bitte starten Sie die Aufgabe neu.",
+  "en": "Chassis lift malfunction.",
+  "desc_en": "Please restart the task.",
+  "key": "word1536"
+ },
+ "207": {
+  "de": "Interner Fehler (-207)",
+  "desc_de": "Bitte versuchen Sie den Roboter neu zu starten.",
+  "en": "Internal Error (-207)",
+  "desc_en": "Please try restarting robot.",
+  "key": "warn_internalErrorTitle"
+ },
+ "209": {
+  "de": "Wischmoppabdeckungsfehler.",
+  "desc_de": "Achten Sie bitte auf Fremdkörper in der Nähe des Rollenmopps und der Moppabdeckung des Roboters.",
+  "en": "Mop cover error.",
+  "desc_en": "Please check for any debris near the robot's roller mop and mop cover.",
+  "key": "word1741"
+ },
+ "210": {
+  "de": "Wischmopprollenfehler.",
+  "desc_de": "Achten Sie bitte auf Fremdkörper in der Nähe des Rollenmopps und der Moppabdeckung des Roboters.",
+  "en": "Roller mop error.",
+  "desc_en": "Please check for any debris near the robot's roller mop and mop cover.",
+  "key": "word1693"
+ },
+ "213": {
+  "de": "Niedriger Wasserstand im Frischwasserbehälter des Roboters.",
+  "desc_de": "Niedriger Wasserstand im Frischwasserbehälter des Roboters. Bitte füllen Sie ihn auf.",
+  "en": "Low water level in robot’s clean water box.",
+  "desc_en": "Low water level in robot’s clean water box. Please refill promptly.",
+  "key": "word1948"
+ },
+ "214": {
+  "de": "Der Schmutzwasserbehälter des Roboters ist voll. Bitte leeren Sie ihn umgehend aus.",
+  "desc_de": "Bitte entfernen Sie den Behälter und leeren Sie ihn. Alternativ können Sie den Roboter für die Mopp-Reinigung auf die Basisstation stellen (dabei wird auch das Schmutzwasser abgelassen).",
+  "en": "Robot's used water box is full. Please empty it promptly.",
+  "desc_en": "Please take out the box and empty it. Alternatively, you can move robot to the dock for mop-washing (this will also drain the used water).",
+  "key": "word1952"
+ },
+ "215": {
+  "de": "Mopp nicht installiert",
+  "desc_de": "Bitte vergewissern Sie sich, dass die Mopprolle ordnungsgemäß eingesetzt ist, bevor Sie die Aufgabe beginnen oder diese fortsetzen.",
+  "en": "Mop Not Installed",
+  "desc_en": "Please confirm the roller mop is properly installed before starting or resuming the task.",
+  "key": "word1946"
+ },
+ "218": {
+  "de": "Wischmopprollenfehler.",
+  "desc_de": "Achten Sie bitte auf Fremdkörper in der Nähe des Rollenmopps und der Moppabdeckung des Roboters.",
+  "en": "Roller mop error.",
+  "desc_en": "Please check for any debris near the robot's roller mop and mop cover.",
+  "key": "word1693"
+ },
+ "222": {
+  "de": "Auflockerungsrolle-Fehler",
+  "desc_de": "Auflockerungsrolle-Fehler. Bitte reinigen, ehe die Aufgabe fortgesetzt wird.",
+  "en": "Fluffing Roller Error",
+  "desc_en": "Fluffing roller error. Please clean before resuming the task.",
+  "key": "word2146"
+ },
+ "223": {
+  "de": "Wischmoppabdeckungsfehler.",
+  "desc_de": "Achten Sie bitte auf Fremdkörper in der Nähe des Rollenmopps und der Moppabdeckung des Roboters.",
+  "en": "Mop cover error.",
+  "desc_en": "Please check for any debris near the robot's roller mop and mop cover.",
+  "key": "word1741"
+ },
+ "226": {
+  "de": "Ein Hindernis blockiert den Roboter",
+  "desc_de": "Überprüfen Sie bitte, ob sich Hindernisse vor dem Roboter befinden und entfernen Sie diese.",
+  "en": "Robot blocked by obstacle",
+  "desc_en": "Please check for any obstacles in front of the robot and remove them.",
+  "key": "word2634"
+ },
+ "1000": {
+  "de": "Rückkehr zur Wiederaufladung fehlgeschlagen",
+  "desc_de": "Bitte prüfen Sie die Basisstation.",
+  "en": "Failed to return to charge.",
+  "desc_en": "Please check the dock.",
+  "key": "warn_rechargeFailTitle"
+ }
+}
