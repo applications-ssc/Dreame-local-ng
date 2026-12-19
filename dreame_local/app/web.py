@@ -325,6 +325,13 @@ const CHIP_ST={CHARGING:'Aufladen',SMART_CHARGING:'Aufladen',CHARGING_COMPLETED:
   ERROR:'Fehler',WASHING:'Wäscht Pads',DRYING:'Trocknet',AUTO_EMPTYING:'Leert Behälter',UPGRADING:'Update',RETURNING_TO_WASH:'Rückfahrt',
   ENTERING_DOCK:'Rückfahrt',LEAVING_DOCK:'Startet',UNKNOWN:'Unbekannt'};
 const ST_DE_MAP={};
+// Single Source of Truth fuer den Verbindungs-Indikator im Kopf: genau EIN Poller
+// (api/state) in der gemeinsamen Shell speist Pill, Akku- und Status-Chip auf
+// jeder Seite. Seiten-Skripte rufen setConn nicht selbst auf.
+poll(async()=>{
+  try{const s=await j('api/state?t='+Date.now());if(s.state===undefined)throw new Error('ungültige Antwort');setConn(s,false)}
+  catch(e){setConn(null,true)}
+},5000);
 """
 
 _SHELL = r"""<!doctype html>
@@ -483,7 +490,6 @@ let last={},fails=0;
 function fmt(v,u){return v!=null&&v!==''?v+u:'–'}
 function applyState(s,failed){
   $('home').classList.toggle('stale',!!failed);
-  setConn(s,failed);
   $('lostAlert').hidden=!failed;
   if(!s)return;
   $('ver').textContent=s.version?'v'+s.version:'';
@@ -1939,8 +1945,8 @@ applySelection();applyZoneUI();
 load(true);
 const poller=poll(()=>load(false),()=>pending?2000:5000,true);
 poll(async()=>{
-  try{const s=await j('api/state?t='+Date.now());robotState=s;setConn(s,false);setText($('ver'),s.version?'v'+s.version:'');put($('offlineAlert'),'hidden',!!s.online)}
-  catch(e){setConn(null,true)}
+  try{const s=await j('api/state?t='+Date.now());robotState=s;setText($('ver'),s.version?'v'+s.version:'');put($('offlineAlert'),'hidden',!!s.online)}
+  catch(e){}
 },5000);
 """
 
@@ -2054,7 +2060,6 @@ const nice=k=>{const t=String(k).toLowerCase().replace(/_/g,' ');return t.charAt
 const cell=(tag,text,cls,scope)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;if(scope)e.scope=scope;return e};
 function valText(v){return v==null||v===''?'–':typeof v==='object'?JSON.stringify(v):String(v)}
 function applyState(s,failed){
-  setConn(s,failed);
   if(!s)return;
   $('ver').textContent=s.version?'v'+s.version:'';
   const props=s.props||{},sig=JSON.stringify(props);
