@@ -768,7 +768,6 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
       <p>Legt eine Sicherung der aktuellen Karte an.</p></div>
     <div class="opt" id="mapMgmt"><label for="mapSel">Gespeicherte Karte</label>
       <select id="mapSel"></select>
-      <button type="button" class="btn" id="mapSelect">Karte wechseln</button>
       <button type="button" class="btn" id="mapSave">Aktuelle Karte speichern</button>
       <button type="button" class="btn" id="mapRename">Karte umbenennen</button>
       <span id="mapRotLabel">Karte drehen auf (gegen den Uhrzeigersinn)</span>
@@ -1794,7 +1793,7 @@ $('zoneClear').onclick=async()=>{
 };
 $('request').onclick=requestMap;
 $('backup').onclick=()=>post({action:'backup_map'},'Karte sichern');
-let mapItems=[];
+let mapItems=[],mapShown=null;
 function markRot(){
   const it=mapItems.find(x=>x.id===selMap());
   for(const b of document.querySelectorAll('[data-rot]'))b.setAttribute('aria-pressed',it&&it.angle===Number(b.dataset.rot)?'true':'false');
@@ -1813,13 +1812,10 @@ function fillMaps(m){
   }
   if(!sel.options.length){const o=document.createElement('option');o.value='';o.textContent='keine Kartenliste';sel.append(o)}
   else if(prev&&[...sel.options].some(o=>o.value===prev))sel.value=prev;
-  markRot();
+  mapShown=selMapNow();markRot();
 }
+const selMapNow=()=>Number($('mapSel').value)||null;
 const selMap=()=>Number($('mapSel').value)||null;
-$('mapSelect').onclick=async()=>{
-  const id=selMap();if(!id)return;
-  if(await ask({title:'Karte '+id+' wechseln?',body:['Der Roboter wählt diese gespeicherte Karte aus.'],confirm:'Wechseln'}))post({action:'select_map',map_id:id},'Karte wechseln');
-};
 $('mapSave').onclick=async()=>{
   if(await ask({title:'Aktuelle Karte speichern?',body:['Der Roboter legt die aktuelle Karte als gespeicherte Karte an (je nach Firmware höchstens 1 bis 4).'],confirm:'Speichern'}))post({action:'save_map'},'Karte speichern');
 };
@@ -1830,7 +1826,16 @@ $('mapRename').onclick=async()=>{
 };
 // Drehung: ein Knopf je Winkel (Gegenuhrzeigersinn). Bis zur Antwort des Roboters gesperrt.
 const rotBtns=[...document.querySelectorAll('[data-rot]')];
-$('mapSel').onchange=markRot;
+// Auswahl einer anderen gespeicherten Karte wechselt sofort (sm); bei Fehler zurueck zur bisherigen.
+$('mapSel').onchange=async()=>{
+  markRot();
+  const id=selMap(),sel=$('mapSel');
+  if(!id||id===mapShown)return;
+  const before=mapShown;sel.disabled=true;
+  const ok=await post({action:'select_map',map_id:id},'Karte wechseln');
+  sel.disabled=false;
+  if(ok)mapShown=id;else{mapShown=before;sel.value=before||'';markRot()}
+};
 for(const b of rotBtns){
   const angle=Number(b.dataset.rot);
   b.innerHTML=ICON('rot').replace('class="ic"','class="ic" style="transform:rotate('+(-angle)+'deg)"')+'<span>'+angle+'°</span>';
