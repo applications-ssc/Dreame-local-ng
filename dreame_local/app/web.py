@@ -79,6 +79,7 @@ _ICONS = {
     "rt-13": '<path d="M6.5 8v8M17.5 8v8M3.5 10v4M20.5 10v4M6.5 12h11"/>',
     "rt-14": '<rect x="3.5" y="8" width="17" height="9" rx="4"/><path d="M8 10.5v4M6 12.5h4M15.5 11.5h.01M17.5 13.5h.01"/>',
     "rt-15": '<path d="M3.5 18V8M3.5 14.5h17V18M20.5 14.5v-2a2 2 0 0 0-2-2H10v4.5"/><path d="M16 4.5a3 3 0 1 1-3 3 2.2 2.2 0 0 0 3-3z"/>',
+    "batt": '<rect x="2.5" y="8" width="16" height="8" rx="2"/><path d="M21 11v2M6 11v2M9.5 11v2"/>',
     "mk-dir": '<path d="M4 12h16M4 12l3-3M4 12l3 3M20 12l-3-3M20 12l-3 3"/>',
 }
 
@@ -137,6 +138,9 @@ ul{padding:0;list-style:none}
 .pill[data-s=online] .dot{background:var(--ok)}
 .pill[data-s=offline] .dot{background:var(--danger)}
 .pill[data-s=lost] .dot{background:var(--warn)}
+.pill.pill-info{gap:.4rem;font-variant-numeric:tabular-nums}
+.pill.pill-info .ic{width:1rem;height:1rem}
+.pill.pill-info[data-low=true]{color:var(--danger)}
 .icon-btn{display:inline-grid;place-items:center;width:2.5rem;height:2.5rem;border-radius:50%;border:1px solid transparent;background:transparent;color:var(--ink);cursor:pointer;transition:background-color .15s}
 .icon-btn:hover{background:var(--surface-2)}
 @media (min-width:44rem){
@@ -295,7 +299,16 @@ function setConn(s,failed){
   attr($('conn'),'data-s',k);
   setText($('connText'),{lost:'Add-on nicht erreichbar',online:'Roboter online',offline:'Roboter offline'}[k]);
   attr($('conn'),'title',s&&s.clients&&s.clients.length?s.clients.map(c=>c.client_id).join(', '):'keine MQTT-Clients');
+  const known=!failed&&s&&s.online&&s.state!==undefined;
+  const bc=$('battChip'),sc=$('stateChip');
+  if(bc){const b=s&&s.battery;bc.hidden=!(known&&b!=null);if(!bc.hidden){setText($('battChipText'),b+' %');attr(bc,'data-low',b<20);attr(bc,'title','Akkustand '+b+' %')}}
+  if(sc){sc.hidden=!known;if(known){const raw=s.state||'UNKNOWN';setText($('stateChipText'),CHIP_ST[raw]||(ST_DE_MAP[raw])||raw);attr(sc,'title',raw);attr(sc,'data-ha',s.ha_state||'')}}
 }
+const CHIP_ST={CHARGING:'Aufladen',SMART_CHARGING:'Aufladen',CHARGING_COMPLETED:'Voll geladen',IDLE:'Bereit',WAITING_FOR_TASK:'Wartet',PAUSED:'Pausiert',
+  SWEEPING:'Reinigen',MOPPING:'Reinigen',SWEEPING_AND_MOPPING:'Reinigen',SPOT_CLEANING:'Reinigen',SECOND_CLEANING:'Reinigen',RETURNING:'Rückfahrt',
+  ERROR:'Fehler',WASHING:'Wäscht Pads',DRYING:'Trocknet',AUTO_EMPTYING:'Leert Behälter',UPGRADING:'Update',RETURNING_TO_WASH:'Rückfahrt',
+  ENTERING_DOCK:'Rückfahrt',LEAVING_DOCK:'Startet',UNKNOWN:'Unbekannt'};
+const ST_DE_MAP={};
 """
 
 _SHELL = r"""<!doctype html>
@@ -318,6 +331,8 @@ _SHELL = r"""<!doctype html>
     <a href="diagnostics"@@CUR_DIAG@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-info"/></svg>Diagnose</a>
   </nav>
   @@HDR_EXTRA@@<span class="pill" id="conn" data-s="unknown" role="status"><span class="dot"></span><span id="connText">Verbinde …</span></span>
+  <span class="pill pill-info" id="battChip" hidden role="status"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-batt"/></svg><span id="battChipText">–</span></span>
+  <span class="pill pill-info" id="stateChip" hidden role="status"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-mk-bolt"/></svg><span id="stateChipText">–</span></span>
   <button type="button" class="icon-btn" id="theme" aria-label="Darstellung wechseln"></button>
 </header>
 @@BODY@@
