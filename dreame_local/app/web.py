@@ -15,12 +15,14 @@ from typing import Any
 from aiohttp import web
 
 import events
-from device import Device, ERROR_IMAGES, ERROR_IMAGE_DIR, MODE, SUCTION, WATER, list_archive, upload_root
+from device import (Device, ERROR_IMAGES, ERROR_IMAGE_DIR, MODE, SUCTION, WATER, WETNESS_MODELS, WETNESS_VALUES,
+                    list_archive, mode_values, upload_root)
 import backups
 import mapblob
 import obstacles
 import mapactions
 import roomattrs
+import shortcuts
 from mapview import floor_kinds, map_markers, path_points, render_png, robot_marker, room_bboxes
 
 log = logging.getLogger("web")
@@ -341,6 +343,7 @@ _SHELL = r"""<!doctype html>
   <nav class="nav" aria-label="Hauptnavigation">
     <a href="./"@@CUR_HOME@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-dock"/></svg>Übersicht</a>
     <a href="rooms"@@CUR_ROOMS@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-map"/></svg>Karte &amp; Räume</a>
+    <a href="shortcuts"@@CUR_SHORTCUTS@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-play"/></svg>Raumlisten</a>
     <a href="backups"@@CUR_BACKUPS@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-map"/></svg>Sicherungen</a>
     <a href="diagnostics"@@CUR_DIAG@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-info"/></svg>Diagnose</a>
   </nav>
@@ -367,6 +370,7 @@ def _build_page(title: str, body_class: str, current: str, css: str, body: str, 
         .replace("@@BODYCLASS@@", body_class)
         .replace("@@CUR_HOME@@", ' aria-current="page"' if current == "home" else "")
         .replace("@@CUR_ROOMS@@", ' aria-current="page"' if current == "rooms" else "")
+        .replace("@@CUR_SHORTCUTS@@", ' aria-current="page"' if current == "shortcuts" else "")
         .replace("@@CUR_BACKUPS@@", ' aria-current="page"' if current == "backups" else "")
         .replace("@@CUR_DIAG@@", ' aria-current="page"' if current == "diag" else "")
         .replace("@@HDR_EXTRA@@", header_extra)
@@ -2212,6 +2216,135 @@ _BACKUPS_JS = r"""
   });
 })();
 """
+_SC_CSS = r"""
+.wrap{max-width:62rem;margin:0 auto;padding:.5rem max(1rem,env(safe-area-inset-right)) 4rem max(1rem,env(safe-area-inset-left))}
+.wrap h1{font-size:1.125rem;font-weight:650;margin-bottom:.4rem}
+.wrap p.hint{color:var(--muted);font-size:.875rem;margin-bottom:1rem}
+.sc{display:grid;gap:.5rem;margin-bottom:.8rem}
+.sc-head{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center}
+.sc-head b{font-weight:650;font-size:1rem}
+.sc-head .id{color:var(--muted);font-size:.8rem}
+.sc-rooms{color:var(--muted);font-size:.875rem}
+.sc-actions{display:flex;flex-wrap:wrap;gap:.5rem}
+.sc-edit{display:grid;gap:.6rem}
+.sc-edit label{display:grid;gap:.2rem;font-size:.85rem}
+.sc-table{width:100%;border-collapse:collapse;font-size:.875rem}
+.sc-table th,.sc-table td{padding:.3rem .4rem;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+.sc-table select{max-width:9rem}
+.sc-table .mv button{padding:.1rem .45rem}
+.sc-note{font-size:.85rem;color:var(--muted)}
+"""
+_SC_BODY = r"""
+<main id="main" class="wrap">
+  <h1>Raumlisten (Kurzbefehle des Roboters)</h1>
+  <p class="hint">Benannte Raumlisten mit Saugstufe, Wasser, Wiederholungen und Modus je Raum. Sie liegen auf dem Roboter und erscheinen in Home Assistant über die Tasshack-Integration als Buttons und im Attribut <code>shortcuts</code>. Start in HA: Service <code>dreame_vacuum.vacuum_start_shortcut</code> mit der ID.</p>
+  <div id="scStatus" class="sc-note" aria-live="polite"></div>
+  <div id="scList"></div>
+  <p><button type="button" class="btn primary" id="scNew">Neue Raumliste</button> <button type="button" class="btn" id="scReload">Vom Roboter neu laden</button></p>
+  <section class="box sc-edit" id="scEdit" hidden aria-labelledby="scEditTitle">
+    <h2 id="scEditTitle">Raumliste bearbeiten</h2>
+    <label>Name (höchstens 20 Zeichen)<input id="scName" maxlength="20" autocomplete="off"></label>
+    <table class="sc-table"><thead><tr><th>Reihenfolge</th><th>Raum</th><th>Saugstufe</th><th>Wasser</th><th>Wdh.</th><th>Modus</th></tr></thead><tbody id="scRows"></tbody></table>
+    <p class="sc-note" id="scEditNote"></p>
+    <div class="sc-actions"><button type="button" class="btn primary" id="scSave">Speichern</button><button type="button" class="btn" id="scCancel">Abbrechen</button></div>
+  </section>
+</main>
+"""
+_SC_JS = r"""
+(function(){
+  let data=null,editing=null,rows=[];
+  const SUCTION={quiet:'Leise',standard:'Standard',strong:'Stark',turbo:'Turbo'};
+  const WATER={low:'Niedrig',medium:'Mittel',high:'Hoch'};
+  const MODE={sweeping:'Saugen',mopping:'Wischen',sweeping_and_mopping:'Saugen und Wischen',mopping_after_sweeping:'Erst saugen, dann wischen'};
+  const roomName=id=>{const r=(data.rooms||[]).find(x=>x.id===id);return r?r.name:'Raum '+id};
+  const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+  function sel(opts,labels,val){const s=document.createElement('select');for(const o of opts){const op=document.createElement('option');op.value=o;op.textContent=labels[o]||o;s.append(op)}if(val&&opts.includes(val))s.value=val;return s}
+  async function load(){
+    $('scStatus').textContent='Lade vom Roboter …';
+    try{data=await j('api/shortcuts')}catch(e){$('scStatus').textContent='Nicht erreichbar: '+e.message;return}
+    $('scStatus').textContent=data.ok?'':('Roboter nicht erreichbar: '+(data.error||'')+(data.cached?' (letzter gespeicherter Stand wird gezeigt)':''));
+    render();
+  }
+  function render(){
+    const list=$('scList');list.replaceChildren();
+    const items=(data&&data.items)||[];
+    if(!items.length)list.append(el('p','sc-note',data&&data.ok?'Noch keine Raumliste auf dem Roboter.':'Keine Raumlisten bekannt.'));
+    for(const it of items){
+      const box=el('section','box sc');
+      const head=el('div','sc-head');head.append(el('b',null,it.name||'(ohne Namen)'),el('span','id','ID '+it.id));box.append(head);
+      let txt;
+      if(it.detail_error)txt='Details nicht lesbar: '+it.detail_error;
+      else txt=it.rooms.map(r=>roomName(r.id)).join(' → ')||'keine Räume (andere Art von Kurzbefehl)';
+      box.append(el('div','sc-rooms',txt+(it.stages>1?' · '+it.stages+' Durchgänge':'')));
+      const act=el('div','sc-actions');
+      const go=el('button','btn','Starten');go.type='button';go.onclick=()=>run(it);
+      const ed=el('button','btn','Bearbeiten');ed.type='button';ed.disabled=!it.editable;ed.title=it.editable?'':'Dieser Kurzbefehl enthält Zonen, ganze Wohnung oder mehrere Durchgänge und wird hier nicht überschrieben.';ed.onclick=()=>edit(it);
+      const rn=el('button','btn','Umbenennen');rn.type='button';rn.onclick=()=>rename(it);
+      const del=el('button','btn danger','Löschen');del.type='button';del.onclick=()=>remove(it);
+      act.append(go,ed,rn,del);box.append(act);list.append(box);
+    }
+  }
+  async function act(body,label){
+    try{const r=await j('api/shortcuts/action',POST(body));if(r.ok===false)throw new Error(r.error||'abgelehnt');toast(label+': ok');return r}
+    catch(e){toast(label+' fehlgeschlagen.',e.message,'err');return null}
+  }
+  async function run(it){
+    const ok=await ask({title:'„'+it.name+'“ starten?',body:[it.rooms.map(r=>roomName(r.id)).join(', ')],confirm:'Reinigung starten'});
+    if(ok)act({action:'start',id:it.id},'Start');
+  }
+  async function rename(it){
+    const name=await ask({title:'Raumliste umbenennen',input:{label:'Neuer Name',value:it.name},confirm:'Umbenennen'});
+    if(name&&await act({action:'rename',id:it.id,name},'Umbenennen'))load();
+  }
+  async function remove(it){
+    const ok=await ask({title:'„'+it.name+'“ löschen?',body:['Die Raumliste wird auf dem Roboter gelöscht. Automationen in HA, die sie starten, laufen dann ins Leere.'],confirm:'Löschen',danger:true});
+    if(ok&&await act({action:'delete',id:it.id},'Löschen'))load();
+  }
+  function edit(it){
+    editing=it;
+    const pick=new Map((it?it.rooms:[]).map(r=>[r.id,r]));
+    const order=[...pick.keys()];
+    for(const r of data.rooms||[])if(!pick.has(r.id))order.push(r.id);
+    rows=order.map(id=>{const r=pick.get(id);return {id,on:!!r,suction:r&&r.suction||'standard',water:r&&r.water||'medium',times:r?r.times:1,mode:r&&r.mode||data.options.modes[0]}});
+    $('scName').value=it?it.name:'';
+    $('scEditTitle').textContent=it?'Raumliste bearbeiten':'Neue Raumliste';
+    $('scEditNote').textContent=(it&&it.extra)?'Zusatzwerte der vorhandenen Einträge bleiben erhalten.':'';
+    drawRows();$('scEdit').hidden=false;$('scName').focus();
+  }
+  function drawRows(){
+    const tb=$('scRows');tb.replaceChildren();
+    rows.forEach((r,i)=>{
+      const tr=document.createElement('tr');
+      const c0=el('td','mv');
+      const cb=document.createElement('input');cb.type='checkbox';cb.checked=r.on;cb.setAttribute('aria-label',roomName(r.id)+' aufnehmen');cb.onchange=()=>{r.on=cb.checked};
+      const up=el('button','btn','↑');up.type='button';up.setAttribute('aria-label','nach oben');up.onclick=()=>{if(i>0){[rows[i-1],rows[i]]=[rows[i],rows[i-1]];drawRows()}};
+      const dn=el('button','btn','↓');dn.type='button';dn.setAttribute('aria-label','nach unten');dn.onclick=()=>{if(i<rows.length-1){[rows[i+1],rows[i]]=[rows[i],rows[i+1]];drawRows()}};
+      c0.append(cb,' ',up,dn);tr.append(c0,el('td',null,roomName(r.id)));
+      const s=sel(data.options.suction,SUCTION,r.suction);s.onchange=()=>{r.suction=s.value};
+      const w=sel(data.options.water,WATER,r.water);w.onchange=()=>{r.water=w.value};
+      const t=sel(['1','2','3'],{},String(r.times));t.onchange=()=>{r.times=Number(t.value)};
+      const m=sel(data.options.modes,MODE,r.mode);m.onchange=()=>{r.mode=m.value};
+      for(const x of [s,w,t,m]){const td=document.createElement('td');td.append(x);tr.append(td)}
+      tb.append(tr);
+    });
+  }
+  $('scNew').onclick=()=>edit(null);
+  $('scReload').onclick=load;
+  $('scCancel').onclick=()=>{$('scEdit').hidden=true;editing=null};
+  $('scSave').onclick=async()=>{
+    const name=$('scName').value.trim();
+    const chosen=rows.filter(r=>r.on).map(r=>({id:r.id,suction:r.suction,water:r.water,times:r.times,mode:r.mode,
+      extra:(editing&&editing.rooms.find(x=>x.id===r.id)||{}).extra}));
+    if(!name){toast('Name fehlt',null,'warn');return}
+    if(!chosen.length){toast('Keine Räume ausgewählt',null,'warn');return}
+    const r=await act({action:'save',id:editing?editing.id:null,name,rooms:chosen},'Speichern');
+    if(r){$('scEdit').hidden=true;editing=null;load()}
+  };
+  load();
+})();
+"""
+SHORTCUTS_PAGE = _build_page("Raumlisten – Dreame Local", "shortcuts-page", "shortcuts", _SC_CSS, _SC_BODY, _SC_JS)
+
 BACKUPS_PAGE = _build_page("Sicherungen – Dreame Local", "backups-page", "backups", _BACKUPS_CSS, _BACKUPS_BODY, _BACKUPS_JS)
 
 DIAG_PAGE = _build_page("Diagnose &amp; Ereignisse – Dreame Local", "diag-page", "diag", _DIAG_CSS, _DIAG_BODY, _DIAG_JS)
@@ -2267,6 +2400,9 @@ class Web:
                 web.get("/api/mapcheck", self.mapcheck),
                 web.get("/rooms", self.rooms_page),
                 web.get("/diagnostics", self.diag_page),
+                web.get("/shortcuts", self.shortcuts_page),
+                web.get("/api/shortcuts", self.shortcuts_data),
+                web.post("/api/shortcuts/action", self.shortcuts_action),
                 web.get("/backups", self.backups_page),
                 web.get("/api/backups", self.backups_data),
                 web.get("/api/backup_image", self.backup_image),
@@ -2726,6 +2862,130 @@ class Web:
             },
             "slots_present": [slot for slot, _fr in self._frames(self.ALL_SLOTS)],
         })
+
+    # ------------------------------------------------------------ Raumlisten
+    def _sc_wetness(self) -> dict[str, int] | None:
+        return dict(WETNESS_VALUES) if self.dev.model in WETNESS_MODELS else None
+
+    def _sc_modes(self) -> dict[str, int]:
+        return mode_values(self.dev.model)
+
+    def _sc_snapshot_path(self) -> Path:
+        return self.data_dir / "shortcuts.json"
+
+    def _sc_load_snapshot(self) -> list[dict]:
+        try:
+            data = json.loads(self._sc_snapshot_path().read_text())
+            return data if isinstance(data, list) else []
+        except (OSError, ValueError):
+            return []
+
+    def _sc_save_snapshot(self, items: list[dict]) -> None:
+        """Kopie fuer die Anzeige ohne Roboter; die Wahrheit bleibt der Roboter."""
+        try:
+            self._sc_snapshot_path().write_text(json.dumps(items, ensure_ascii=False))
+        except OSError as exc:
+            log.warning("Raumlisten-Kopie nicht gespeichert: %s", exc)
+
+    async def _sc_call(self, cmd: str, params: dict | None = None) -> Any:
+        return await self.dev.send("action", shortcuts.action_params(self.dev.did, cmd, params), timeout=15)
+
+    async def _sc_read(self) -> list[dict]:
+        """Liste und Details vom Roboter (GET_COMMANDS, GET_COMMAND_BY_ID)."""
+        res = await self._sc_call("GET_COMMANDS")
+        if isinstance(res, dict) and res.get("code") not in (0, None):
+            raise RuntimeError(f"Roboter hat GET_COMMANDS abgelehnt (Code {res.get('code')})")
+        value = shortcuts.out_value(res)
+        if value is None:
+            value = self.dev.props.get(f"{shortcuts.SIID}.{shortcuts.PROP_PIID}")
+        items = shortcuts.parse_list(value)
+        wet, modes = self._sc_wetness(), self._sc_modes()
+        for item in items:
+            try:
+                det = await self._sc_call("GET_COMMAND_BY_ID", {"id": item["id"]})
+                tasks = shortcuts.parse_tasks(shortcuts.out_value(det))
+                view = shortcuts.tasks_to_rooms(tasks)
+                item["rooms"] = shortcuts.rooms_to_ui(view, mode_values=modes, wetness=wet)
+                item["stages"] = view["stages"]
+                item["editable"] = view["editable"]
+                item["extra"] = any(r["extra"] for r in item["rooms"])
+            except Exception as exc:
+                item.update(rooms=[], stages=0, editable=False, detail_error=str(exc))
+        return items
+
+    async def shortcuts_page(self, request: web.Request) -> web.Response:
+        return web.Response(text=SHORTCUTS_PAGE, content_type="text/html")
+
+    async def shortcuts_data(self, request: web.Request) -> web.Response:
+        wet, modes = self._sc_wetness(), self._sc_modes()
+        m = await asyncio.to_thread(self._load_map)
+        rooms = [{"id": r["id"], "name": r["name"]} for r in self._room_list(m)] if m else []
+        options = {
+            "suction": list(shortcuts.SUCTION_LEVELS),
+            "water": list(shortcuts.WATER_LEVELS),
+            "modes": [k.lower() for k in modes],
+            "wetness": bool(wet),
+        }
+        try:
+            items = await self._sc_read()
+            await asyncio.to_thread(self._sc_save_snapshot, items)
+            return web.json_response({"ok": True, "items": items, "rooms": rooms, "options": options})
+        except Exception as exc:
+            log.warning("Raumlisten lesen fehlgeschlagen: %s", exc)
+            cached = await asyncio.to_thread(self._sc_load_snapshot)
+            return web.json_response({"ok": False, "error": str(exc), "cached": bool(cached), "items": cached,
+                                      "rooms": rooms, "options": options})
+
+    async def shortcuts_action(self, request: web.Request) -> web.Response:
+        body = await request.json()
+        action = str(body.get("action") or "")
+        try:
+            if action == "start":
+                sid = shortcuts.check_id(body.get("id"))
+                await self.dev.ensure_saved_map()
+                result = await self.dev.send("action", shortcuts.start_params(self.dev.did, sid), timeout=20)
+                events.add("shortcut_start", id=sid, result=result)
+            elif action == "save":
+                wet, modes = self._sc_wetness(), self._sc_modes()
+                tasks = shortcuts.rooms_from_ui(body.get("rooms"), mode_values=modes, wetness=wet)
+                name = shortcuts.clean_name(body.get("name"))
+                map_id = self.dev.saved_map_id()
+                if body.get("id") in (None, ""):
+                    current = await self._sc_read()
+                    sid = shortcuts.next_id(i["id"] for i in current)
+                    params = shortcuts.edit_create(sid, name, tasks, map_id)
+                    result = await self._sc_call("EDIT_COMMAND", params)
+                else:
+                    sid = shortcuts.check_id(body.get("id"))
+                    current = await self._sc_read()
+                    old = next((i for i in current if i["id"] == sid), None)
+                    if old is None:
+                        raise ValueError("Raumliste nicht mehr auf dem Roboter")
+                    if not old.get("editable"):
+                        raise ValueError("Dieser Kurzbefehl enthält Zonen oder mehrere Durchgänge und wird nicht überschrieben")
+                    result = await self._sc_call("EDIT_COMMAND", shortcuts.edit_tasks(sid, tasks, map_id))
+                    if shortcuts.result_ok(result) and old["name"] != name:
+                        result = await self._sc_call("EDIT_COMMAND", shortcuts.edit_rename(sid, name))
+                events.add("shortcut_save", id=sid, result=result)
+            elif action == "rename":
+                sid = shortcuts.check_id(body.get("id"))
+                result = await self._sc_call("EDIT_COMMAND", shortcuts.edit_rename(sid, body.get("name")))
+                events.add("shortcut_rename", id=sid, result=result)
+            elif action == "delete":
+                sid = shortcuts.check_id(body.get("id"))
+                result = await self._sc_call("EDIT_COMMAND", shortcuts.edit_delete(sid))
+                events.add("shortcut_delete", id=sid, result=result)
+            else:
+                raise ValueError("unbekannte Aktion")
+            if action == "start":
+                if isinstance(result, dict) and result.get("code") not in (0, None):
+                    return web.json_response({"ok": False, "error": f"Roboter hat den Start abgelehnt (Code {result.get('code')})", "result": result})
+            elif not shortcuts.result_ok(result):
+                return web.json_response({"ok": False, "error": "Roboter hat die Änderung nicht bestätigt", "result": result})
+            return web.json_response({"ok": True, "result": result})
+        except Exception as exc:
+            log.warning("Raumlisten-Aktion %s fehlgeschlagen: %s", action, exc)
+            return web.json_response({"ok": False, "error": str(exc)})
 
     async def backups_page(self, request: web.Request) -> web.Response:
         return web.Response(text=BACKUPS_PAGE, content_type="text/html")
