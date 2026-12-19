@@ -29,5 +29,13 @@ class RotateUiTests(unittest.TestCase):
         self.assertGreaterEqual(SRC.count("syncRotLock()"), 6)
 
 
+
+class MapSelectUiTests(unittest.TestCase):
+    def test_no_switch_button_and_immediate_select(self):
+        self.assertNotIn('id="mapSelect"', SRC)
+        self.assertIn("$('mapSel').onchange=async()", SRC)
+        self.assertIn("action:'select_map'", SRC)
+
+
 if __name__ == "__main__":
     unittest.main()
