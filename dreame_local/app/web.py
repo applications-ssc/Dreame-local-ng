@@ -59,6 +59,20 @@ _ICONS = {
     "wall": '<path d="M4.5 18.5 19.5 5.5"/>',
     "sort-asc": '<path d="M12 19V5M6.5 10.5 12 5l5.5 5.5"/>',
     "sort-desc": '<path d="M12 5v14M6.5 13.5 12 19l5.5-5.5"/>',
+    "ob-base": '<path d="M13 3 6 13.5h5L10 21l8-11h-5.5z"/>',
+    "ob-scale": '<rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8.5 9a4 4 0 0 1 7 0"/><path d="m12 9 1.5-1.5"/>',
+    "ob-power_strip": '<rect x="3.5" y="9" width="17" height="6" rx="1.5"/><path d="M8 11.5v1M12 11.5v1M16 11.5v1"/>',
+    "ob-wire": '<path d="M4 15c3-8 5 6 8-1s5 1 8-5"/>',
+    "ob-toy": '<circle cx="12" cy="12" r="7"/><path d="M12 5c-2 3-2 11 0 14M5 12h14"/>',
+    "ob-shoes": '<path d="M4 16.5V9l4 1.5 3 3h6c2 0 3 1.2 3 3v.5H4z"/><path d="M4 16.5h16"/>',
+    "ob-sock": '<path d="M9 4h6v8l4 4a3 3 0 0 1-4 4l-6-6z"/>',
+    "ob-poo": '<path d="M12 4c1 2-1 3-1 4h4c2 0 3 2 3 3.5 1 .5 2 1.3 2 3 0 2-1.5 3.5-3.5 3.5h-9C5.5 18 4 16.5 4 14.5c0-1.7 1-2.5 2-3C6 9.500 8 8 9.500 8 9 6.500 10.500 4.500 12 4z"/>',
+    "ob-trash_can": '<path d="M5 7h14M9.5 7V5h5v2M7 7l1 12h8l1-12"/>',
+    "ob-fabric": '<path d="M4 6c3 2 5-2 8 0s5-2 8 0v12c-3-2-5 2-8 0s-5 2-8 0z"/>',
+    "ob-thread": '<circle cx="12" cy="12" r="7"/><path d="M5.500 9.500c4 2 9 2 13 0M5.500 14.500c4 2 9 2 13 0"/>',
+    "ob-stain": '<path d="M12 4c3 4 6 6.500 6 10a6 6 0 0 1-12 0c0-3.500 3-6 6-10z"/>',
+    "ob-unknown": '<circle cx="12" cy="12" r="8"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.400-1 1-1 1.700M12 17v.1"/>',
+    "mk-obs": '<circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16v.1"/>',
     "mk-bolt": '<path d="M13 3 6 13.5h5L10 21l8-11h-5.5z"/>',
     "mk-carpet": '<rect x="4" y="6" width="16" height="12" rx="1"/><path d="m10 6-6 8M15 6 4 18M20 8l-8 10"/>',
     "mk-furn": '<rect x="5" y="8" width="14" height="9" rx="2"/><path d="M7.5 17v2M16.5 17v2"/>',
@@ -562,14 +576,17 @@ body.rooms-page{min-height:100vh}
 .mklegend .btn{padding-inline:.5rem;gap:.3rem}
 .mklegend .btn .ic{width:1.05rem;height:1.05rem}
 .mklegend .btn:not([aria-pressed=true]){color:var(--muted)}
-#overlay.hide-charger .mk-charger,#overlay.hide-carpet .mk-carpet,#overlay.hide-furn .mk-furn,#overlay.hide-pt .mk-pt,#overlay.hide-dir .rdir{display:none}
+#overlay.hide-charger .mk-charger,#overlay.hide-carpet .mk-carpet,#overlay.hide-furn .mk-furn,#overlay.hide-pt .mk-pt,#overlay.hide-obs .mk-obs,#overlay.hide-dir .rdir{display:none}
 .mk-carpet polygon.halo{fill:none;stroke:#fff;stroke-opacity:.7;stroke-width:3.5px;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .mk-carpet polygon.core{fill:url(#hatchC);stroke:var(--ov-ink);stroke-opacity:.8;stroke-width:1.25px;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .mk-furn rect.chk{fill:url(#furnChk);stroke:none}
 .mk-furn rect{fill:rgb(255 255 255/.28);stroke:var(--ov-ink);stroke-opacity:.65;stroke-width:1.25px;vector-effect:non-scaling-stroke}
 .mk-charger circle{fill:var(--ov-ink);stroke:#fff;stroke-width:2px;vector-effect:non-scaling-stroke}
 .mk-charger path{fill:#fff;stroke:none}
-.mk-obs circle{fill:var(--warn);stroke:var(--ov-ink);stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.mk-obs>circle:first-of-type{fill:var(--warn);stroke:#fff;stroke-width:2px;vector-effect:non-scaling-stroke}
+.mk-obs use{color:var(--bg);fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.mk-obs .bd{fill:var(--ink);stroke:var(--bg);stroke-width:1.5px;vector-effect:non-scaling-stroke}
+#overlay .mk-obs .cnt{font:700 9px var(--font);fill:var(--bg);stroke:none;text-anchor:middle;dominant-baseline:central;pointer-events:none}
 .mk-pt .halo{fill:none;stroke:#fff;stroke-width:5px;stroke-opacity:.85;vector-effect:non-scaling-stroke}
 .mk-pt circle.ring{fill:none;stroke:var(--z-clean);stroke-width:2.5px;vector-effect:non-scaling-stroke}
 .mk-pt circle.dot{fill:var(--z-clean);stroke:#fff;stroke-width:1px;vector-effect:non-scaling-stroke}
@@ -687,6 +704,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
       <button type="button" class="btn sm quiet" data-mk="charger" aria-pressed="true">@@i:mk-bolt@@<span class="lb">Station</span></button>
       <button type="button" class="btn sm quiet" data-mk="carpet" aria-pressed="true">@@i:mk-carpet@@<span class="lb">Teppiche</span></button>
       <button type="button" class="btn sm quiet" data-mk="furn" aria-pressed="true">@@i:mk-furn@@<span class="lb">Möbel</span></button>
+      <button type="button" class="btn sm quiet" data-mk="obs" aria-pressed="true">@@i:mk-obs@@<span class="lb">Hindernisse</span></button>
       <button type="button" class="btn sm quiet" data-mk="pt" aria-pressed="true">@@i:mk-target@@<span class="lb">Ziel</span></button>
       <button type="button" class="btn sm quiet" data-mk="dir" aria-pressed="true">@@i:mk-dir@@<span class="lb">Bodenrichtung</span></button>
     </div>
@@ -1142,6 +1160,22 @@ function drawPath(){
   pathLine.setAttribute('points',p.map(a=>a[0].toFixed(1)+','+a[1].toFixed(1)).join(' '));
 }
 const OBS_NAMES={base:'Ladestation',scale:'Waage',power_strip:'Steckdosenleiste',wire:'Kabel',toy:'Spielzeug',shoes:'Schuhe',sock:'Socke',poo:'Haustierkot',trash_can:'Mülleimer',fabric:'Stoff',thread:'Faden',stain:'Fleck',unknown:'Hindernis'};
+const OBS_ICONS=new Set(['base','scale','power_strip','wire','toy','shoes','sock','poo','trash_can','fabric','thread','stain']);
+const obsName=o=>(OBS_NAMES[o.type]||(OBS_NAMES.unknown+' (Typ '+o.code+')'))+(o.possibility?' ('+o.possibility+' %)':'');
+// Nahe beieinander liegende Hindernisse (Abstand < 18 Bildschirm-Pixel) zu einem Marker zusammenfassen;
+// beim Hineinzoomen trennen sie sich wieder.
+function clusterObstacles(list,R){
+  const n=list.length,par=list.map((_,i)=>i),find=i=>{while(par[i]!==i){par[i]=par[par[i]];i=par[i]}return i};
+  for(let i=0;i<n;i++)for(let k=i+1;k<n;k++){
+    if(Math.hypot(list[i].px-list[k].px,list[i].py-list[k].py)<R)par[find(i)]=find(k);
+  }
+  const groups=new Map();
+  list.forEach((o,i)=>{const r=find(i);(groups.get(r)||groups.set(r,[]).get(r)).push(o)});
+  return [...groups.values()].map(g=>{
+    g.sort((a,b)=>(b.possibility||0)-(a.possibility||0));
+    return {top:g[0],items:g,px:g.reduce((a,o)=>a+o.px,0)/g.length,py:g.reduce((a,o)=>a+o.py,0)/g.length};
+  });
+}
 let mkSig='';
 function drawMarkers(){
   const m=data&&data.markers;
@@ -1176,10 +1210,16 @@ function drawMarkers(){
       g.append(svg('circle',{class:'halo',r:8}),svg('circle',{class:'ring',r:8}),svg('circle',{class:'dot',r:2.5}));
       kids.push(g);
     });
-    (m.obstacles||[]).forEach(o=>{
-      const name=(OBS_NAMES[o.type]||(OBS_NAMES.unknown+' (Typ '+o.code+')'))+(o.possibility?' ('+o.possibility+' %)':'');
-      const g=hit('mk-obs','obs'+o.px+'_'+o.py,name,o.px,o.py);
-      g.append(svg('circle',{r:6}));kids.push(g);
+    clusterObstacles(m.obstacles||[],18*U).forEach(c=>{
+      const n=c.items.length,top=c.top;
+      const name=n>1?obsName(top)+' und '+(n-1)+' weitere: '+c.items.slice(1).map(o=>(OBS_NAMES[o.type]||'Typ '+o.code)).join(', '):obsName(top);
+      const g=hit('mk-obs','obs'+Math.round(c.px)+'_'+Math.round(c.py),name,c.px,c.py);
+      g.dataset.name=obsName(top)+(n>1?' + '+(n-1)+' weitere':'');
+      const icon=OBS_ICONS.has(top.type)?top.type:'unknown';
+      g.append(svg('circle',{r:11}));
+      const u=svg('use',{href:'#i-ob-'+icon,x:-8,y:-8,width:16,height:16});g.append(u);
+      if(n>1){g.append(svg('circle',{class:'bd',cx:9,cy:-9,r:6}));const t=svg('text',{class:'cnt',x:9,y:-9});t.textContent=String(n);g.append(t)}
+      kids.push(g);
     });
   }
   if(mkSel&&mkLabel){
@@ -1187,7 +1227,7 @@ function drawMarkers(){
     const tx=svg('text',{class:'mk-label',x:lx,y:ly});{const tf=upr(lx,ly);if(tf)tx.setAttribute('transform',tf)}tx.textContent=mkLabel.name;kids.push(tx);
   }
   gMarkers.replaceChildren(...kids);
-  const has={charger:!!(m&&m.charger),carpet:!!(m&&(m.carpets||[]).length),furn:!!(m&&(m.furniture||[]).length),pt:!!(m&&(m.points||[]).length),dir:!!document.querySelector('#gRooms .rdir')};
+  const has={charger:!!(m&&m.charger),carpet:!!(m&&(m.carpets||[]).length),furn:!!(m&&(m.furniture||[]).length),pt:!!(m&&(m.points||[]).length),obs:!!(m&&(m.obstacles||[]).length),dir:!!document.querySelector('#gRooms .rdir')};
   let any=false;
   document.querySelectorAll('#mklegend [data-mk]').forEach(b=>{const h=!has[b.dataset.mk];b.hidden=h;if(!h)any=true});
   $('mklegend').hidden=!any;
