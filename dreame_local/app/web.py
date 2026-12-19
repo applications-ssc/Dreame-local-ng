@@ -679,6 +679,9 @@ body.rooms-page{min-height:100vh}
 .attrnote{font-size:.8125rem}
 .rbtn{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:.6rem;flex:1 1 9rem;min-width:0;min-height:2.75rem;padding:.35rem .7rem;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color .12s}
 .rbtn:hover{background:var(--surface-2)}
+.roomlist.canreorder .rbtn:active,.roomlist.reordering,.roomlist.reordering *{cursor:ns-resize}
+.roomlist.reordering{user-select:none;-webkit-user-select:none}
+.roomlist li.dragging{position:relative;z-index:1;background:var(--surface);border-radius:var(--r-sm);box-shadow:var(--shadow);opacity:.92}
 .rbtn[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
 .rbtn .rn{overflow-wrap:anywhere;font-weight:550}
 .rbtn .rid{font-size:.8125rem;color:var(--muted)}
@@ -780,7 +783,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
     <div class="listhead"><h2>Räume <span class="muted" id="roomCount"></span></h2>
       <button type="button" class="btn sm" id="showHidden" hidden></button><button type="button" class="btn sm" id="selAll">Alle</button><button type="button" class="btn sm" id="selNone">Keine</button></div>
     <div class="sortbar" id="sortbar" hidden><label for="roomSort">Sortieren nach</label>
-      <select id="roomSort"><option value="order">Reinigungsreihenfolge</option><option value="name">Name</option><option value="times">Anzahl Reinigungen</option><option value="id">ID (#Nr)</option></select>
+      <select id="roomSort"><option value="manual">Eigene Reihenfolge</option><option value="order">Reinigungsreihenfolge</option><option value="name">Name</option><option value="times">Anzahl Reinigungen</option><option value="id">ID (#Nr)</option></select>
       <button type="button" class="btn sm quiet" id="sortDir"></button></div>
     <input type="search" id="roomFilter" placeholder="Raum suchen" aria-label="Räume filtern" autocomplete="off" hidden>
     </div>
@@ -953,7 +956,7 @@ function orderRanks(rooms){
   const k=rooms.map(r=>[orderKey(r),r.id]).filter(x=>x[0]!=null).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
   return new Map(k.map((x,i)=>[x[1],i+1]));
 }
-const SORT_DEF={order:'asc',name:'asc',times:'desc',id:'asc'};
+const SORT_DEF={manual:'asc',order:'asc',name:'asc',times:'desc',id:'asc'};
 let sortDirs=(()=>{try{return JSON.parse(localStorage.getItem('roomSortDirs')||'{}')||{}}catch(e){return {}}})();
 function sortDir(){const d=sortDirs[sortKey];return d==='asc'||d==='desc'?d:(SORT_DEF[sortKey]||'asc')}
 let sortKey=(()=>{try{return localStorage.getItem('roomSort')||'order'}catch(e){return 'order'}})();
@@ -964,7 +967,9 @@ function applySort(){
   const cmpNum=(a,b,desc)=>a==null?(b==null?0:1):b==null?-1:(desc?b-a:a-b);
   const nm=r=>(r.name||'Raum '+r.id);
   const desc=sortDir()==='desc',sg=desc?-1:1;
+  const mo=manualIndex();
   const cmp={
+    manual:(a,b)=>cmpNum(mo.has(a.id)?mo.get(a.id):null,mo.has(b.id)?mo.get(b.id):null,false),
     order:(a,b)=>cmpNum(orderKey(a),orderKey(b),desc),
     name:(a,b)=>sg*nm(a).localeCompare(nm(b),'de',{numeric:true,sensitivity:'base'}),
     times:(a,b)=>cmpNum(timesOf(a),timesOf(b),desc),
@@ -974,9 +979,74 @@ function applySort(){
   bt.innerHTML=ICON(desc?'sort-desc':'sort-asc');
   const lab=(desc?'Absteigend':'Aufsteigend')+' sortiert, Richtung umkehren';
   bt.setAttribute('aria-label',lab);bt.title=lab;
+  bt.hidden=sortKey==='manual';
+  listEl.classList.toggle('canreorder',rooms.length>1);
   const sorted=[...rooms].sort((a,b)=>cmp(a,b)||cmpNum(orderKey(a),orderKey(b))||a.id-b.id);
   listEl.append(...sorted.map(r=>roomEls.get(r.id)&&roomEls.get(r.id).li).filter(Boolean));
 }
+// Eigene Reihenfolge der Raumliste (nur in dieser Oberflaeche, je Karte im Browser gespeichert).
+// Sie aendert nichts am Roboter; sie bestimmt die Reihenfolge der Raeume, die bei „Reinigen“ gesendet werden.
+let manualOrder=(()=>{try{return JSON.parse(localStorage.getItem('roomManualOrder')||'{}')||{}}catch(e){return {}}})();
+function manualIndex(){
+  const l=data&&manualOrder[data.map_id];
+  return new Map(Array.isArray(l)?l.map((id,i)=>[id,i]):[]);
+}
+function listIds(){return [...listEl.children].map(li=>{const b=li.querySelector('.rbtn');return b?Number(b.dataset.id):NaN}).filter(Number.isFinite)}
+function saveManual(){
+  if(!data)return;
+  manualOrder[data.map_id]=listIds();
+  try{localStorage.setItem('roomManualOrder',JSON.stringify(manualOrder))}catch(e){}
+  if(sortKey!=='manual'){sortKey='manual';try{localStorage.setItem('roomSort',sortKey)}catch(e){}}
+  applySort();
+}
+// Ziehen: Klick auf die Raumzeile und ziehen (Maus nach 5 px, Touch nach langem Druck); Alt+Pfeil hoch/runter per Tastatur.
+(()=>{
+  let st=null,swallow=false;
+  const end=(commit)=>{
+    if(!st)return;
+    clearTimeout(st.timer);
+    const {li,active,pid}=st;st=null;
+    try{li.releasePointerCapture(pid)}catch(e){}
+    li.classList.remove('dragging');listEl.classList.remove('reordering');
+    if(active){swallow=true;setTimeout(()=>{swallow=false},0);if(commit)saveManual();else applySort()}
+  };
+  const begin=()=>{if(!st||st.active)return;st.active=true;st.li.classList.add('dragging');listEl.classList.add('reordering');try{st.li.setPointerCapture(st.pid)}catch(e){}};
+  listEl.addEventListener('pointerdown',ev=>{
+    const b=ev.target.closest&&ev.target.closest('.rbtn');
+    if(!b||(ev.pointerType==='mouse'&&ev.button!==0)||listEl.children.length<2||inflight)return;
+    const li=b.closest('li');
+    st={li,pid:ev.pointerId,y:ev.clientY,active:false,touch:ev.pointerType!=='mouse'};
+    if(st.touch)st.timer=setTimeout(begin,400);
+  });
+  listEl.addEventListener('pointermove',ev=>{
+    if(!st||ev.pointerId!==st.pid)return;
+    if(!st.li.isConnected){end(false);return}
+    if(!st.active){
+      if(st.touch){if(Math.abs(ev.clientY-st.y)>8){clearTimeout(st.timer);st=null}return}
+      if(Math.abs(ev.clientY-st.y)<5)return;
+      begin();
+    }
+    const others=[...listEl.children].filter(x=>x!==st.li&&!x.hidden);
+    let before=null;
+    for(const x of others){const r=x.getBoundingClientRect();if(ev.clientY<r.top+r.height/2){before=x;break}}
+    if(before){if(st.li.nextElementSibling!==before)listEl.insertBefore(st.li,before)}
+    else if(others.length&&listEl.lastElementChild!==st.li)listEl.appendChild(st.li);
+  });
+  listEl.addEventListener('pointerup',ev=>{if(st&&ev.pointerId===st.pid)end(true)});
+  listEl.addEventListener('pointercancel',ev=>{if(st&&ev.pointerId===st.pid)end(false)});
+  listEl.addEventListener('touchmove',ev=>{if(st&&st.active)ev.preventDefault()},{passive:false});
+  listEl.addEventListener('contextmenu',ev=>{if(st&&st.active)ev.preventDefault()});
+  listEl.addEventListener('click',ev=>{if(swallow){ev.stopPropagation();ev.preventDefault()}},true);
+  listEl.addEventListener('keydown',ev=>{
+    if(!ev.altKey||(ev.key!=='ArrowUp'&&ev.key!=='ArrowDown'))return;
+    const b=ev.target.closest&&ev.target.closest('.rbtn');if(!b)return;
+    const li=b.closest('li'),sib=ev.key==='ArrowUp'?li.previousElementSibling:li.nextElementSibling;
+    if(!sib)return;
+    ev.preventDefault();
+    if(ev.key==='ArrowUp')listEl.insertBefore(li,sib);else listEl.insertBefore(sib,li);
+    saveManual();b.focus();
+  });
+})();
 $('showHidden').onclick=()=>{showHidden=!showHidden;try{localStorage.setItem('showHiddenRooms',showHidden?'1':'0')}catch(e){}if(data)load(false)};
 $('sortDir').onclick=()=>{sortDirs[sortKey]=sortDir()==='asc'?'desc':'asc';try{localStorage.setItem('roomSortDirs',JSON.stringify(sortDirs))}catch(e){}applySort()};
 $('roomSort').onchange=()=>{sortKey=$('roomSort').value;try{localStorage.setItem('roomSort',sortKey)}catch(e){}applySort()};
@@ -1823,8 +1893,9 @@ function requestMap(){
 const settings=()=>'Saugstärke '+(robotState.suction||'–')+', Wassermenge '+(robotState.water||'–');
 $('clean').onclick=async()=>{
   if(selected.size===0)return;
-  const ids=[...selected];
-  const ok=await ask({title:plural(ids.length,'Raum','Räume')+' reinigen?',body:[ids.map(roomName).join(', '),'Es gelten die aktuellen Einstellungen des Roboters: '+settings()+'.'],confirm:'Reinigung starten'});
+  // Eigene Reihenfolge: Raeume in Listenreihenfolge senden, sonst in Auswahlreihenfolge.
+  const ids=sortKey==='manual'?listIds().filter(id=>selected.has(id)):[...selected];
+  const ok=await ask({title:plural(ids.length,'Raum','Räume')+' reinigen?',body:[ids.map(roomName).join(sortKey==='manual'?' → ':', '),'Es gelten die aktuellen Einstellungen des Roboters: '+settings()+'.'],confirm:'Reinigung starten'});
   if(ok)post({action:'clean',ids},'Raumreinigung');
 };
 async function renameRoom(id){
