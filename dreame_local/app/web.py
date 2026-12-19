@@ -629,7 +629,9 @@ body.rooms-page{min-height:100vh}
 @keyframes rpulse{from{transform:scale(1);opacity:1}to{transform:scale(2.2);opacity:0}}
 @media (prefers-reduced-motion:reduce){#gRobot.active circle.pulse{animation:none}}
 #gRobot circle:not(.pulse){fill:#fff;stroke:var(--ov-ink);stroke-width:2px;vector-effect:non-scaling-stroke}
-#gRobot path{fill:none;stroke:var(--ov-ink);stroke-width:2.5px;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+#gRobot path.cone{fill:url(#gConeFill);stroke:none}
+#gRobot .cone-s{stop-color:var(--ov-ink);stop-opacity:.45}
+#gRobot .cone-s.e{stop-opacity:0}
 #gDraft{pointer-events:none}
 #overlay{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .zone.editing rect{stroke-width:3px}
@@ -751,7 +753,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
           <defs><pattern id="furnChk" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="4" height="4" style="fill:var(--ov-ink)" fill-opacity=".32"/><rect x="4" y="4" width="4" height="4" style="fill:var(--ov-ink)" fill-opacity=".32"/></pattern><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" style="stroke:var(--z-nogo)" stroke-width="2.4" stroke-opacity=".75"/></pattern><pattern id="hatchC" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="7" style="stroke:var(--ov-ink)" stroke-width="1.2" stroke-opacity=".55"/></pattern></defs>
           <g id="gRooms"></g><g id="gZones"></g><polyline id="pathLine"/>
           <g id="gMarkers"></g>
-          <g id="gRobot" style="display:none"><circle class="pulse" r="11"/><circle r="9"/><path d="M11 0h10M17 -4l4 4-4 4"/></g>
+          <g id="gRobot" style="display:none"><defs><radialGradient id="gConeFill" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="46"><stop offset="0.15" class="cone-s"/><stop offset="1" class="cone-s e"/></radialGradient></defs><path class="cone" d="M0 0L40 -23A46 46 0 0 1 40 23Z"/><circle class="pulse" r="11"/><circle r="9"/></g>
           <g id="gDraft"></g>
           <g id="gEdit"></g>
         </svg>
