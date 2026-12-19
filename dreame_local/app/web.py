@@ -21,7 +21,7 @@ import mapblob
 import obstacles
 import mapactions
 import roomattrs
-from mapview import floor_kinds, map_markers, render_png, room_bboxes
+from mapview import floor_kinds, map_markers, path_points, render_png, robot_marker, room_bboxes
 
 log = logging.getLogger("web")
 
@@ -582,7 +582,11 @@ body.rooms-page{min-height:100vh}
 .rdir .halo{stroke:rgb(0 0 0/.8);stroke-width:4.5px}
 .rdir .core{stroke:#fff;stroke-width:2px}
 #gRobot{pointer-events:none}
-#gRobot circle{fill:#fff;stroke:var(--ov-ink);stroke-width:2px;vector-effect:non-scaling-stroke}
+#gRobot circle.pulse{fill:var(--ov-ink);fill-opacity:.18;stroke:none;display:none}
+#gRobot.active circle.pulse{display:block;animation:rpulse 1.6s ease-out infinite}
+@keyframes rpulse{from{transform:scale(1);opacity:1}to{transform:scale(2.2);opacity:0}}
+@media (prefers-reduced-motion:reduce){#gRobot.active circle.pulse{animation:none}}
+#gRobot circle:not(.pulse){fill:#fff;stroke:var(--ov-ink);stroke-width:2px;vector-effect:non-scaling-stroke}
 #gRobot path{fill:none;stroke:var(--ov-ink);stroke-width:2.5px;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 #gDraft{pointer-events:none}
 #overlay{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -701,7 +705,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
           <defs><pattern id="furnChk" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="4" height="4" style="fill:var(--ov-ink)" fill-opacity=".32"/><rect x="4" y="4" width="4" height="4" style="fill:var(--ov-ink)" fill-opacity=".32"/></pattern><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" style="stroke:var(--z-nogo)" stroke-width="2.4" stroke-opacity=".75"/></pattern><pattern id="hatchC" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="7" style="stroke:var(--ov-ink)" stroke-width="1.2" stroke-opacity=".55"/></pattern></defs>
           <g id="gRooms"></g><g id="gZones"></g><polyline id="pathLine"/>
           <g id="gMarkers"></g>
-          <g id="gRobot" style="display:none"><circle r="7"/><path d="M9 0h10M15 -4l4 4-4 4"/></g>
+          <g id="gRobot" style="display:none"><circle class="pulse" r="11"/><circle r="9"/><path d="M11 0h10M17 -4l4 4-4 4"/></g>
           <g id="gDraft"></g>
           <g id="gEdit"></g>
         </svg>
@@ -1227,7 +1231,16 @@ function drawRobot(){
   gRobot.style.display='';
   const tf='translate('+r.px+' '+r.py+') rotate('+(-r.a)+') scale('+UL+')';
   if(gRobot.getAttribute('transform')!==tf)gRobot.setAttribute('transform',tf);
+  gRobot.classList.toggle('active',robotActive());
 }
+// Waehrend der Reinigung die Position schneller (1,5 s) nachfuehren als die ganze Karte (5 s).
+const robotActive=()=>!!robotState&&(robotState.ha_state==='cleaning'||robotState.ha_state==='returning');
+poll(async()=>{
+  if(!data||!robotActive())return;
+  const r=await j('api/robot?t='+Date.now());
+  if(!r.ok||r.map_id!==data.map_id)return;
+  data.robot=r.robot;data.path=r.path;drawPath();drawRobot();
+},()=>robotActive()?1500:5000,true);
 function drawZones(){
   const key=JSON.stringify([zones,cleanZones,editRef,UL.toFixed(3)]);
   if(key===zkey)return false;zkey=key;
@@ -2198,6 +2211,7 @@ class Web:
                 web.get("/api/backups", self.backups_data),
                 web.get("/api/backup_image", self.backup_image),
                 web.get("/api/rooms", self.rooms_data),
+                web.get("/api/robot", self.robot_data),
                 web.get("/api/map.png", self.map_png),
                 web.get("/api/error_image/{code:\\d+}", self.error_image),
                 web.post("/api/rooms/action", self.room_action),
@@ -2596,45 +2610,30 @@ class Web:
     async def diag_page(self, request: web.Request) -> web.Response:
         return web.Response(text=DIAG_PAGE, content_type="text/html")
 
+    def _robot_and_path(self, m):
+        """Roboterposition (Kopf des letzten Live-Frames) und gefahrene Spur in Bildpixeln."""
+        origin, grid, height = m["origin"], m["grid"] or 50, m["height"]
+        live = self.dev.props.get("6.1")
+        robot = robot_marker(mapblob.frame_robot(live) if isinstance(live, str) else None, origin, grid, height)
+        raw_path = getattr(self.dev, "map_path", "")
+        path = path_points(raw_path, origin, grid, height) if isinstance(raw_path, str) else []
+        return robot, path
+
+    async def robot_data(self, request: web.Request) -> web.Response:
+        """Leichtgewichtig fuer schnelles Nachfuehren der Roboterposition waehrend der Reinigung."""
+        m = await asyncio.to_thread(self._load_map)
+        if not m:
+            return web.json_response({"ok": False, "error": "keine Kartendaten gefunden"})
+        robot, path = self._robot_and_path(m)
+        return web.json_response({"ok": True, "map_id": m["map_id"], "robot": robot, "path": path})
+
     async def rooms_data(self, request: web.Request) -> web.Response:
         m = await asyncio.to_thread(self._load_map)
         if not m:
             return web.json_response({"ok": False, "error": "keine Kartendaten gefunden"})
         origin_x, origin_y = m["origin"][0], m["origin"][1]
         grid = m["grid"] or 50
-        robot = None
-        live = self.dev.props.get("6.1")
-        if isinstance(live, str) and live:
-            decoded = self._decode_live(live)
-            if decoded:
-                lraw, _lw, _lh, _linfo = decoded
-                x = int.from_bytes(lraw[5:7], "little", signed=True)
-                y = int.from_bytes(lraw[7:9], "little", signed=True)
-                a = int.from_bytes(lraw[9:11], "little", signed=True)
-                if x != 32767 and y != 32767:
-                    robot = {
-                        "x": x, "y": y, "a": a,
-                        "px": (x - origin_x) / grid,
-                        "py": m["height"] - 1 - (y - origin_y) / grid,
-                    }
-        path = []
-        raw_path = getattr(self.dev, "map_path", "")
-        if isinstance(raw_path, str) and raw_path:
-            current = (0, 0)
-            for match in re.finditer(r"([MWSLl])(-?\d+),(-?\d+)", raw_path):
-                operator = match.group(1)
-                x = int(match.group(2))
-                y = int(match.group(3))
-                if operator == "L":
-                    current = (current[0] + x, current[1] + y)
-                else:
-                    current = (x, y)
-                path.append([
-                    (current[0] - origin_x) / grid,
-                    m["height"] - 1 - (current[1] - origin_y) / grid,
-                ])
-            if len(path) > 4000:
-                path = path[-4000:]
+        robot, path = self._robot_and_path(m)
         return web.json_response({
             "ok": True,
             "map_id": m["map_id"],

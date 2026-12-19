@@ -300,3 +300,25 @@ def map_markers(raw: bytes, info: dict, origin, grid: int, height: int) -> dict:
             continue
         out["points"].append({"px": px, "py": py})
     return out
+
+
+def robot_marker(robot: dict | None, origin, grid: int, height: int) -> dict | None:
+    """Roboterposition (mm) -> Bildpixel (y von oben); None bei fehlender Position."""
+    if not robot:
+        return None
+    grid = grid or 50
+    px, py = _pt(float(robot["x"]), float(robot["y"]), origin, grid, height)
+    return {"x": robot["x"], "y": robot["y"], "a": robot["a"], "px": px, "py": py}
+
+
+def path_points(raw_path: str, origin, grid: int, height: int, limit: int = 4000) -> list:
+    """Pfadtext des Roboters (M/W/S absolut, L relativ) -> Bildpixel-Punkte (y von oben)."""
+    import re
+    grid = grid or 50
+    pts: list = []
+    cur = (0, 0)
+    for mt in re.finditer(r"([MWSLl])(-?\d+),(-?\d+)", raw_path or ""):
+        x, y = int(mt.group(2)), int(mt.group(3))
+        cur = (cur[0] + x, cur[1] + y) if mt.group(1) == "L" else (x, y)
+        pts.append(list(_pt(cur[0], cur[1], origin, grid, height)))
+    return pts[-limit:]
