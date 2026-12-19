@@ -14,6 +14,15 @@ ROOMS_IDS = ["mapimg", "overlay", "roomlist", "merge", "clean", "reload", "reque
 
 
 class UiStructureTests(unittest.TestCase):
+    def test_conn_indicator_single_source(self):
+        # Der Online-Indikator wird nur vom gemeinsamen Poller in COMMON_JS gespeist,
+        # nicht von Seiten-Skripten (sonst zeigen Seiten ohne eigenen Poll "Verbinde ...").
+        calls = re.findall(r"\bsetConn\(", SRC)
+        self.assertEqual(len(calls), 3)  # Definition + Erfolg + Fehler im gemeinsamen Poller
+        head, _, rest = SRC.partition("_SHELL = ")
+        self.assertEqual(len(re.findall(r"\bsetConn\(", head)), 3)
+        self.assertEqual(len(re.findall(r"\bsetConn\(", rest)), 0)
+
     def test_no_external_resources(self):
         # Keine CDN-Schriften/-Skripte: nur data:-, relative und Namespace-URLs.
         urls = re.findall(r"""(?:src|href)=["'](https?:[^"']+)""", SRC)
