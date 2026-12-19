@@ -2231,7 +2231,16 @@ _SC_CSS = r"""
 .sc-table{width:100%;border-collapse:collapse;font-size:.875rem}
 .sc-table th,.sc-table td{padding:.3rem .4rem;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
 .sc-table select{max-width:9rem}
-.sc-table .mv button{padding:.1rem .45rem}
+.sc-table .mv{white-space:nowrap}
+.sc-table .mvbox{display:inline-flex;align-items:center;gap:.4rem;vertical-align:middle}
+.sc-table .mvbtns{display:inline-flex;flex-direction:column;gap:.15rem}
+.sc-table .mvbtns button{padding:.05rem .45rem;line-height:1.1}
+.sc-chip{display:inline-flex;align-items:center;gap:.5rem;padding:.3rem .6rem;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2);cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none}
+.sc-chip .dot{width:.75rem;height:.75rem;border-radius:50%;flex:none}
+.sc-chip .cnt{color:var(--muted);font-size:.8rem}
+.sc-table tr.dragging{background:var(--surface-2);outline:2px solid var(--accent,currentColor)}
+.sc-table tr.dragging .sc-chip{cursor:grabbing}
+.sc-table tr.off .sc-chip{opacity:.55}
 .sc-note{font-size:.85rem;color:var(--muted)}
 """
 _SC_BODY = r"""
@@ -2244,7 +2253,7 @@ _SC_BODY = r"""
   <section class="box sc-edit" id="scEdit" hidden aria-labelledby="scEditTitle">
     <h2 id="scEditTitle">Raumliste bearbeiten</h2>
     <label>Name (höchstens 20 Zeichen)<input id="scName" maxlength="20" autocomplete="off"></label>
-    <table class="sc-table"><thead><tr><th>Reihenfolge</th><th>Raum</th><th>Saugstufe</th><th>Wasser</th><th>Wdh.</th><th>Modus</th></tr></thead><tbody id="scRows"></tbody></table>
+    <table class="sc-table"><thead><tr><th>Auswahl</th><th>Raum (zum Umreihen ziehen)</th><th>Saugstufe</th><th>Wasser</th><th>Wdh.</th><th>Modus</th></tr></thead><tbody id="scRows"></tbody></table>
     <p class="sc-note" id="scEditNote"></p>
     <div class="sc-actions"><button type="button" class="btn primary" id="scSave">Speichern</button><button type="button" class="btn" id="scCancel">Abbrechen</button></div>
   </section>
@@ -2271,7 +2280,7 @@ _SC_JS = r"""
     if(!items.length)list.append(el('p','sc-note',data&&data.ok?'Noch keine Raumliste auf dem Roboter.':'Keine Raumlisten bekannt.'));
     for(const it of items){
       const box=el('section','box sc');
-      const head=el('div','sc-head');head.append(el('b',null,it.name||'(ohne Namen)'),el('span','id','ID '+it.id));box.append(head);
+      const head=el('div','sc-head');head.append(el('b',null,it.name||'(ohne Namen)'),el('span','id','#'+it.id));box.append(head);
       let txt;
       if(it.detail_error)txt='Details nicht lesbar: '+it.detail_error;
       else txt=it.rooms.map(r=>roomName(r.id)).join(' → ')||'keine Räume (andere Art von Kurzbefehl)';
@@ -2279,9 +2288,10 @@ _SC_JS = r"""
       const act=el('div','sc-actions');
       const go=el('button','btn','Starten');go.type='button';go.onclick=()=>run(it);
       const ed=el('button','btn','Bearbeiten');ed.type='button';ed.disabled=!it.editable;ed.title=it.editable?'':'Dieser Kurzbefehl enthält Zonen, ganze Wohnung oder mehrere Durchgänge und wird hier nicht überschrieben.';ed.onclick=()=>edit(it);
+      const dup=el('button','btn','Duplizieren');dup.type='button';dup.disabled=!it.editable||!it.rooms.length;dup.title=it.editable?'':'Dieser Kurzbefehl enthält Zonen oder mehrere Durchgänge und kann hier nicht kopiert werden.';dup.onclick=()=>duplicate(it);
       const rn=el('button','btn','Umbenennen');rn.type='button';rn.onclick=()=>rename(it);
       const del=el('button','btn danger','Löschen');del.type='button';del.onclick=()=>remove(it);
-      act.append(go,ed,rn,del);box.append(act);list.append(box);
+      act.append(go,ed,dup,rn,del);box.append(act);list.append(box);
     }
   }
   async function act(body,label){
@@ -2296,6 +2306,12 @@ _SC_JS = r"""
     const name=await ask({title:'Raumliste umbenennen',input:{label:'Neuer Name',value:it.name},confirm:'Umbenennen'});
     if(name&&await act({action:'rename',id:it.id,name},'Umbenennen'))load();
   }
+  async function duplicate(it){
+    const sfx=' (DUP)';
+    const name=((it.name||'')+sfx).length>20?(it.name||'').slice(0,20-sfx.length)+sfx:(it.name||'')+sfx;
+    const rooms=it.rooms.map(r=>({id:r.id,suction:r.suction,water:r.water,times:r.times,mode:r.mode,extra:r.extra}));
+    if(await act({action:'save',id:null,name,rooms},'Duplizieren'))load();
+  }
   async function remove(it){
     const ok=await ask({title:'„'+it.name+'“ löschen?',body:['Die Raumliste wird auf dem Roboter gelöscht. Automationen in HA, die sie starten, laufen dann ins Leere.'],confirm:'Löschen',danger:true});
     if(ok&&await act({action:'delete',id:it.id},'Löschen'))load();
@@ -2304,25 +2320,58 @@ _SC_JS = r"""
     editing=it;
     const pick=new Map((it?it.rooms:[]).map(r=>[r.id,r]));
     const order=[...pick.keys()];
-    for(const r of data.rooms||[])if(!pick.has(r.id))order.push(r.id);
+    // Ausgeblendete Raeume erscheinen nur, wenn sie schon in der Liste stehen.
+    for(const r of data.rooms||[])if(!pick.has(r.id)&&!r.hidden)order.push(r.id);
     rows=order.map(id=>{const r=pick.get(id);return {id,on:!!r,suction:r&&r.suction||'standard',water:r&&r.water||'medium',times:r?r.times:1,mode:r&&r.mode||data.options.modes[0]}});
     $('scName').value=it?it.name:'';
     $('scEditTitle').textContent=it?'Raumliste bearbeiten':'Neue Raumliste';
     $('scEditNote').textContent=(it&&it.extra)?'Zusatzwerte der vorhandenen Einträge bleiben erhalten.':'';
     drawRows();$('scEdit').hidden=false;$('scName').focus();
   }
+  const roomColor=id=>{const r=(data.rooms||[]).find(x=>x.id===id);return r&&r.color||'#888'};
+  function startDrag(ev,tr){
+    if(ev.button!=null&&ev.button>0)return;
+    const tb=$('scRows'),chip=ev.currentTarget;
+    ev.preventDefault();chip.setPointerCapture(ev.pointerId);tr.classList.add('dragging');
+    const move=e=>{
+      const trs=[...tb.children];
+      for(const o of trs){
+        if(o===tr)continue;
+        const b=o.getBoundingClientRect();
+        if(e.clientY>=b.top&&e.clientY<=b.bottom){
+          const before=trs.indexOf(tr)>trs.indexOf(o);
+          if(before)tb.insertBefore(tr,o);else tb.insertBefore(tr,o.nextSibling);
+          break;
+        }
+      }
+    };
+    const end=()=>{
+      chip.removeEventListener('pointermove',move);chip.removeEventListener('pointerup',end);chip.removeEventListener('pointercancel',end);
+      tr.classList.remove('dragging');
+      rows=[...tb.children].map(x=>x._row);drawRows();
+    };
+    chip.addEventListener('pointermove',move);chip.addEventListener('pointerup',end);chip.addEventListener('pointercancel',end);
+  }
   function drawRows(){
     const tb=$('scRows');tb.replaceChildren();
     rows.forEach((r,i)=>{
-      const tr=document.createElement('tr');
+      const tr=document.createElement('tr');tr._row=r;tr.classList.toggle('off',!r.on);
       const c0=el('td','mv');
-      const cb=document.createElement('input');cb.type='checkbox';cb.checked=r.on;cb.setAttribute('aria-label',roomName(r.id)+' aufnehmen');cb.onchange=()=>{r.on=cb.checked};
+      const cb=document.createElement('input');cb.type='checkbox';cb.checked=r.on;cb.setAttribute('aria-label',roomName(r.id)+' aufnehmen');
+      cb.onchange=()=>{r.on=cb.checked;tr.classList.toggle('off',!r.on)};
       const up=el('button','btn','↑');up.type='button';up.setAttribute('aria-label','nach oben');up.onclick=()=>{if(i>0){[rows[i-1],rows[i]]=[rows[i],rows[i-1]];drawRows()}};
       const dn=el('button','btn','↓');dn.type='button';dn.setAttribute('aria-label','nach unten');dn.onclick=()=>{if(i<rows.length-1){[rows[i+1],rows[i]]=[rows[i],rows[i+1]];drawRows()}};
-      c0.append(cb,' ',up,dn);tr.append(c0,el('td',null,roomName(r.id)));
+      const btns=el('span','mvbtns');btns.append(up,dn);
+      const mvb=el('span','mvbox');mvb.append(cb,btns);c0.append(mvb);
+      const chip=el('div','sc-chip');chip.title='Ziehen, um die Reihenfolge zu ändern';
+      const dot=el('span','dot');dot.style.background=roomColor(r.id);
+      const cnt=el('span','cnt',r.times+'×');
+      chip.append(dot,el('span',null,roomName(r.id)),cnt);
+      chip.onpointerdown=e=>startDrag(e,tr);
+      const c1=el('td');c1.append(chip);tr.append(c0,c1);
       const s=sel(data.options.suction,SUCTION,r.suction);s.onchange=()=>{r.suction=s.value};
       const w=sel(data.options.water,WATER,r.water);w.onchange=()=>{r.water=w.value};
-      const t=sel(['1','2','3'],{},String(r.times));t.onchange=()=>{r.times=Number(t.value)};
+      const t=sel(['1','2','3'],{},String(r.times));t.onchange=()=>{r.times=Number(t.value);cnt.textContent=r.times+'×'};
       const m=sel(data.options.modes,MODE,r.mode);m.onchange=()=>{r.mode=m.value};
       for(const x of [s,w,t,m]){const td=document.createElement('td');td.append(x);tr.append(td)}
       tb.append(tr);
@@ -2919,7 +2968,7 @@ class Web:
     async def shortcuts_data(self, request: web.Request) -> web.Response:
         wet, modes = self._sc_wetness(), self._sc_modes()
         m = await asyncio.to_thread(self._load_map)
-        rooms = [{"id": r["id"], "name": r["name"]} for r in self._room_list(m)] if m else []
+        rooms = [{"id": r["id"], "name": r["name"], "color": r["color"], "hidden": r["hidden"]} for r in self._room_list(m)] if m else []
         options = {
             "suction": list(shortcuts.SUCTION_LEVELS),
             "water": list(shortcuts.WATER_LEVELS),
