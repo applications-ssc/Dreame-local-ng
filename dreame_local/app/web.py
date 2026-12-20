@@ -812,26 +812,27 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
   </section>
 
   <section class="tabpanel" role="tabpanel" id="p-map" aria-labelledby="t-map" hidden>
+    <div class="opt"><button type="button" class="btn" id="fastmap">Schnellkartierung</button>
+      <p>Der Roboter fährt los und erstellt die Karte neu.</p></div>
     <div class="opt"><button type="button" class="btn" id="reload">@@i:refresh@@Aktualisieren</button>
       <p>Lädt Karte und Zonen neu. Ungesendete Zonenänderungen gehen dabei verloren.</p></div>
     <div class="opt"><button type="button" class="btn" id="request">@@i:map@@Karte anfordern</button>
       <p>Der Roboter wird gebeten, die aktuelle Karte hochzuladen.</p></div>
+    <div class="opt"><button type="button" class="btn" id="mapSave">Aktuelle Karte speichern</button>
+      <p>Legt die Karte im Roboter als gespeicherte Karte ab.</p></div>
     <div class="opt"><button type="button" class="btn" id="backup">Karte sichern</button>
-      <p>Legt eine Sicherung der aktuellen Karte an.</p></div>
-    <div class="opt" id="mapMgmt"><label for="mapSel">Gespeicherte Karte</label>
-      <select id="mapSel"></select>
-      <button type="button" class="btn" id="mapSave">Aktuelle Karte speichern</button>
-      <button type="button" class="btn" id="mapRename">Karte umbenennen</button>
-      <span id="mapRotLabel">Karte drehen auf (gegen den Uhrzeigersinn)</span>
+      <p>Der Roboter lädt eine Sicherung hierher hoch (Seite „Sicherungen“, nur Ansicht).</p></div>
+    <div class="opt" id="mapRotBox"><span id="mapRotLabel">Karte drehen auf (gegen den Uhrzeigersinn)</span>
       <div class="rotbtns" role="group" aria-labelledby="mapRotLabel">
         <button type="button" class="btn sm" data-rot="0"></button>
         <button type="button" class="btn sm" data-rot="90"></button>
         <button type="button" class="btn sm" data-rot="180"></button>
         <button type="button" class="btn sm" data-rot="270"></button>
-      </div>
+      </div></div>
+    <div class="opt" id="mapMgmt"><label for="mapSel">Karte wechseln</label>
+      <select id="mapSel"></select>
+      <button type="button" class="btn" id="mapRename">Karte umbenennen</button>
       <p>Befehle aus dem Geräte-Plugin, nur teilweise am Roboter geprüft. Es wird nur auf Knopfdruck gesendet.</p></div>
-    <div class="opt"><button type="button" class="btn" id="fastmap">Schnellkartierung</button>
-      <p>Der Roboter fährt los und erstellt die Karte neu.</p></div>
   </section>
 </aside>
 </main>"""
