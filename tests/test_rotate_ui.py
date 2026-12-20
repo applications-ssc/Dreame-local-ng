@@ -37,5 +37,14 @@ class MapSelectUiTests(unittest.TestCase):
         self.assertIn("action:'select_map'", SRC)
 
 
+
+class MapTabOrderTests(unittest.TestCase):
+    def test_order(self):
+        ids = ["fastmap", "reload", "request", "mapSave", "backup", "mapRotBox", "mapMgmt"]
+        pos = [SRC.index(f'id="{i}"') for i in ids]
+        self.assertEqual(pos, sorted(pos))
+        self.assertIn('<label for="mapSel">Karte wechseln</label>', SRC)
+
+
 if __name__ == "__main__":
     unittest.main()
