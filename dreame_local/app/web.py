@@ -73,6 +73,7 @@ _ICONS = {
     "ob-fabric": '<path d="M4 6c3 2 5-2 8 0s5-2 8 0v12c-3-2-5 2-8 0s-5 2-8 0z"/>',
     "ob-thread": '<circle cx="12" cy="12" r="7"/><path d="M5.500 9.500c4 2 9 2 13 0M5.500 14.500c4 2 9 2 13 0"/>',
     "ob-stain": '<path d="M12 4c3 4 6 6.500 6 10a6 6 0 0 1-12 0c0-3.500 3-6 6-10z"/>',
+    "ob-fixed_furniture": '<rect x="5" y="8" width="14" height="9" rx="2"/><path d="M7.500 17v2M16.500 17v2"/>',
     "ob-unknown": '<circle cx="12" cy="12" r="8"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.400-1 1-1 1.700M12 17v.1"/>',
     "mk-obs": '<circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16v.1"/>',
     "mk-bolt": '<path d="M13 3 6 13.5h5L10 21l8-11h-5.5z"/>',
@@ -1186,8 +1187,8 @@ function drawPath(){
   if(sig===pathSig)return;pathSig=sig;
   pathLine.setAttribute('points',p.map(a=>a[0].toFixed(1)+','+a[1].toFixed(1)).join(' '));
 }
-const OBS_NAMES={base:'Ladestation',scale:'Waage',power_strip:'Steckdosenleiste',wire:'Kabel',toy:'Spielzeug',shoes:'Schuhe',sock:'Socke',poo:'Haustierkot',trash_can:'Mülleimer',fabric:'Stoff',thread:'Faden',stain:'Fleck',unknown:'Hindernis'};
-const OBS_ICONS=new Set(['base','scale','power_strip','wire','toy','shoes','sock','poo','trash_can','fabric','thread','stain']);
+const OBS_NAMES={base:'Ladestation',scale:'Waage',power_strip:'Steckdosenleiste',wire:'Kabel',toy:'Spielzeug',shoes:'Schuhe',sock:'Socke',poo:'Haustierkot',trash_can:'Mülleimer',fabric:'Stoff',thread:'Faden',stain:'Fleck',fixed_furniture:'Festhaltende Möbel',unknown:'Hindernis'};
+const OBS_ICONS=new Set(['base','scale','power_strip','wire','toy','shoes','sock','poo','trash_can','fabric','thread','stain','fixed_furniture']);
 const obsKind=o=>o.type!=='unknown'&&OBS_NAMES[o.type]?OBS_NAMES[o.type]:OBS_NAMES.unknown+' (Typ '+o.code+')';
 const obsName=o=>obsKind(o)+(o.possibility?' ('+o.possibility+' %)':'');
 // Nahe beieinander liegende Hindernisse (Abstand < 18 Bildschirm-Pixel) zu einem Marker zusammenfassen;
