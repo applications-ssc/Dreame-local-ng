@@ -1257,7 +1257,8 @@ function drawPath(){
 }
 const OBS_NAMES={base:'Ladestation',scale:'Waage',power_strip:'Steckdosenleiste',wire:'Kabel',toy:'Spielzeug',shoes:'Schuhe',sock:'Socke',poo:'Haustierkot',trash_can:'Mülleimer',fabric:'Stoff',thread:'Faden',stain:'Fleck',unknown:'Hindernis'};
 const OBS_ICONS=new Set(['base','scale','power_strip','wire','toy','shoes','sock','poo','trash_can','fabric','thread','stain']);
-const obsName=o=>(OBS_NAMES[o.type]||(OBS_NAMES.unknown+' (Typ '+o.code+')'))+(o.possibility?' ('+o.possibility+' %)':'');
+const obsKind=o=>o.type!=='unknown'&&OBS_NAMES[o.type]?OBS_NAMES[o.type]:OBS_NAMES.unknown+' (Typ '+o.code+')';
+const obsName=o=>obsKind(o)+(o.possibility?' ('+o.possibility+' %)':'');
 // Nahe beieinander liegende Hindernisse (Abstand < 18 Bildschirm-Pixel) zu einem Marker zusammenfassen;
 // beim Hineinzoomen trennen sie sich wieder.
 function clusterObstacles(list,R){
@@ -1308,7 +1309,7 @@ function drawMarkers(){
     });
     clusterObstacles(m.obstacles||[],18*U).forEach(c=>{
       const n=c.items.length,top=c.top;
-      const name=n>1?obsName(top)+' und '+(n-1)+' weitere: '+c.items.slice(1).map(o=>(OBS_NAMES[o.type]||'Typ '+o.code)).join(', '):obsName(top);
+      const name=n>1?obsName(top)+' und '+(n-1)+' weitere: '+c.items.slice(1).map(obsKind).join(', '):obsName(top);
       const g=hit('mk-obs','obs'+Math.round(c.px)+'_'+Math.round(c.py),name,c.px,c.py);
       g.dataset.name=obsName(top)+(n>1?' + '+(n-1)+' weitere':'');
       const icon=OBS_ICONS.has(top.type)?top.type:'unknown';
