@@ -2279,7 +2279,9 @@ _SC_CSS = r"""
 .sc-chip{display:inline-flex;align-items:center;gap:.5rem;padding:.3rem .6rem;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2);cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none}
 .sc-chip .dot{width:.75rem;height:.75rem;border-radius:50%;flex:none}
 .sc-chip .cnt{color:var(--muted);font-size:.8rem}
-.sc-table tr.dragging{background:var(--surface-2);outline:2px solid var(--accent,currentColor)}
+.sc-table tr.dragging{background:var(--surface-2);outline:2px solid var(--accent,currentColor);opacity:.45}
+.sc-ghost{border-collapse:collapse;font-size:.875rem}
+.sc-ghost td{padding:.3rem .4rem;vertical-align:middle}
 .sc-table tr.dragging .sc-chip{cursor:grabbing}
 .sc-table tr.off .sc-chip{opacity:.55}
 .sc-note{font-size:.85rem;color:var(--muted)}
@@ -2372,26 +2374,34 @@ _SC_JS = r"""
   const roomColor=id=>{const r=(data.rooms||[]).find(x=>x.id===id);return r&&r.color||'#888'};
   function startDrag(ev,tr){
     if(ev.button!=null&&ev.button>0)return;
-    const tb=$('scRows'),chip=ev.currentTarget;
-    ev.preventDefault();chip.setPointerCapture(ev.pointerId);tr.classList.add('dragging');
+    ev.preventDefault();
+    const tb=$('scRows'),rect=tr.getBoundingClientRect(),grab=ev.clientY-rect.top;
+    // Halbtransparente Kopie der Zeile folgt dem Zeiger senkrecht. Die Zeile selbst
+    // wandert als Platzhalter durch die Liste; Listener haengen am window, weil das
+    // Umhaengen der Zeile im DOM sonst den Pointer-Capture beendet.
+    const gt=document.createElement('table');gt.className='sc-table sc-ghost';
+    const gb=document.createElement('tbody');gb.append(tr.cloneNode(true));gt.append(gb);
+    const src=[...tr.children],dst=[...gb.firstChild.children];
+    src.forEach((c,i)=>{dst[i].style.width=c.getBoundingClientRect().width+'px'});
+    gt.style.cssText='position:fixed;left:'+rect.left+'px;top:'+rect.top+'px;width:'+rect.width+'px;opacity:.5;pointer-events:none;z-index:1000;margin:0;background:var(--surface-2);box-shadow:0 4px 14px rgba(0,0,0,.3)';
+    document.body.append(gt);tr.classList.add('dragging');
+    const prevSel=document.body.style.userSelect;document.body.style.userSelect='none';
     const move=e=>{
-      const trs=[...tb.children];
-      for(const o of trs){
+      gt.style.top=(e.clientY-grab)+'px';
+      let ref=null;
+      for(const o of tb.children){
         if(o===tr)continue;
         const b=o.getBoundingClientRect();
-        if(e.clientY>=b.top&&e.clientY<=b.bottom){
-          const before=trs.indexOf(tr)>trs.indexOf(o);
-          if(before)tb.insertBefore(tr,o);else tb.insertBefore(tr,o.nextSibling);
-          break;
-        }
+        if(e.clientY<b.top+b.height/2){ref=o;break}
       }
+      if(ref!==tr.nextElementSibling)tb.insertBefore(tr,ref);
     };
     const end=()=>{
-      chip.removeEventListener('pointermove',move);chip.removeEventListener('pointerup',end);chip.removeEventListener('pointercancel',end);
-      tr.classList.remove('dragging');
+      window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',end);window.removeEventListener('pointercancel',end);
+      gt.remove();document.body.style.userSelect=prevSel;tr.classList.remove('dragging');
       rows=[...tb.children].map(x=>x._row);drawRows();
     };
-    chip.addEventListener('pointermove',move);chip.addEventListener('pointerup',end);chip.addEventListener('pointercancel',end);
+    window.addEventListener('pointermove',move);window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end);
   }
   function drawRows(){
     const tb=$('scRows');tb.replaceChildren();
