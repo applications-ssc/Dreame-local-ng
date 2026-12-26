@@ -198,14 +198,18 @@ def to_frame_map(pixels: bytes) -> bytes:
 
 
 # Hindernistypen laut Tasshack types.py (ObstacleType)
+# Namen/Codes: MOVA-Home-Plugin fuer mova.vacuum.r9540h (Modul ObstacleUtil, ObstacleType und
+# getObstacleNameByType) fuer 128, 129, 133, 137-139, 142, 158, 163, 169, 201-206, 209, 210,
+# 214-217, 228. 130-132, 134 und 136 stammen aus Tasshack (im Plugin ohne eigenen Namen).
+# 160 und 235 kommen in keiner Quelle vor und bleiben "unknown". 201 deckt sich mit der
+# HA-Anzeige "Festhaltende Moebel" (x=500, y=-3840, 88 %, Origin (-2550, -8400), Raster 50).
 OBSTACLE_TYPES = {
     128: "base", 129: "scale", 130: "power_strip", 131: "wire", 132: "toy",
-    133: "shoes", 134: "sock", 135: "poo", 136: "trash_can", 137: "fabric",
-    138: "thread", 139: "stain",
-    # 201 = "Festhaltende Moebel" (HA): ein HA-Hindernis (x=500, y=-3840, 88 %) faellt mit
-    # Origin (-2550, -8400), Raster 50, Hoehe 644 exakt auf das Cloud-UI-Hindernis Code 201
-    # (px 61, py 551.8, 88 %). Einzelner Treffer, daher nur dieser Code.
-    201: "fixed_furniture",
+    133: "shoes", 134: "sock", 135: "permanent_stain", 136: "trash_can", 137: "fabric",
+    138: "thread", 139: "stain", 142: "obstacle", 158: "pet", 163: "cleaning_tool",
+    169: "fluid_stain", 201: "fixed_furniture", 202: "permanent_stain", 205: "large_particle",
+    206: "dried_stain", 209: "pet_supplies", 210: "pet_supplies", 214: "stain",
+    215: "permanent_stain", 216: "dried_stain", 217: "large_particle", 228: "pen",
 }
 
 

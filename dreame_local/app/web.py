@@ -1201,7 +1201,8 @@ function drawPath(){
   if(sig===pathSig)return;pathSig=sig;
   pathLine.setAttribute('points',p.map(a=>a[0].toFixed(1)+','+a[1].toFixed(1)).join(' '));
 }
-const OBS_NAMES={base:'Ladestation',scale:'Waage',power_strip:'Steckdosenleiste',wire:'Kabel',toy:'Spielzeug',shoes:'Schuhe',sock:'Socke',poo:'Haustierkot',trash_can:'Mülleimer',fabric:'Stoff',thread:'Faden',stain:'Fleck',fixed_furniture:'Festhaltende Möbel',unknown:'Hindernis'};
+const OBS_NAMES={base:'Basis',scale:'Waage',power_strip:'Steckerleiste',wire:'Kabel',toy:'Spielzeug',shoes:'Schuhe',sock:'Socke',permanent_stain:'Permanenter Fleck',trash_can:'Mülleimer',fabric:'Textilien',thread:'Kabel, Schnur, ...',stain:'Flüssige Flecken',fluid_stain:'Fleck',dried_stain:'Eingetrocknete Flecken',large_particle:'Große Partikel',pet:'Haustier',pet_supplies:'Haustierartikel',cleaning_tool:'Reinigungswerkzeuge',pen:'Stifte',obstacle:'Hindernis',fixed_furniture:'Festhaltende Möbel',unknown:'Hindernis'};
+const OBS_ICON_OF={permanent_stain:'poo',fluid_stain:'stain',dried_stain:'stain',large_particle:'stain',pet:'unknown',pet_supplies:'unknown',cleaning_tool:'unknown',pen:'wire',obstacle:'unknown'};
 const OBS_ICONS=new Set(['base','scale','power_strip','wire','toy','shoes','sock','poo','trash_can','fabric','thread','stain','fixed_furniture']);
 const obsKind=o=>o.type!=='unknown'&&OBS_NAMES[o.type]?OBS_NAMES[o.type]:OBS_NAMES.unknown+' (Typ '+o.code+')';
 const obsTitle=o=>o.type!=='unknown'&&OBS_NAMES[o.type]?OBS_NAMES[o.type]:OBS_NAMES.unknown;
@@ -1261,7 +1262,7 @@ function drawMarkers(){
       g.dataset.name=obsName(top)+(n>1?' + '+(n-1)+' weitere':'');
       g.dataset.l1=obsTitle(top)+(n>1?' + '+(n-1)+' weitere':'');
       g.dataset.l2='Typ: '+top.code+(top.possibility?' ('+top.possibility+' %)':'');
-      const icon=OBS_ICONS.has(top.type)?top.type:'unknown';
+      const ik=OBS_ICON_OF[top.type]||top.type,icon=OBS_ICONS.has(ik)?ik:'unknown';
       g.append(svg('circle',{r:11}));
       const u=svg('use',{href:'#i-ob-'+icon,x:-8,y:-8,width:16,height:16});g.append(u);
       if(n>1){g.append(svg('circle',{class:'bd',cx:9,cy:-9,r:6}));const t=svg('text',{class:'cnt',x:9,y:-9});t.textContent=String(n);g.append(t)}
