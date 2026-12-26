@@ -631,7 +631,8 @@ body.rooms-page{min-height:100vh}
 @media (prefers-reduced-motion:reduce){#gRobot.active circle.pulse{animation:none}}
 #gRobot circle:not(.pulse){fill:#fff;stroke:var(--ov-ink);stroke-width:2px;vector-effect:non-scaling-stroke}
 #gRobot path.cone{fill:url(#gConeFill);stroke:none}
-#gRobot .cone-s{stop-color:var(--ov-ink);stop-opacity:.45}
+#gRobot path.cone{filter:drop-shadow(0 0 1.5px rgba(20,24,28,.55))}
+#gRobot .cone-s{stop-color:#fff;stop-opacity:.9}
 #gRobot .cone-s.e{stop-opacity:0}
 #gDraft{pointer-events:none}
 #overlay{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
