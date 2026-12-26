@@ -202,6 +202,10 @@ OBSTACLE_TYPES = {
     128: "base", 129: "scale", 130: "power_strip", 131: "wire", 132: "toy",
     133: "shoes", 134: "sock", 135: "poo", 136: "trash_can", 137: "fabric",
     138: "thread", 139: "stain",
+    # 201 = "Festhaltende Moebel" (HA): ein HA-Hindernis (x=500, y=-3840, 88 %) faellt mit
+    # Origin (-2550, -8400), Raster 50, Hoehe 644 exakt auf das Cloud-UI-Hindernis Code 201
+    # (px 61, py 551.8, 88 %). Einzelner Treffer, daher nur dieser Code.
+    201: "fixed_furniture",
 }
 
 
