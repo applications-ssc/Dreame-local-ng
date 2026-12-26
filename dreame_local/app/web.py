@@ -2245,7 +2245,10 @@ _SC_CSS = r"""
 .sc-table .mv{white-space:nowrap}
 .sc-table .mvbox{display:inline-flex;align-items:center;gap:.4rem;vertical-align:middle}
 .sc-table .mvbtns{display:inline-flex;flex-direction:column;gap:.15rem}
-.sc-table .mvbtns button{padding:.05rem .45rem;line-height:1.1}
+.sc-table .mvbtns button{box-sizing:border-box;width:1.9rem;height:1.9rem;padding:0;display:inline-flex;align-items:center;justify-content:center;line-height:1}
+.sc-table .mvcol{display:inline-flex;flex-direction:column;align-items:center;gap:.3rem}
+.sc-table .grip{box-sizing:border-box;width:1.9rem;height:1.9rem;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2);color:var(--muted);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;font-size:1.1rem;line-height:1}
+.sc-table .grip:active{cursor:grabbing}
 .sc-chip{display:inline-flex;align-items:center;gap:.5rem;padding:.3rem .6rem;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2);cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none}
 .sc-chip .dot{width:.75rem;height:.75rem;border-radius:50%;flex:none}
 .sc-chip .cnt{color:var(--muted);font-size:.8rem}
@@ -2373,7 +2376,10 @@ _SC_JS = r"""
       const up=el('button','btn','↑');up.type='button';up.setAttribute('aria-label','nach oben');up.onclick=()=>{if(i>0){[rows[i-1],rows[i]]=[rows[i],rows[i-1]];drawRows()}};
       const dn=el('button','btn','↓');dn.type='button';dn.setAttribute('aria-label','nach unten');dn.onclick=()=>{if(i<rows.length-1){[rows[i+1],rows[i]]=[rows[i],rows[i+1]];drawRows()}};
       const btns=el('span','mvbtns');btns.append(up,dn);
-      const mvb=el('span','mvbox');mvb.append(cb,btns);c0.append(mvb);
+      const grip=el('span','grip','⠿');grip.title='Ziehen, um die Reihenfolge zu ändern';grip.setAttribute('role','img');grip.setAttribute('aria-label','Zum Umreihen ziehen');
+      grip.onpointerdown=e=>startDrag(e,tr);
+      const col=el('span','mvcol');col.append(cb,grip);
+      const mvb=el('span','mvbox');mvb.append(col,btns);c0.append(mvb);
       const chip=el('div','sc-chip');chip.title='Ziehen, um die Reihenfolge zu ändern';
       const dot=el('span','dot');dot.style.background=roomColor(r.id);
       const cnt=el('span','cnt',r.times+'×');
