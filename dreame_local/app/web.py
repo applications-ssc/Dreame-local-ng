@@ -68,12 +68,20 @@ _ICONS = {
     "ob-toy": '<circle cx="12" cy="12" r="7"/><path d="M12 5c-2 3-2 11 0 14M5 12h14"/>',
     "ob-shoes": '<path d="M4 16.5V9l4 1.5 3 3h6c2 0 3 1.2 3 3v.5H4z"/><path d="M4 16.5h16"/>',
     "ob-sock": '<path d="M9 4h6v8l4 4a3 3 0 0 1-4 4l-6-6z"/>',
-    "ob-poo": '<path d="M12 4c1 2-1 3-1 4h4c2 0 3 2 3 3.5 1 .5 2 1.3 2 3 0 2-1.5 3.5-3.5 3.5h-9C5.5 18 4 16.5 4 14.5c0-1.7 1-2.5 2-3C6 9.500 8 8 9.500 8 9 6.500 10.500 4.500 12 4z"/>',
     "ob-trash_can": '<path d="M5 7h14M9.5 7V5h5v2M7 7l1 12h8l1-12"/>',
     "ob-fabric": '<path d="M4 6c3 2 5-2 8 0s5-2 8 0v12c-3-2-5 2-8 0s-5 2-8 0z"/>',
     "ob-thread": '<circle cx="12" cy="12" r="7"/><path d="M5.500 9.500c4 2 9 2 13 0M5.500 14.500c4 2 9 2 13 0"/>',
     "ob-stain": '<path d="M12 4c3 4 6 6.500 6 10a6 6 0 0 1-12 0c0-3.500 3-6 6-10z"/>',
     "ob-fixed_furniture": '<rect x="5" y="8" width="14" height="9" rx="2"/><path d="M7.500 17v2M16.500 17v2"/>',
+    "ob-permanent_stain": '<path d="M12 4c3 4 6 6.500 6 10a6 6 0 0 1-12 0c0-3.500 3-6 6-10z"/><path d="m9.500 12.500 5 5M14.500 12.500l-5 5"/>',
+    "ob-fluid_stain": '<path d="M12 4c3 4 6 6.500 6 10a6 6 0 0 1-12 0c0-3.500 3-6 6-10z"/><path d="M9 14.500a3 3 0 0 0 3 3"/>',
+    "ob-dried_stain": '<path d="M6 13c0-4 3-7 6-7s6 3 6 7-2 5-6 5-6-1-6-5z"/><path d="M9.500 12h.1M14 11h.1M12 14.500h.1"/>',
+    "ob-large_particle": '<circle cx="9" cy="14" r="3.500"/><circle cx="16" cy="9.500" r="2.500"/><circle cx="16.500" cy="16.500" r="1.500"/>',
+    "ob-pet": '<circle cx="8" cy="9" r="1.700"/><circle cx="16" cy="9" r="1.700"/><circle cx="12" cy="6.500" r="1.700"/><path d="M7 16c0-3 2.500-5 5-5s5 2 5 5c0 2-1.500 2.500-5 2.500S7 18 7 16z"/>',
+    "ob-pet_supplies": '<path d="M5 10h14l-1.500 9h-11z"/><path d="M7 10c0-2.500 2-4 5-4s5 1.500 5 4"/>',
+    "ob-cleaning_tool": '<path d="M14 4l-1.500 7"/><path d="M8 11h9l1 3H7z"/><path d="M8 14l-.5 6M12 14v6M16 14l.5 6"/>',
+    "ob-pen": '<path d="m6 18 .8-3.500L16.500 4.800l2.700 2.700L9.500 17.200z"/><path d="m14.500 6.800 2.700 2.700"/>',
+    "ob-obstacle": '<circle cx="12" cy="12" r="7.500"/><path d="M12 8v5M12 15.500v.1"/>',
     "ob-unknown": '<circle cx="12" cy="12" r="8"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.400-1 1-1 1.700M12 17v.1"/>',
     "mk-obs": '<circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16v.1"/>',
     "mk-bolt": '<path d="M13 3 6 13.5h5L10 21l8-11h-5.5z"/>',
@@ -1202,8 +1210,7 @@ function drawPath(){
   pathLine.setAttribute('points',p.map(a=>a[0].toFixed(1)+','+a[1].toFixed(1)).join(' '));
 }
 const OBS_NAMES={base:'Basis',scale:'Waage',power_strip:'Steckerleiste',wire:'Kabel',toy:'Spielzeug',shoes:'Schuhe',sock:'Socke',permanent_stain:'Permanenter Fleck',trash_can:'Mülleimer',fabric:'Textilien',thread:'Kabel, Schnur, ...',stain:'Flüssige Flecken',fluid_stain:'Fleck',dried_stain:'Eingetrocknete Flecken',large_particle:'Große Partikel',pet:'Haustier',pet_supplies:'Haustierartikel',cleaning_tool:'Reinigungswerkzeuge',pen:'Stifte',obstacle:'Hindernis',fixed_furniture:'Festhaltende Möbel',unknown:'Hindernis'};
-const OBS_ICON_OF={permanent_stain:'poo',fluid_stain:'stain',dried_stain:'stain',large_particle:'stain',pet:'unknown',pet_supplies:'unknown',cleaning_tool:'unknown',pen:'wire',obstacle:'unknown'};
-const OBS_ICONS=new Set(['base','scale','power_strip','wire','toy','shoes','sock','poo','trash_can','fabric','thread','stain','fixed_furniture']);
+const OBS_ICONS=new Set(Object.keys(OBS_NAMES).filter(k=>k!=='unknown'));
 const obsKind=o=>o.type!=='unknown'&&OBS_NAMES[o.type]?OBS_NAMES[o.type]:OBS_NAMES.unknown+' (Typ '+o.code+')';
 const obsTitle=o=>o.type!=='unknown'&&OBS_NAMES[o.type]?OBS_NAMES[o.type]:OBS_NAMES.unknown;
 const obsName=o=>obsKind(o)+(o.possibility?' ('+o.possibility+' %)':'');
@@ -1262,7 +1269,7 @@ function drawMarkers(){
       g.dataset.name=obsName(top)+(n>1?' + '+(n-1)+' weitere':'');
       g.dataset.l1=obsTitle(top)+(n>1?' + '+(n-1)+' weitere':'');
       g.dataset.l2='Typ: '+top.code+(top.possibility?' ('+top.possibility+' %)':'');
-      const ik=OBS_ICON_OF[top.type]||top.type,icon=OBS_ICONS.has(ik)?ik:'unknown';
+      const icon=OBS_ICONS.has(top.type)?top.type:'unknown';
       g.append(svg('circle',{r:11}));
       const u=svg('use',{href:'#i-ob-'+icon,x:-8,y:-8,width:16,height:16});g.append(u);
       if(n>1){g.append(svg('circle',{class:'bd',cx:9,cy:-9,r:6}));const t=svg('text',{class:'cnt',x:9,y:-9});t.textContent=String(n);g.append(t)}
