@@ -1204,6 +1204,7 @@ function drawPath(){
 const OBS_NAMES={base:'Ladestation',scale:'Waage',power_strip:'Steckdosenleiste',wire:'Kabel',toy:'Spielzeug',shoes:'Schuhe',sock:'Socke',poo:'Haustierkot',trash_can:'Mülleimer',fabric:'Stoff',thread:'Faden',stain:'Fleck',fixed_furniture:'Festhaltende Möbel',unknown:'Hindernis'};
 const OBS_ICONS=new Set(['base','scale','power_strip','wire','toy','shoes','sock','poo','trash_can','fabric','thread','stain','fixed_furniture']);
 const obsKind=o=>o.type!=='unknown'&&OBS_NAMES[o.type]?OBS_NAMES[o.type]:OBS_NAMES.unknown+' (Typ '+o.code+')';
+const obsTitle=o=>o.type!=='unknown'&&OBS_NAMES[o.type]?OBS_NAMES[o.type]:OBS_NAMES.unknown;
 const obsName=o=>obsKind(o)+(o.possibility?' ('+o.possibility+' %)':'');
 // Nahe beieinander liegende Hindernisse (Abstand < 18 Bildschirm-Pixel) zu einem Marker zusammenfassen;
 // beim Hineinzoomen trennen sie sich wieder.
@@ -1258,6 +1259,8 @@ function drawMarkers(){
       const name=n>1?obsName(top)+' und '+(n-1)+' weitere: '+c.items.slice(1).map(obsKind).join(', '):obsName(top);
       const g=hit('mk-obs','obs'+Math.round(c.px)+'_'+Math.round(c.py),name,c.px,c.py);
       g.dataset.name=obsName(top)+(n>1?' + '+(n-1)+' weitere':'');
+      g.dataset.l1=obsTitle(top)+(n>1?' + '+(n-1)+' weitere':'');
+      g.dataset.l2='Typ: '+top.code+(top.possibility?' ('+top.possibility+' %)':'');
       const icon=OBS_ICONS.has(top.type)?top.type:'unknown';
       g.append(svg('circle',{r:11}));
       const u=svg('use',{href:'#i-ob-'+icon,x:-8,y:-8,width:16,height:16});g.append(u);
@@ -1266,8 +1269,10 @@ function drawMarkers(){
     });
   }
   if(mkSel&&mkLabel){
-    const ra=rotA*Math.PI/180,lx=mkLabel.px+18*UL*Math.sin(ra),ly=mkLabel.py-18*UL*Math.cos(ra);
-    const tx=svg('text',{class:'mk-label',x:lx,y:ly});{const tf=upr(lx,ly);if(tf)tx.setAttribute('transform',tf)}tx.textContent=mkLabel.name;kids.push(tx);
+    const L=mkLabel.lines,ra=rotA*Math.PI/180,off=(18+(L.length-1)*11)*UL,lx=mkLabel.px+off*Math.sin(ra),ly=mkLabel.py-off*Math.cos(ra);
+    const tx=svg('text',{class:'mk-label',x:lx,y:ly});{const tf=upr(lx,ly);if(tf)tx.setAttribute('transform',tf)}
+    L.forEach((line,i)=>{const ts=svg('tspan',{x:lx,dy:i?'1.25em':(-0.6*(L.length-1))+'em'});ts.textContent=line;tx.append(ts)});
+    kids.push(tx);
   }
   gMarkers.replaceChildren(...kids);
   const has={charger:!!(m&&m.charger),carpet:!!(m&&(m.carpets||[]).length),furn:!!(m&&(m.furniture||[]).length),pt:!!(m&&(m.points||[]).length),obs:!!(m&&(m.obstacles||[]).length),dir:!!document.querySelector('#gRooms .rdir')};
@@ -1284,7 +1289,7 @@ function hit(cls,key,name,px,py){
 }
 function mkToggle(g){
   const k=g.dataset.k;
-  if(mkSel===k){mkSel=mkLabel=null}else{mkSel=k;mkLabel={name:g.dataset.name,px:+g.dataset.px,py:+g.dataset.py}}
+  if(mkSel===k){mkSel=mkLabel=null}else{mkSel=k;mkLabel={lines:g.dataset.l1?[g.dataset.l1,g.dataset.l2]:[g.dataset.name],px:+g.dataset.px,py:+g.dataset.py}}
   mkSig='';drawMarkers();
 }
 function mkClear(){if(mkSel){mkSel=mkLabel=null;mkSig='';drawMarkers()}}
