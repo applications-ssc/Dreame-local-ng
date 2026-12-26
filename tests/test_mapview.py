@@ -173,3 +173,13 @@ class MapMarkerRealFormatTests(unittest.TestCase):
         x, y = _furniture_center(7675.0, 19925.0, 1500, 2000, 0.0)
         self.assertAlmostEqual(x, 7925.0)
         self.assertAlmostEqual(y, 21675.0)
+
+
+class ObstacleNamesTest(unittest.TestCase):
+    def test_plugin_codes(self):
+        from dreame_local.app.mapview import OBSTACLE_TYPES as T
+        self.assertEqual(T[201], "fixed_furniture")
+        self.assertEqual({T[135], T[202], T[215]}, {"permanent_stain"})
+        self.assertEqual(T[138], "thread")
+        for unnamed in (160, 235):
+            self.assertNotIn(unnamed, T)
