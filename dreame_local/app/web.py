@@ -993,6 +993,21 @@ function floorValue(a){
   if(a.floor_code===1)return /^vert/.test(a.direction||'')?'1,1':'1,0';
   return '';
 }
+// Wiederholungen je Raum als Chip ohne Label (Optik wie Saugstufe). Der Wert wird beim Start einer
+// Raumreinigung als Wiederholungszahl je Raum mitgesendet (Feld 2 der selects-Liste); am Roboter
+// gespeicherte Raumeinstellungen werden dadurch nicht veraendert.
+const timesPick=new Map();
+function timesSelect(r,name,tm,tmSet){
+  const sure=!(tmSet&&!tmSet.sure)&&tm!=null;
+  const cur=timesPick.has(r.id)?timesPick.get(r.id):(tm>=1&&tm<=3?tm:1);
+  const sel=document.createElement('select');sel.className='chip2 floor floorsel timessel'+(sure?'':' unsure');
+  sel.setAttribute('aria-label','Wiederholungen von „'+name+'“');
+  sel.title='Wiederholungen der Reinigung (gilt für den Start der Raumreinigung hier in der Oberfläche)'+(sure?'':', Zuordnung am Roboter noch nicht belegt');
+  for(const n of [1,2,3]){const o=document.createElement('option');o.value=n;o.textContent=n+'x';sel.append(o)}
+  sel.value=cur;
+  sel.onchange=()=>{timesPick.set(r.id,Number(sel.value))};
+  return sel;
+}
 function floorSelect(r,name){
   const a=r.attrs||{},cur=floorValue(a);
   const sel=document.createElement('select');sel.className='chip2 floor floorsel';
@@ -1061,12 +1076,6 @@ function buildRooms(){
     if(ranks.has(r.id)){const o=document.createElement('span');o.className='ord';o.textContent=ranks.get(r.id)+'.';o.title='Position in der Reinigungsreihenfolge (aus dem Sortierwert der Karte abgeleitet)';rn.append(o)}
     rn.append(name);
     const tm=timesOf(r),tmSet=((r.attrs||{}).settings||[]).find(x=>x.key==='times');
-    if(tm!=null){
-      const o=document.createElement('span');o.className='rt'+(tmSet&&!tmSet.sure?' unsure':'');o.textContent='[ '+tm+'x ]';
-      o.title='Reinigungen (Wiederholungen)'+(tmSet&&!tmSet.sure?', Zuordnung noch nicht belegt':'');
-      if(tmSet&&!tmSet.sure)anyUnsure=true;
-      rn.append(o);
-    }
     btn.querySelector('.rid').textContent='#'+r.id;
     btn.onclick=()=>toggle(r.id);
     const act=(kind,icon,label)=>{
@@ -1092,7 +1101,11 @@ function buildRooms(){
       };
       {const ts=typeSelect(r,name);d.append(ts);typeSel=ts.select;anyUnsure=true}
       const fs=floorSelect(r,name);d.append(fs);floorSel=fs;
-      for(const x of chips)chip(x.label,x.value,x.sure);
+      for(const x of chips){
+        if(x.key==='suction'||(x.key==='water'&&!chips.some(c=>c.key==='suction')))d.append(timesSelect(r,name,tm,tmSet));
+        chip(x.label,x.value,x.sure);
+      }
+      if(!chips.length)d.append(timesSelect(r,name,tm,tmSet));
       if(rest.length){
         const dl=document.createElement('dl');
         for(const x of rest){
@@ -1831,7 +1844,8 @@ $('clean').onclick=async()=>{
   if(selected.size===0)return;
   const ids=[...selected];
   const ok=await ask({title:plural(ids.length,'Raum','Räume')+' reinigen?',body:[ids.map(roomName).join(', '),'Es gelten die aktuellen Einstellungen des Roboters: '+settings()+'.'],confirm:'Reinigung starten'});
-  if(ok)post({action:'clean',ids},'Raumreinigung');
+  const times={};for(const id of ids)if(timesPick.has(id))times[id]=timesPick.get(id);
+  if(ok)post({action:'clean',ids,times},'Raumreinigung');
 };
 async function renameRoom(id){
   const name=await ask({title:'Raum umbenennen',input:{label:'Neuer Raumname',value:roomName(id)},confirm:'Umbenennen'});
@@ -3113,7 +3127,9 @@ class Web:
                 fan_value = self.dev.get("SUCTION_LEVEL")
                 fan = int(fan_value if fan_value is not None else 2)
                 water = int(self.dev.get("WATER_VOLUME") or 2)
-                cleanlist = [[rid, 1, fan, water, 1] for rid in ids]
+                picked = body.get("times") if isinstance(body.get("times"), dict) else {}
+                cleanlist = [[rid, min(3, max(1, int(picked.get(str(rid)) or 1))), fan, water, 1]
+                             for rid in ids]
                 payload = {"selects": cleanlist}
                 params = {
                     "did": self.dev.did,
