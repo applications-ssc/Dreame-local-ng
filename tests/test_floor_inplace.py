@@ -23,7 +23,9 @@ class FloorInplaceTests(unittest.TestCase):
 
     def test_options_match_payload_values(self):
         pairs = re.findall(r"\['(\d),(\d)','[^']+'\]", SRC.split("const FLOORS=")[1].split("];")[0])
-        self.assertEqual(pairs, [("1", "0"), ("1", "1"), ("2", "0")])
+        # Holz und Fliese bleiben wie geprueft; dazu Kein Material und die Teppichtypen (Tasshack, ungeprueft)
+        self.assertEqual(pairs, [("0", "0"), ("1", "0"), ("1", "1"), ("2", "0"), ("5", "0"), ("6", "0"), ("7", "0")])
+        self.assertIn("['1,0','Holz · horizontal'],['1,1','Holz · vertikal'],['2,0','Fliese']", SRC)
         for m, d in pairs:
             mapactions.build_map_payload("set_floor", id=1, material=int(m), direction=int(d), map_id=7)
 

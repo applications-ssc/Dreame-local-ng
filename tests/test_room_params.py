@@ -8,18 +8,18 @@ SRC = (APP / "app" / "web.py").read_text(encoding="utf-8")
 
 
 class RoomParamTests(unittest.TestCase):
-    def test_param_selects_with_icons(self):
-        self.assertIn("function paramSelect(k,r,name)", SRC)
-        self.assertIn('"vac":', SRC)
-        self.assertIn('"mop":', SRC)
+    def test_room_controls_numeric_and_switch(self):
+        self.assertIn("function csControl(r,k,name)", SRC)
+        self.assertIn("[0,1,2,3].map(n=>[n,String(n)])", SRC)  # Saugkraft numerisch
+        self.assertIn("el.min=1;el.max=32", SRC)               # Feuchtigkeit numerisch
+        self.assertIn('id="ccSw"', SRC)
+        self.assertIn('id="cc"', SRC)
+        self.assertIn("set:'CUSTOMIZED_CLEANING'", SRC)
 
     def test_clean_sends_per_room_params(self):
         self.assertIn("post({action:'clean',ids,times,params}", SRC)
         self.assertIn('per_room = body.get("params")', SRC)
-        self.assertIn("shortcuts.WATER_LEVELS.index(want[\"water\"]) + 1", SRC)
-
-    def test_mode_must_match(self):
-        self.assertIn("modes.length>1", SRC)
+        self.assertIn('want.get("wetness")', SRC)
 
     def test_wording(self):
         self.assertNotIn("Umbenennen steht bei jedem Raum", SRC)
@@ -38,8 +38,8 @@ class RoomParamTests(unittest.TestCase):
         self.assertIn('<div class="brand">Dreame Local NG', SRC)
         main = (APP / "app" / "main.py").read_text(encoding="utf-8")
         cfg = (APP / "config.yaml").read_text(encoding="utf-8")
-        self.assertIn('VERSION = "0.10.1"', main)
-        self.assertIn('version: "0.10.1"', cfg)
+        self.assertIn('VERSION = "0.11.0"', main)
+        self.assertIn('version: "0.11.0"', cfg)
         self.assertTrue(cfg.startswith("name: Dreame Local NG"))
 
 

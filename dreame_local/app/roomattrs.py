@@ -25,7 +25,7 @@ import base64
 import json
 from typing import Any
 
-MATERIAL = {1: "Holz", 2: "Fliese"}
+MATERIAL = {0: "Kein Material", 1: "Holz", 2: "Fliese", 5: "Mittel- bis Hochflorteppich", 6: "Kurzflorteppich", 7: "Teppich"}
 DIRECTION = {0: "horizontal", 1: "vertikal"}
 # Raumtyp-Codes nach Tasshack/dreame-vacuum (dreame/types.py, SEGMENT_TYPE_CODE_TO_NAME).
 # Quelle fremd und fuer den MOVA nicht geprueft: in der Oberflaeche als nicht belegt markiert.
@@ -55,6 +55,27 @@ def decode_mop_effect(value: Any) -> dict[str, int] | None:
     if isinstance(value, bool) or not isinstance(value, int):
         return None
     return {"route": value & 15, "water": (value >> 4) & 15, "effect": (value >> 8) & 15}
+
+
+def effective_wetness(values: list) -> int | None:
+    """Feuchtigkeit 1..32 eines Raums aus dem Frame-``cleanset`` (Tasshack ``set_segment_cleanset``).
+
+    Mit gesetzter Wischeinstellung (Position 5) steht die Stufe in deren Halbbytes: Wasser 1/2/3 ergibt
+    5/16/27; sind beide Halbbytes 0, gilt Position 1 direkt. Ohne Wischeinstellung gilt Position 1.
+    """
+    try:
+        raw = int(values[1])
+    except (IndexError, TypeError, ValueError):
+        return None
+    ms = values[5] if len(values) > 5 and isinstance(values[5], (int, float)) else 0
+    ms = int(ms)
+    if ms <= 0:
+        return raw if 1 <= raw <= 32 else None
+    v1, v2 = (ms >> 4) & 15, (ms >> 8) & 15
+    if v1 == 0 and v2 == 0:
+        return raw if 1 <= raw <= 32 else 16
+    water = v1 if v2 == 0 else (v2 if v2 <= 3 else (raw - 1 if 1 < raw < 5 else 1))
+    return 5 if water == 1 else 27 if water == 3 else 16
 
 
 def _setting(key: str, label: str, value: Any, sure: bool) -> dict:
@@ -125,6 +146,9 @@ def room_attributes(map_info: dict, cleanset: Any = None, mop_temperature: bool 
     for rid, values in parse_cleanset(cleanset).items():
         attrs = result.setdefault(rid, {})
         attrs["cleanset"] = values
+        wet = effective_wetness(values)
+        if wet is not None:
+            attrs["wetness"] = wet
         attrs["settings"] = [
             _setting(key, label, values[i], sure)
             for i, (key, label, sure) in enumerate(CLEANSET_FIELDS)

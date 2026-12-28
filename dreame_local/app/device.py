@@ -87,6 +87,7 @@ MODEL_MODE_VALUES: dict[str, dict[str, int]] = {
 # <6 = niedrig, 6..26 = mittel, >26 = hoch aus (_wetness_level_changed).
 WETNESS_MODELS = {"mova.vacuum.r9540h"}
 WETNESS_VALUES = {"low": 5, "medium": 16, "high": 27}
+WETNESS_MAX = 32
 
 
 def wetness_name(value: Any) -> str | None:
@@ -352,7 +353,7 @@ POLL_PROPS = [
     "FILTER_LEFT", "FILTER_TIME_LEFT", "SENSOR_DIRTY_LEFT", "SENSOR_DIRTY_TIME_LEFT",
     "TOTAL_CLEANED_AREA", "TOTAL_CLEANING_TIME", "CLEANING_COUNT",
     "AUTO_SWITCH_SETTINGS", "CLEANGENIUS_MODE", "SELF_CLEAN", "CHILD_LOCK", "CARPET_BOOST", "DND", "MAP_INDEX", "MAP_NAME",
-    "MOP_IN_STATION", "WATER_CHECK", "LOW_WATER_WARNING", "DRYING_TIME", "SELF_WASH_BASE_STATUS",
+    "CUSTOMIZED_CLEANING", "MOP_IN_STATION", "WATER_CHECK", "LOW_WATER_WARNING", "DRYING_TIME", "SELF_WASH_BASE_STATUS",
 ]
 
 
@@ -768,8 +769,43 @@ class Device:
                 return name
         return (WATER_NAMES.get(self.get("WATER_VOLUME")) or "").lower() or None
 
+    def customized_cleaning(self) -> bool | None:
+        """Individuelle Reinigung (Property 4.26, bei Tasshack ``CUSTOMIZED_CLEANING``); None = unbekannt."""
+        value = self.get("CUSTOMIZED_CLEANING")
+        try:
+            return bool(int(value))
+        except (TypeError, ValueError):
+            return None
+
+    def wetness_value(self) -> int | None:
+        """Feuchtigkeitswert 1..32 (nur Modelle mit WETNESS_LEVEL)."""
+        if self.model not in WETNESS_MODELS:
+            return None
+        try:
+            v = int(self.get("WETNESS_LEVEL"))
+        except (TypeError, ValueError):
+            return None
+        return v if 1 <= v <= WETNESS_MAX else None
+
     async def set_named(self, prop: str, value: Any) -> Any:
         """Property per Namen (z. B. "sweeping") oder Zahl setzen, modellabhaengig codiert."""
+        if prop == "CUSTOMIZED_CLEANING":
+            if isinstance(value, str):
+                value = {"true": 1, "false": 0, "1": 1, "0": 0}.get(value.lower())
+            if value is None or int(value) not in (0, 1):
+                raise ValueError("Individuelle Reinigung: nur Ein oder Aus")
+            return await self.set_property(prop, int(value))
+        if prop == "WETNESS_LEVEL" and self.model in WETNESS_MODELS:
+            try:
+                level = int(value)
+            except (TypeError, ValueError):
+                raise ValueError("Feuchtigkeit muss eine Zahl von 1 bis 32 sein") from None
+            if not 1 <= level <= WETNESS_MAX:
+                raise ValueError("Feuchtigkeit nur von 1 bis 32")
+            res = await self.set_property("WETNESS_LEVEL", level)
+            # WATER_VOLUME (1..3) bleibt konsistent, wie bei den benannten Stufen.
+            await self.set_property("WATER_VOLUME", {"low": 1, "medium": 2, "high": 3}[wetness_name(level)])
+            return res
         if prop == "CLEANGENIUS":
             return await self.set_cleangenius(value)
         if prop == "CLEANGENIUS_MODE" and isinstance(value, str):
@@ -909,6 +945,9 @@ class Device:
             "cleaning_time": self.get("CLEANING_TIME"),
             "suction": (SUCTION_NAMES.get(self.get("SUCTION_LEVEL")) or "").lower() or None,
             "water": self.water_name(),
+            "wetness": self.wetness_value(),
+            "suction_level": self.get("SUCTION_LEVEL"),
+            "customized_cleaning": self.customized_cleaning(),
             "mode": self.mode_name(),
             "mode_options": mode_options(self.model),
             "cleangenius": self.cleangenius_name(),

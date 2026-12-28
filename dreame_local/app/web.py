@@ -15,7 +15,7 @@ from typing import Any
 from aiohttp import web
 
 import events
-from device import (Device, ERROR_IMAGES, ERROR_IMAGE_DIR, MODE, SUCTION, WATER, WETNESS_MODELS, WETNESS_VALUES,
+from device import (Device, ERROR_IMAGES, ERROR_IMAGE_DIR, MODE, SUCTION, WATER, WETNESS_MODELS, WETNESS_VALUES, wetness_name,
                     list_archive, mode_values, upload_root)
 import backups
 import mapblob
@@ -193,6 +193,7 @@ ul{padding:0;list-style:none}
 .btn[aria-busy=true]{cursor:progress;opacity:.65}
 @media (pointer:coarse){:root{--field-h:2.75rem;--field-sm:2.75rem}.btn,.btn.sm{min-height:2.75rem}.icon-btn{width:2.75rem;height:2.75rem}.nav a{min-height:2.75rem}}
 .field{display:grid;gap:.3rem}
+.field .sw{color:var(--ink);font-weight:600;font-size:.9375rem}
 .field label{font-size:.875rem;font-weight:600;color:var(--muted)}
 select,input[type=text],input[type=search]{width:100%;min-height:var(--field-h);padding:.45rem .75rem;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);font:inherit;caret-color:var(--accent)}
 select:disabled{opacity:.6}
@@ -504,13 +505,18 @@ _HOME_BODY = r"""<main class="wrap" id="main" tabindex="-1">
 
   <section class="box wide" aria-labelledby="h-par">
     <h2 id="h-par">Reinigungsparameter</h2>
-    <div class="params">
+    <div class="params" id="params">
+      <div class="field" id="f-cc" hidden><label for="cc">Individuelle Reinigung</label>
+        <label class="sw"><input type="checkbox" id="cc" role="switch"><span id="ccText">Aus</span></label></div>
       <div class="field" id="f-cg" hidden><label for="cg">CleanGenius</label>
         <select id="cg"><option value="off">Aus</option><option value="routine_cleaning">An</option><option value="deep_cleaning">An &amp; Gründliche Reinigung</option></select></div>
       <div class="field" id="f-cgmode" hidden><label for="cgmode">Modus (CleanGenius)</label>
         <select id="cgmode"><option value="" disabled hidden>–</option><option value="vacuum_and_mop">Saugen und Wischen</option><option value="mop_after_vacuum">Erst saugen, dann wischen</option></select></div>
       <div class="field" id="f-suction"><label for="suction">Saugstärke</label>
         <select id="suction"><option value="" disabled hidden>–</option><option value="quiet">Leise</option><option value="standard">Standard</option><option value="strong">Max</option><option value="turbo">Turbo</option></select></div>
+      <div class="field" id="f-wet" hidden><label for="wet">Wischfeuchtigkeit</label>
+        <div><input type="range" id="wet" min="1" max="32" step="1" aria-describedby="wetHint"><output class="wetval" id="wetOut" for="wet"></output></div>
+        <small class="muted" id="wetHint">1–5 fast trocken (Auswahlwert 5) · 6–26 feucht (16) · 27–32 nass (27)</small></div>
       <div class="field" id="f-water"><label for="water">Wischfeuchtigkeit</label>
         <select id="water"><option value="" disabled hidden>–</option><option value="low">Fast trocken</option><option value="medium">Feucht</option><option value="high">Nass</option></select></div>
       <div class="field" id="f-mode"><label for="mode">Modus</label>
@@ -561,13 +567,32 @@ function applyState(s,failed){
   }
   if(s.mode&&document.activeElement!==modeSel)modeSel.value=s.mode;
   // CleanGenius: bei "An" ersetzt die Modusauswahl Saugstärke, Wischfeuchtigkeit und Modus.
+  // Individuelle Reinigung: die Raumwerte ersetzen die globalen Parameter, diese sind dann ausgegraut.
+  const ccKnown=s.customized_cleaning!=null,cc=s.customized_cleaning===true;
+  $('f-cc').hidden=!ccKnown;
+  if(ccKnown&&document.activeElement!==$('cc'))$('cc').checked=cc;
+  $('ccText').textContent=cc?'Ein (Werte je Raum unter „Karte & Räume“)':'Aus';
+  $('params').classList.toggle('cc-on',cc);
+  for(const id of ['cg','cgmode','suction','water','mode','wet'])$(id).disabled=cc;
+  for(const id of ['f-cg','f-cgmode','f-suction','f-water','f-wet','f-mode'])$(id).classList.toggle('perglobal',true);
+  // Feuchtigkeit als Schieber 1..32, wo der Roboter einen Feuchtigkeitswert hat; sonst die Auswahl.
+  const wetOn=s.wetness!=null;
+  $('f-wet').hidden=!wetOn;
+  if(wetOn){
+    if(document.activeElement!==$('wet'))$('wet').value=s.wetness;
+    showWet();
+  }
   const cgOn=!!s.cleangenius&&s.cleangenius!=='off';
   $('f-cg').hidden=!s.cleangenius_available;
   $('f-cgmode').hidden=!(s.cleangenius_available&&cgOn);
-  for(const id of ['f-suction','f-water','f-mode'])$(id).hidden=cgOn;
+  for(const id of ['f-suction','f-mode'])$(id).hidden=cgOn;
+  $('f-water').hidden=cgOn||wetOn;
+  if(wetOn)$('f-wet').hidden=cgOn;
   if(s.cleangenius&&document.activeElement!==$('cg'))$('cg').value=s.cleangenius;
   if(s.cleangenius_mode&&document.activeElement!==$('cgmode'))$('cgmode').value=s.cleangenius_mode;
 }
+const wetLabel=v=>v<=5?'Fast trocken':v>=27?'Nass':'Feucht';
+function showWet(){const v=Number($('wet').value);$('wetOut').textContent=v+' · '+wetLabel(v);$('wet').title=wetLabel(v)+' ('+v+')'}
 async function tick(){
   try{const s=await j('api/state?t='+Date.now());if(s.state===undefined)throw new Error('ungültige Antwort');last=s;fails=0;applyState(s,false)}
   catch(e){fails++;applyState(last.state!==undefined?last:null,true)}
@@ -583,6 +608,9 @@ for(const [id,prop,label] of [['suction','SUCTION_LEVEL','Saugstärke'],['water'
     el.disabled=false;
   };
 }
+$('wet').oninput=showWet;
+$('wet').onchange=async()=>{const v=Number($('wet').value);$('wet').disabled=true;await send({set:'WETNESS_LEVEL',value:v},'Wischfeuchtigkeit '+v+' ('+wetLabel(v)+')');$('wet').disabled=false};
+$('cc').onchange=async()=>{const el=$('cc'),want=el.checked;el.disabled=true;await send({set:'CUSTOMIZED_CLEANING',value:want},'Individuelle Reinigung '+(want?'ein':'aus'));el.disabled=false};
 poll(tick,3000);
 """
 
@@ -720,6 +748,14 @@ body.rooms-page{min-height:100vh}
 .rattr .parsel[hidden]{display:none}
 .rattr .parsel .tic{display:inline-flex;align-items:center;gap:.1rem}
 .rattr .parsel .ic{width:1rem;height:1rem}
+.rattr .cs.off{opacity:.45}
+.rattr .cs input.csnum{width:3.2rem;min-height:0;padding:.12rem .2rem;border:0;background:transparent;font:inherit;font-weight:650;text-align:center}
+.sw{display:inline-flex;align-items:center;gap:.45rem;font-weight:600;font-size:.9375rem;cursor:pointer;white-space:nowrap}
+.sw[hidden]{display:none}
+.sw input{width:2.4rem;height:1.35rem;accent-color:var(--accent);cursor:pointer}
+.params.cc-on .field.perglobal{opacity:.45}
+.params input[type=range]{width:min(16rem,70vw);accent-color:var(--accent)}
+.wetval{font-variant-numeric:tabular-nums;font-weight:650;margin-left:.4rem}
 .rattr .typechip{display:inline-flex;align-items:center;gap:.3rem;padding-left:.5rem}
 .rattr .typechip .tic{display:inline-grid;place-items:center}
 .rattr .typechip .ic{width:1rem;height:1rem}
@@ -817,6 +853,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
     <div class="stage-msg" id="stageMsg"><h2>Karte wird geladen …</h2></div>
   </div>
   <div class="actionbar" id="actionbar" role="toolbar" aria-label="Raumaktionen" aria-describedby="hint">
+    <label class="sw" id="ccWrap" hidden title="Raumwerte statt der globalen Reinigungsparameter verwenden"><input type="checkbox" id="ccSw" role="switch"><span>Individuelle Reinigung</span></label>
     <button type="button" class="btn primary" id="clean" disabled>@@i:play@@Räume reinigen</button>
     <p class="hint abhint" id="hint"></p>
     <div class="grp">
@@ -1040,53 +1077,83 @@ $('sortDir').onclick=()=>{sortDirs[sortKey]=sortDir()==='asc'?'desc':'asc';try{l
 $('roomSort').onchange=()=>{sortKey=$('roomSort').value;try{localStorage.setItem('roomSort',sortKey)}catch(e){}applySort()};
 // Bodenart direkt am Raum: Auswahl im Chip; nach einer Aenderung kommt der Bestaetigungsdialog.
 // Werte (material,direction) wie mapactions.build_map_payload('set_floor'): Holz horizontal/vertikal, Fliese.
-const FLOORS=[['1,0','Holz · horizontal'],['1,1','Holz · vertikal'],['2,0','Fliese']];
+const FLOORS=[['0,0','Kein Material'],['1,0','Holz · horizontal'],['1,1','Holz · vertikal'],['2,0','Fliese'],['5,0','Mittel- bis Hochflorteppich'],['6,0','Kurzflorteppich'],['7,0','Teppich']];
+const FLOOR_UNVERIFIED=new Set([0,5,6,7]); // Nutzlast nach Tasshack, am MOVA noch nicht geprüft
 function floorValue(a){
   if(a.floor_code===2)return '2,0';
+  if([0,5,6,7].includes(a.floor_code))return a.floor_code+',0';
   if(a.floor_code===1)return /^vert/.test(a.direction||'')?'1,1':'1,0';
   return '';
 }
-// Wiederholungen je Raum als Chip ohne Label (Optik wie Saugstufe). Der Wert wird beim Start einer
-// Raumreinigung als Wiederholungszahl je Raum mitgesendet (Feld 2 der selects-Liste); am Roboter
-// gespeicherte Raumeinstellungen werden dadurch nicht veraendert.
-const timesPick=new Map();
-function timesSelect(r,name,tm,tmSet){
-  const sure=!(tmSet&&!tmSet.sure)&&tm!=null;
-  const cur=timesPick.has(r.id)?timesPick.get(r.id):(tm>=1&&tm<=3?tm:1);
-  const sel=document.createElement('select');sel.className='chip2 floor floorsel timessel'+(sure?'':' unsure');
-  sel.setAttribute('aria-label','Wiederholungen von „'+name+'“');
-  sel.title='Wiederholungen der Reinigung (gilt für den Start der Raumreinigung hier in der Oberfläche)'+(sure?'':', Zuordnung am Roboter noch nicht belegt');
-  for(const n of [1,2,3]){const o=document.createElement('option');o.value=n;o.textContent=n+'x';sel.append(o)}
-  sel.value=cur;
-  sel.onchange=()=>{timesPick.set(r.id,Number(sel.value))};
-  return sel;
+// Individuelle Reinigung: Wiederholungen, Modus, Saugkraft und Feuchtigkeit je Raum. Die Werte liegen am Roboter
+// (Frame-cleanset, Tasshack set_custom_cleaning); eine Aenderung geht per set_cleanset als {"customeClean":[...]} an ihn.
+// Ohne Individuelle Reinigung sind die Felder ausgegraut und die globalen Parameter der Uebersicht gelten.
+const CS_MODES={0:'Saugen',1:'Wischen',2:'Wischen und Saugen'};
+const CS_SUCTION={0:'Leise',1:'Standard',2:'Max',3:'Turbo'};
+const wetBand=v=>v<=5?'Fast trocken':v>=27?'Nass':'Feucht';
+const csPick=new Map(),csSig=new Map();
+const ccOn=()=>robotState.customized_cleaning===true;
+function csVal(r,k){
+  const p=csPick.get(r.id);if(p&&p[k]!=null)return p[k];
+  const a=r.attrs||{},c=a.cleanset;
+  if(k==='wetness')return a.wetness!=null?a.wetness:null;
+  if(!Array.isArray(c))return null;
+  const i={suction:0,times:2,mode:4}[k];
+  return typeof c[i]==='number'?c[i]:null;
 }
-// Modus, Saugstufe und Feuchtigkeit je Raum: Auswahl im Chip mit Symbol statt Beschriftung. Vorgabe ist der
-// aktuelle Roboterwert; die Wahl gilt fuer den Start der Raumreinigung hier in der Oberflaeche.
-// Saugstufe und Feuchtigkeit gehen je Raum in die selects-Liste (Felder 3 und 4). Fuer den Modus gibt es
-// in dieser Liste kein Feld: er wird vor dem Start am Roboter gesetzt und muss daher fuer alle gewaehlten Raeume gleich sein.
-const PARAMS=[['mode','Modus','vac'],['suction','Saugstufe','vac'],['water','Wischfeuchtigkeit','mop']];
-const paramPick={mode:new Map(),suction:new Map(),water:new Map()};
-const paramOptions=k=>k==='mode'?(Array.isArray(robotState.mode_options)?robotState.mode_options:[]):Object.keys(LBL[k]);
-function paramValue(k,id){return paramPick[k].has(id)?paramPick[k].get(id):(robotState[k]||'')}
-function fillParam(sel,k,id){
-  const opts=paramOptions(k),want=opts.join('|');
-  if(sel.dataset.opts!==want){sel.dataset.opts=want;sel.replaceChildren(...opts.map(o=>new Option(lbl(k,o),o)))}
-  const v=paramValue(k,id);if(opts.includes(v))sel.value=v;else sel.selectedIndex=-1;
-  sel.parentElement.hidden=!opts.length;
+async function csSend(r,k,v,label){
+  const ok=await post({action:'set_cleanset',rooms:{[r.id]:{[k]:v}}},label);
+  if(ok){const p=csPick.get(r.id)||{};p[k]=v;csPick.set(r.id,p)}
+  return ok;
 }
-function paramSelect(k,r,name){
-  const meta=PARAMS.find(x=>x[0]===k);
-  const wrap=document.createElement('span');wrap.className='chip2 floor parsel';
-  const ic=document.createElement('span');ic.className='tic';ic.innerHTML=k==='mode'?ICON('vac')+ICON('mop'):ICON(meta[2]);
-  const sel=document.createElement('select');sel.className='floorsel';sel.dataset.pk=k;sel.dataset.id=r.id;
-  sel.setAttribute('aria-label',meta[1]+' von „'+name+'“');
-  wrap.title=meta[1]+' (gilt für den Start der Raumreinigung hier in der Oberfläche)';
-  wrap.append(ic,sel);fillParam(sel,k,r.id);
-  sel.onchange=()=>{paramPick[k].set(r.id,sel.value)};
+const CS_META={
+  times:['Wiederholungen','Wiederholungen der Reinigung'],
+  mode:['Modus','Modus (Saugen, Wischen oder beides)'],
+  suction:['Saugkraft','Saugkraft 0 bis 3 (0 Leise, 1 Standard, 2 Max, 3 Turbo)'],
+  wetness:['Feuchtigkeit','Feuchtigkeit 1 bis 32 (1–5 fast trocken, 6–26 feucht, 27–32 nass)']
+};
+function csControl(r,k,name){
+  const wrap=document.createElement('span');wrap.className='chip2 floor parsel cs';
+  const ic=document.createElement('span');ic.className='tic';
+  ic.innerHTML=k==='mode'?ICON('vac')+ICON('mop'):k==='wetness'?ICON('mop'):k==='suction'?ICON('vac'):'';
+  let el;
+  if(k==='wetness'){
+    el=document.createElement('input');el.type='number';el.min=1;el.max=32;el.step=1;el.className='floorsel csnum';
+  }else{
+    el=document.createElement('select');el.className='floorsel';
+    const opts=k==='times'?[1,2,3].map(n=>[n,n+'x']):k==='suction'?[0,1,2,3].map(n=>[n,String(n)]):Object.entries(CS_MODES);
+    for(const [v,l] of opts)el.append(new Option(l,v));
+  }
+  el.dataset.cs=k;el.dataset.id=r.id;
+  el.setAttribute('aria-label',CS_META[k][0]+' von „'+name+'“');
+  wrap.title=CS_META[k][1]+(ccOn()?'':' (nur mit Individueller Reinigung)');
+  wrap.append(ic,el);fillCs(el,r);
+  el.onchange=async()=>{
+    const raw=el.value;if(raw==='')return;
+    let v=Number(raw);
+    if(k==='wetness')v=Math.max(1,Math.min(32,Math.round(v)));
+    el.title=k==='wetness'?wetBand(v):'';
+    const ok=await csSend(r,k,v,CS_META[k][0]+' von „'+name+'“');
+    if(!ok)fillCs(el,r);
+  };
   return wrap;
 }
-function syncParams(){listEl.querySelectorAll('select[data-pk]').forEach(sel=>{if(document.activeElement!==sel)fillParam(sel,sel.dataset.pk,Number(sel.dataset.id))})}
+function fillCs(el,r){
+  const k=el.dataset.cs,v=csVal(r,k);
+  if(v==null){if(el.tagName==='SELECT')el.selectedIndex=-1;else el.value='';}
+  else el.value=v;
+  if(k==='wetness')el.title=v!=null?wetBand(v):'';
+  el.disabled=!ccOn();
+  el.closest('.cs').classList.toggle('off',!ccOn());
+}
+function syncParams(){
+  listEl.querySelectorAll('[data-cs]').forEach(el=>{
+    const r=roomEls.get(Number(el.dataset.id));
+    if(r&&document.activeElement!==el)fillCs(el,r.r);else el.disabled=!ccOn();
+  });
+  const sw=$('ccSw');if(sw&&document.activeElement!==sw)sw.checked=ccOn();
+  put($('ccWrap'),'hidden',robotState.customized_cleaning==null);
+}
 function floorSelect(r,name){
   const a=r.attrs||{},cur=floorValue(a);
   const sel=document.createElement('select');sel.className='chip2 floor floorsel';
@@ -1097,7 +1164,9 @@ function floorSelect(r,name){
   sel.onchange=async()=>{
     const v=sel.value,label=sel.options[sel.selectedIndex].textContent;
     const [material,direction]=v.split(',').map(Number);
-    const ok=await ask({title:'Bodenart von „'+name+'“ setzen?',body:['Neue Bodenart: '+label+'.'],confirm:'Setzen'});
+    const body=['Neue Bodenart: '+label+'.'];
+    if(FLOOR_UNVERIFIED.has(material))body.push('Diese Bodenart ist am Roboter noch nicht geprüft (Format nach der Tasshack-Integration). Prüfe danach die Raumnamen.');
+    const ok=await ask({title:'Bodenart von „'+name+'“ setzen?',body,confirm:'Setzen'});
     if(ok)await post({action:'set_floor',id:r.id,material,direction},'Bodenart');
     sel.value=cur;
   };
@@ -1154,7 +1223,7 @@ function buildRooms(){
     const rn=btn.querySelector('.rn');
     if(ranks.has(r.id)){const o=document.createElement('span');o.className='ord';o.textContent=ranks.get(r.id)+'.';o.title='Position in der Reinigungsreihenfolge (aus dem Sortierwert der Karte abgeleitet)';rn.append(o)}
     rn.append(name);
-    const tm=timesOf(r),tmSet=((r.attrs||{}).settings||[]).find(x=>x.key==='times');
+    const sig=JSON.stringify((r.attrs||{}).cleanset);if(csSig.get(r.id)!==sig){csSig.set(r.id,sig);csPick.delete(r.id)}
     btn.querySelector('.rid').textContent='#'+r.id;
     btn.onclick=()=>toggle(r.id);
     const act=(kind,icon,label)=>{
@@ -1167,7 +1236,7 @@ function buildRooms(){
     hid.onclick=()=>hideRoom(r.id,!r.hidden);
     if(r.hidden){btn.classList.add('is-hidden');btn.title='Raum ist ausgeblendet'}
     li.append(btn,hid,ren);
-    const at=r.attrs||{},sets=(at.settings||[]).filter(x=>x.key!=='order'&&!(x.key==='times'&&tm!=null));
+    const at=r.attrs||{},sets=(at.settings||[]).filter(x=>x.key!=='order'&&x.key!=='times');
     const chipKeys=['mode','suction','water'],chips=[],rest=sets.filter(x=>!chipKeys.includes(x.key));
     {
       const d=document.createElement('div');d.className='rattr';
@@ -1180,8 +1249,7 @@ function buildRooms(){
       };
       {const ts=typeSelect(r,name);d.append(ts);typeSel=ts.select;anyUnsure=true}
       const fs=floorSelect(r,name);d.append(fs);floorSel=fs;
-      d.append(timesSelect(r,name,tm,tmSet));
-      for(const k of ['mode','suction','water'])d.append(paramSelect(k,r,name));
+      if(Array.isArray(at.cleanset))for(const k of ['times','mode','suction','wetness'])d.append(csControl(r,k,name));
       if(rest.length){
         const dl=document.createElement('dl');
         for(const x of rest){
@@ -1920,23 +1988,27 @@ function requestMap(){
   const frame=JSON.stringify({req_type:1,frame_type:'I',force_type:1,time:Date.now()});
   return post({action:'request_map',frame},'Karte anfordern');
 }
-const settings=()=>'Saugstärke '+lbl('suction',robotState.suction)+', Wischfeuchtigkeit '+lbl('water',robotState.water);
 $('clean').onclick=async()=>{
   if(selected.size===0)return;
   const ids=[...selected];
-  const modes=[...new Set(ids.map(id=>paramValue('mode',id)).filter(Boolean))];
-  if(modes.length>1){toast('Reinigung nicht gestartet.','Für alle gewählten Räume muss derselbe Modus eingestellt sein.','err');return}
-  const modeChange=modes.length===1&&robotState.mode&&modes[0]!==robotState.mode?modes[0]:null;
-  const body=[ids.map(roomName).join(', ')];
-  if(modeChange)body.push('Der Modus des Roboters wird vorher auf „'+lbl('mode',modeChange)+'“ gesetzt.');
+  const cc=ccOn();
+  const body=[ids.map(roomName).join(', '),cc?'Es gelten die Raumwerte der Individuellen Reinigung.':'Es gelten die Reinigungsparameter der Übersicht: Saugstärke '+lbl('suction',robotState.suction)+', Wischfeuchtigkeit '+lbl('water',robotState.water)+'.'];
   const ok=await ask({title:plural(ids.length,'Raum','Räume')+' reinigen?',body,confirm:'Reinigung starten'});
-  if(ok&&modeChange){
-    try{const r=await j('api/command',POST({set:'CLEANING_MODE',value:modeChange}));if(r.ok===false)throw new Error(r.error||'Befehl abgelehnt')}
-    catch(e){toast('Modus setzen fehlgeschlagen.',e.message,'err');return}
+  if(!ok)return;
+  const times={},params={};
+  if(cc)for(const id of ids){
+    const r=roomEls.get(id);if(!r)continue;
+    const t=csVal(r.r,'times');if(t)times[id]=t;
+    params[id]={suction:csVal(r.r,'suction'),wetness:csVal(r.r,'wetness')};
   }
-  const times={};for(const id of ids)if(timesPick.has(id))times[id]=timesPick.get(id);
-  const params={};for(const id of ids)params[id]={suction:paramValue('suction',id),water:paramValue('water',id)};
-  if(ok)post({action:'clean',ids,times,params},'Raumreinigung');
+  post({action:'clean',ids,times,params},'Raumreinigung');
+};
+$('ccSw').onchange=async()=>{
+  const sw=$('ccSw'),want=sw.checked;
+  sw.disabled=true;
+  try{const r=await j('api/command',POST({set:'CUSTOMIZED_CLEANING',value:want}));if(r.ok===false)throw new Error(r.error||'Befehl abgelehnt');robotState.customized_cleaning=want;toast('Individuelle Reinigung '+(want?'ein':'aus')+'.','An den Roboter gesendet.')}
+  catch(e){sw.checked=!want;toast('Individuelle Reinigung fehlgeschlagen.',e.message,'err')}
+  finally{sw.disabled=false;syncParams()}
 };
 async function renameRoom(id){
   const name=await ask({title:'Raum umbenennen',input:{label:'Neuer Raumname',value:roomName(id)},confirm:'Umbenennen'});
@@ -3251,8 +3323,12 @@ class Web:
                     # Saugstufe 0..3 und Feuchtigkeit 1..3 je Raum (Felder 3 und 4 der selects-Liste)
                     if want.get("suction") in shortcuts.SUCTION_LEVELS:
                         room_fan = shortcuts.SUCTION_LEVELS.index(want["suction"])
+                    elif isinstance(want.get("suction"), int) and 0 <= want["suction"] <= 3:
+                        room_fan = want["suction"]
                     if want.get("water") in shortcuts.WATER_LEVELS:
                         room_water = shortcuts.WATER_LEVELS.index(want["water"]) + 1
+                    elif isinstance(want.get("wetness"), int) and 1 <= want["wetness"] <= 32:
+                        room_water = {"low": 1, "medium": 2, "high": 3}[wetness_name(want["wetness"])]
                     cleanlist.append([rid, min(3, max(1, int(picked.get(str(rid)) or 1))), room_fan, room_water, 1])
                 payload = {"selects": cleanlist}
                 params = {
@@ -3336,9 +3412,18 @@ class Web:
                     "set_room_type", id=rid, type=body.get("type"), index=entry.get("index"),
                     name=entry.get("name"), map_id=map_id)
             elif action == "set_floor":
+                seg = (m.get("info") or {}).get("seg_inf")
+                entry = seg.get(str(body.get("id"))) if isinstance(seg, dict) else None
                 payload = mapactions.build_map_payload(
                     "set_floor", id=body.get("id"), material=body.get("material"),
-                    direction=body.get("direction"), map_id=map_id)
+                    direction=body.get("direction"), map_id=map_id,
+                    old_material=(entry or {}).get("material") if isinstance(entry, dict) else None)
+            elif action == "set_cleanset":
+                # Raumwerte der Individuellen Reinigung (Tasshack set_cleanset: {"customeClean": [...]}).
+                if self.dev.snapshot().get("ha_state") in ("cleaning", "returning"):
+                    raise ValueError("Raumwerte lassen sich nicht während einer Reinigung ändern")
+                rooms = body.get("rooms") if isinstance(body.get("rooms"), dict) else {}
+                payload = mapactions.build_cleanset(self._cleanset(), rooms)
             elif action == "save_map":
                 # hsm speichert die aktuell geladene Karte, nicht eine frei gewaehlte.
                 # Optional ``map_id`` im Body (z. B. ID der neuen, noch ungespeicherten

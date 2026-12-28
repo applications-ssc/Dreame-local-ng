@@ -13,6 +13,8 @@ import json
 import zlib
 from typing import Any, Iterable
 
+import roomattrs
+
 SIID = 6
 AIID = 2
 PIID = 4
@@ -21,6 +23,10 @@ ROTATIONS = (0, 90, 180, 270)
 # Werte aus seg_inf der Archivdaten (siehe roomattrs): material 1 = Holz, 2 = Fliese;
 # direction 0 = horizontal, 1 = vertikal. Andere Werte sind nicht belegt und werden abgelehnt.
 MATERIALS = (1, 2)
+# Weitere Bodenarten nach Tasshack (types.py DreameVacuumFloorMaterial): 0 kein Material,
+# 5 Mittel- bis Hochflorteppich, 6 Kurzflorteppich, 7 Teppich. Am MOVA r9540h nicht geprueft.
+MATERIAL_NONE = 0
+CARPET_MATERIALS = (5, 6, 7)
 DIRECTIONS = (0, 1)
 
 
@@ -155,13 +161,36 @@ def build_map_payload(action: str, **args: Any) -> dict:
     if action == "set_floor":
         rid = _room_ids([args.get("id")])[0]
         try:
-            material, direction = int(args.get("material")), int(args.get("direction"))
+            material = int(args.get("material"))
         except (TypeError, ValueError):
             raise ValueError("ungueltige Bodenart") from None
-        if material not in MATERIALS or direction not in DIRECTIONS:
-            raise ValueError("Bodenart nur Holz (1) oder Fliese (2), Richtung 0 oder 1")
-        return {"nsm": {str(rid): {"material": material, "direction": direction}},
-                "mapid": _map_id(args.get("map_id"))}
+        map_id = _map_id(args.get("map_id"))
+        if material in MATERIALS:
+            try:
+                direction = int(args.get("direction"))
+            except (TypeError, ValueError):
+                raise ValueError("ungueltige Bodenart") from None
+            if direction not in DIRECTIONS:
+                raise ValueError("Richtung nur 0 oder 1")
+            return {"nsm": {str(rid): {"material": material, "direction": direction}}, "mapid": map_id}
+        if material == MATERIAL_NONE:
+            return {"nsm": {str(rid): {"material": 0}}, "mapid": map_id}
+        if material in CARPET_MATERIALS:
+            # Tasshack (map.py ``floor_material`` und ``set_segment_floor_material``): Teppichtypen gehen
+            # als nsm-Material 7 (bzw. 6 beim Wechsel von Flor- auf Teppich) plus ``carpetmaterial.roomcpt``.
+            old = args.get("old_material")
+            old = int(old) if isinstance(old, (int, float)) and not isinstance(old, bool) else None
+            if old == material:
+                return {"nsm": {str(rid): {"material": material}}, "mapid": map_id}
+            if material in (5, 6):
+                carpet, sent = material, 7
+            elif old in (5, 6):
+                carpet, sent = 7, 6
+            else:
+                return {"nsm": {str(rid): {"material": 7}}, "mapid": map_id}
+            return {"nsm": {str(rid): {"material": sent}}, "carpetmaterial": {"roomcpt": [[rid, carpet]]},
+                    "mapid": map_id}
+        raise ValueError("Bodenart nur 0, 1, 2, 5, 6 oder 7")
     if action == "set_room_type":
         # Repo-Form von nsr (wie beim Umbenennen): der bisherige Name und Index werden mitgesendet,
         # damit nur der Typ wechselt. Wirkung am Roboter noch nicht belegt.
@@ -191,6 +220,65 @@ def build_map_payload(action: str, **args: Any) -> dict:
         rid = _room_ids([args.get("id")])[0]
         return {"dsrid": line + [rid], "mapid": _map_id(args.get("map_id"))}
     raise ValueError(f"unbekannte Karten-Aktion: {action}")
+
+
+SUCTION_RANGE = (0, 3)
+WETNESS_RANGE = (1, 32)
+TIMES_RANGE = (1, 3)
+MODE_CODES = (0, 1, 2)  # je Raum: 0 nur Saugen, 1 nur Wischen, 2 Wischen und Saugen (roomattrs.MODE)
+
+
+def _int_in(value: Any, low: int, high: int, what: str) -> int:
+    try:
+        v = int(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{what}: Zahl erwartet") from None
+    if not low <= v <= high:
+        raise ValueError(f"{what}: nur {low} bis {high}")
+    return v
+
+
+def build_cleanset(frame_cleanset: Any, changes: dict[Any, dict]) -> dict:
+    """Nutzlast ``{"customeClean": [[Raum, Saug, Feuchte, Wdh, Modus, Wischeinst.]...]}`` fuer die Raumwerte
+    der Individuellen Reinigung.
+
+    Form wie Tasshack ``editor.cleanset`` / ``set_cleanset`` (``update_map_data_async({"customeClean": ...})``):
+    Raum, Saugstufe 0..3, Feuchtigkeit 1..32, Wiederholungen 1..3, Modus 0..2, Wischeinstellung. Das Feld
+    "Reihenfolge" (Position 3 im Frame) wird nicht mitgesendet. Alle Raeume aus dem letzten Frame-``cleanset``
+    gehen mit, nur die Felder in ``changes`` werden ersetzt; Raeume ohne Frame-Werte werden nicht erfunden.
+    """
+    current = roomattrs.parse_cleanset(frame_cleanset)
+    if not current:
+        raise ValueError("Keine Raumwerte vom Roboter bekannt: zuerst die Karte aktualisieren")
+    rows = {}
+    for rid, v in current.items():
+        if len(v) < 5 or not all(isinstance(x, (int, float)) for x in v[:5]):
+            raise ValueError(f"Raum {rid}: Raumwerte unvollstaendig")
+        wet = roomattrs.effective_wetness(v)
+        if wet is None:
+            raise ValueError(f"Raum {rid}: Feuchtigkeit nicht lesbar")
+        row = [int(rid), int(v[0]), wet, int(v[2]), int(v[4])]
+        if len(v) > 5 and isinstance(v[5], (int, float)):
+            row.append(int(v[5]))
+        rows[int(rid)] = row
+    for key, ch in (changes or {}).items():
+        rid = int(key)
+        if rid not in rows:
+            raise ValueError(f"Raum {rid} hat keine Raumwerte am Roboter")
+        row = rows[rid]
+        if ch.get("suction") is not None:
+            row[1] = _int_in(ch["suction"], *SUCTION_RANGE, "Saugstufe")
+        if ch.get("wetness") is not None:
+            row[2] = _int_in(ch["wetness"], *WETNESS_RANGE, "Feuchtigkeit")
+            if len(row) > 5 and row[5] > 0:
+                # Tasshack ``set_segment_wetness_level``: Wasser- und Effekt-Halbbyte der Wischeinstellung auf 0,
+                # nur die Route (unterstes Halbbyte) bleibt.
+                row[5] &= 0x0F
+        if ch.get("times") is not None:
+            row[3] = _int_in(ch["times"], *TIMES_RANGE, "Wiederholungen")
+        if ch.get("mode") is not None:
+            row[4] = _int_in(ch["mode"], MODE_CODES[0], MODE_CODES[-1], "Modus")
+    return {"customeClean": [rows[k] for k in sorted(rows)]}
 
 
 def to_action_params(did: str, payload: dict) -> dict:

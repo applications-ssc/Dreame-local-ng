@@ -51,7 +51,7 @@ class RoomTypeTests(unittest.TestCase):
     def test_attribute_order_in_list(self):
         # Typ, Bodenbelag, dann Reinigungsart, Saugstufe, Wischfeuchtigkeit (Wischeffekt folgt in der Liste)
         self.assertLess(SRC.index("typeSelect(r,name);d.append(ts)"), SRC.index("floorSelect(r,name);d.append(fs)"))
-        self.assertLess(SRC.index("timesSelect(r,name,tm,tmSet));\n      for(const k of ['mode','suction','water'])d.append(paramSelect(k,r,name))"), SRC.index("if(rest.length)"))
+        self.assertLess(SRC.index("for(const k of ['times','mode','suction','wetness'])d.append(csControl(r,k,name))"), SRC.index("if(rest.length)"))
 
     def test_room_button_has_no_check_mark(self):
         self.assertNotIn("class=\"ic chk\"", SRC)

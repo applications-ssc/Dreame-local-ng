@@ -137,7 +137,7 @@ class FloorTest(unittest.TestCase):
                          {"material": 2, "direction": 0})
 
     def test_invalid(self):
-        for kw in ({"material": 0, "direction": 0}, {"material": 3, "direction": 0},
+        for kw in ({"material": 3, "direction": 0}, {"material": 4, "direction": 0},
                    {"material": 1, "direction": 2}, {"material": "x", "direction": 0},
                    {"material": None, "direction": 0}):
             with self.assertRaises(ValueError):
