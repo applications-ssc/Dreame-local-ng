@@ -1,4 +1,4 @@
-# Dreame Local Cloud
+# Dreame Local NG
 
 Lokaler Cloud-Ersatz für Dreame-Roboter (L10s Ultra Gen 2 & verwandte
 Modelle) — als Home-Assistant-Add-on. **Home Assistant übernimmt die Rolle
@@ -77,7 +77,7 @@ Beides gleichzeitig geht, erzeugt aber doppelte Entitäten. Empfehlung:
 
 2. **Add-on installieren**
    - Store neu laden (Seite aktualisieren)
-   - „Dreame Local Cloud" öffnen → **Installieren** (baut das Image lokal)
+   - „Dreame Local NG" öffnen → **Installieren** (baut das Image lokal)
 
 3. **Konfigurieren** (Tab „Konfiguration"):
 
@@ -182,7 +182,7 @@ dig +short 10000.mt.eu.iot.dreame.tech @10.10.48.3
 | Fläche / Reinigungszeit | `sensor` | letzter Lauf |
 | Hauptbürste / Seitenbürste / Filter / Sensor | `sensor` | Reststand in % |
 | Gesamtfläche / -zeit / Reinigungen | `sensor` | Lebenszeit |
-| Saugstufe / Wassermenge / Modus | `select` | direkt schaltbar |
+| Saugstufe / Wischfeuchtigkeit / Modus | `select` | direkt schaltbar |
 | Finden / Absaugen / Mopp waschen | `button` | Aktionen |
 | `props` (Attribut am Vacuum) | Attribute | alle nicht-leeren Properties |
 
@@ -211,7 +211,7 @@ Kartenbereich, unabhängig von der HA-Karte:
 - **Zonen**: Sperrzonen, Wisch-Verbote, virtuelle Wände und Reinigungszonen
   aufziehen, speichern und eine Zonenreinigung starten
 - **Karte anfordern**, **Karte sichern** und **Schnellkartierung**
-- Start/Pause/Stop, Saugstufe, Wassermenge und Modus auf der Hauptseite
+- Start/Pause/Stop, Saugstufe, Wischfeuchtigkeit und Modus auf der Hauptseite
 - Seite **Diagnose** (`/diagnostics`): Steuerung, Karte anfordern/prüfen, verbundene Clients sowie Tabs für Eigenschaften (formatiert oder unformatiert), Ereignisse (25/50/100/250) und letzte Uploads.
 - Stufenloser Zoom für große Karten (Pinch, Strg/Cmd + Mausrad, Knöpfe; zwei Finger verschieben die Karte, ein Finger scrollt die Seite, Doppeltippen setzt auf 1× zurück), Tastaturbedienung (Linien und Zonen lassen sich auch mit den
   Pfeiltasten setzen), helles/dunkles Design und Bestätigungsdialoge vor
@@ -318,7 +318,7 @@ Ohne `MQTT_HOST` startet nur Broker + Web-UI (Port 8099), ohne Discovery.
 
 ## English Installation Guide
 
-This guide installs **Dreame Local Cloud** as a Home Assistant add-on and
+This guide installs **Dreame Local NG** as a Home Assistant add-on and
 moves a Dreame robot (for example the L10s Ultra Gen 2, `dreame.vacuum.r2469a`)
 from the Dreame cloud to the local add-on. The existing **Dreame Vacuum**
 integration (Tasshack) and its map cards keep working against the local API
@@ -355,7 +355,7 @@ host. Do **not** expose any of these ports to the internet.
 1. In Home Assistant open **Settings → Add-ons → Add-on Store**.
 2. Open the three-dot menu (⋮) → **Repositories**.
 3. Add `https://github.com/dwyschka/Dreame-local` and confirm.
-4. Reload the store, open **Dreame Local Cloud** and click **Install**.
+4. Reload the store, open **Dreame Local NG** and click **Install**.
 5. Open the **Configuration** tab and paste the configuration below, then
    start the add-on.
 

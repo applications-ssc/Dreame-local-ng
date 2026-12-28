@@ -11,7 +11,7 @@ Das Add-on liefert dafür die lokale Cloud (MQTT + API).
 │  Integration „Dreame Vacuum“ (HACS)                                │
 │        │  HTTPS 13267        │ MQTT 19973                          │
 │        ▼                    ▼                                      │
-│  Add-on „Dreame Local Cloud“ (API-Emulation + Broker)              │
+│  Add-on „Dreame Local NG“ (API-Emulation + Broker)              │
 └────────────────────────────────┬───────────────────────────────────┘
                                  │ TLS/MQTT
                             Dreame-Roboter
@@ -24,7 +24,7 @@ sprechen. Deshalb funktionieren auch alle Karten und Kartenfunktionen.
 
 ## 1. Voraussetzungen
 
-- Add-on „Dreame Local Cloud“ installiert und gestartet
+- Add-on „Dreame Local NG“ installiert und gestartet
 - HACS installiert
 - DNS-Einträge (AdGuard/Pi-hole/Router)
 - Roboter im WLAN (die Ersteinrichtung/Werksreset braucht weiterhin die
