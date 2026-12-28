@@ -865,8 +865,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
         <button type="button" class="btn sm" data-rot="270"></button>
       </div></div>
     <div class="opt" id="mapMgmt">
-      <button type="button" class="btn" id="mapRename">Karte umbenennen</button>
-      <p>Befehle aus dem Geräte-Plugin, nur teilweise am Roboter geprüft. Es wird nur auf Knopfdruck gesendet.</p></div>
+      <button type="button" class="btn" id="mapRename">Karte umbenennen</button></div>
   </section>
 </aside>
 </main>"""
