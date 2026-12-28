@@ -104,6 +104,36 @@ def wetness_name(value: Any) -> str | None:
     return "medium"
 
 
+# CleanGenius (Tasshack: DreameVacuumAutoSwitchProperty.CLEANGENIUS = "SmartHost",
+# Wert in AUTO_SWITCH_SETTINGS 4.50 als {"k":"SmartHost","v":n}; 0 aus,
+# 1 Routine-Reinigung, 2 Gruendliche Reinigung). CLEANGENIUS_MODE (28.5):
+# 2 = Saugen und Wischen, 3 = Erst saugen, dann wischen.
+CLEANGENIUS_KEY = "SmartHost"
+CLEANGENIUS_VALUES = {"off": 0, "routine_cleaning": 1, "deep_cleaning": 2}
+CLEANGENIUS_NAMES = {v: k for k, v in CLEANGENIUS_VALUES.items()}
+CLEANGENIUS_MODE_VALUES = {"vacuum_and_mop": 2, "mop_after_vacuum": 3}
+CLEANGENIUS_MODE_NAMES = {v: k for k, v in CLEANGENIUS_MODE_VALUES.items()}
+# Modelle, bei denen die CleanGenius-Auswahl auch ohne gelesenen Wert angeboten wird.
+CLEANGENIUS_MODELS = {"mova.vacuum.r9540h"}
+
+
+def parse_auto_switch(value: Any) -> dict[str, Any]:
+    """AUTO_SWITCH_SETTINGS (JSON-Text; Liste oder einzelnes {"k","v"}) -> {key: value}."""
+    if isinstance(value, (str, bytes)):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return {}
+    if isinstance(value, dict):
+        value = [value]
+    out: dict[str, Any] = {}
+    if isinstance(value, list):
+        for item in value:
+            if isinstance(item, dict) and "k" in item and "v" in item:
+                out[str(item["k"])] = item["v"]
+    return out
+
+
 def mode_values(model: str) -> dict[str, int]:
     """Modusname (GROSS) -> Wert fuer dieses Modell."""
     return MODEL_MODE_VALUES.get(str(model)) or {k: v for k, v in MODE.items() if v >= 0}
@@ -321,7 +351,7 @@ POLL_PROPS = [
     "MAIN_BRUSH_LEFT", "MAIN_BRUSH_TIME_LEFT", "SIDE_BRUSH_LEFT", "SIDE_BRUSH_TIME_LEFT",
     "FILTER_LEFT", "FILTER_TIME_LEFT", "SENSOR_DIRTY_LEFT", "SENSOR_DIRTY_TIME_LEFT",
     "TOTAL_CLEANED_AREA", "TOTAL_CLEANING_TIME", "CLEANING_COUNT",
-    "SELF_CLEAN", "CHILD_LOCK", "CARPET_BOOST", "DND", "MAP_INDEX", "MAP_NAME",
+    "AUTO_SWITCH_SETTINGS", "CLEANGENIUS_MODE", "SELF_CLEAN", "CHILD_LOCK", "CARPET_BOOST", "DND", "MAP_INDEX", "MAP_NAME",
     "MOP_IN_STATION", "WATER_CHECK", "LOW_WATER_WARNING", "DRYING_TIME", "SELF_WASH_BASE_STATUS",
 ]
 
@@ -344,6 +374,7 @@ class Device:
         self._publish = publish
         self.upload_base = upload_base.rstrip("/")
         self.data_dir = data_dir or Path("/data")
+        self.auto_switch: dict[str, Any] = {}    # AUTO_SWITCH_SETTINGS: Schluessel -> Wert
         self.props: dict[str, Any] = {}          # "siid.piid" -> value
         self.extra: dict[str, Any] = {}          # props wie ota_state
         self.info: dict[str, Any] = {}
@@ -499,6 +530,8 @@ class Device:
                     key = f"{p['siid']}.{p['piid']}"
                 except Exception:
                     continue
+                if key == "4.50":
+                    self.auto_switch.update(parse_auto_switch(p.get("value")))
                 if self.props.get(key) != p.get("value"):
                     self.props[key] = p.get("value")
                     changed = True
@@ -547,6 +580,8 @@ class Device:
                 if (isinstance(item, dict) and item.get("code") == 0
                         and "siid" in item and "piid" in item and "value" in item):
                     key = f"{item['siid']}.{item['piid']}"
+                    if key == "4.50":
+                        self.auto_switch.update(parse_auto_switch(item["value"]))
                     if self.props.get(key) != item["value"]:
                         self.props[key] = item["value"]
                         changed = True
@@ -711,6 +746,21 @@ class Device:
         names = {v: k for k, v in mode_values(self.model).items()}
         return (names.get(value) or "").lower() or None
 
+    def cleangenius_name(self) -> str | None:
+        """off / routine_cleaning / deep_cleaning; None, wenn der Roboter keinen Wert meldet."""
+        try:
+            value = int(self.auto_switch.get(CLEANGENIUS_KEY))
+        except (TypeError, ValueError):
+            return None
+        return CLEANGENIUS_NAMES.get(max(value, 0))
+
+    def cleangenius_mode_name(self) -> str | None:
+        try:
+            value = int(self.get("CLEANGENIUS_MODE"))
+        except (TypeError, ValueError):
+            return None
+        return CLEANGENIUS_MODE_NAMES.get(value)
+
     def water_name(self) -> str | None:
         if self.model in WETNESS_MODELS:
             name = wetness_name(self.get("WETNESS_LEVEL"))
@@ -720,6 +770,10 @@ class Device:
 
     async def set_named(self, prop: str, value: Any) -> Any:
         """Property per Namen (z. B. "sweeping") oder Zahl setzen, modellabhaengig codiert."""
+        if prop == "CLEANGENIUS":
+            return await self.set_cleangenius(value)
+        if prop == "CLEANGENIUS_MODE" and isinstance(value, str):
+            value = CLEANGENIUS_MODE_VALUES.get(value.lower(), value)
         if isinstance(value, str):
             key = value.upper()
             if prop == "SUCTION_LEVEL":
@@ -735,6 +789,22 @@ class Device:
                     return res
                 value = WATER.get(key, value)
         return await self.set_property(prop, value)
+
+    async def set_cleangenius(self, value: Any) -> Any:
+        """CleanGenius wie Tasshack setzen: AUTO_SWITCH_SETTINGS {"k":"SmartHost","v":n}."""
+        if isinstance(value, str) and not value.isdigit():
+            if value.lower() not in CLEANGENIUS_VALUES:
+                raise ValueError(f"Unbekannter CleanGenius-Wert {value}")
+            value = CLEANGENIUS_VALUES[value.lower()]
+        value = int(value)
+        if value not in CLEANGENIUS_NAMES:
+            raise ValueError(f"Unbekannter CleanGenius-Wert {value}")
+        payload = json.dumps({"k": CLEANGENIUS_KEY, "v": value}, separators=(",", ":"))
+        res = await self.set_property("AUTO_SWITCH_SETTINGS", payload)
+        results = res if isinstance(res, list) else [res]
+        if all(not isinstance(r, dict) or r.get("code") in (0, None) for r in results):
+            self.auto_switch[CLEANGENIUS_KEY] = value
+        return res
 
     async def set_property(self, prop: str, value: Any) -> Any:
         p = PROPS.get(prop)
@@ -841,6 +911,9 @@ class Device:
             "water": self.water_name(),
             "mode": self.mode_name(),
             "mode_options": mode_options(self.model),
+            "cleangenius": self.cleangenius_name(),
+            "cleangenius_available": self.cleangenius_name() is not None or self.model in CLEANGENIUS_MODELS,
+            "cleangenius_mode": self.cleangenius_mode_name(),
             "main_brush": self.get("MAIN_BRUSH_LEFT"),
             "side_brush": self.get("SIDE_BRUSH_LEFT"),
             "filter": self.get("FILTER_LEFT"),
