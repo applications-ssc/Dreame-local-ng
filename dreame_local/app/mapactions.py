@@ -292,6 +292,32 @@ def build_cleanset(frame_cleanset: Any, changes: dict[Any, dict]) -> dict:
     return {"customeClean": list(rows.values())}
 
 
+def order_ids(info: dict | None) -> list[int]:
+    """Raum-IDs aus ``cleanareaorder`` der Kartenliste (``[{"<id>": Position}, ...]``), nach Position sortiert."""
+    items: list[tuple[int, int]] = []
+    for item in (info or {}).get("cleanareaorder") or []:
+        if isinstance(item, dict):
+            for k, pos in item.items():
+                if str(k).isdigit() and isinstance(pos, (int, float)) and not isinstance(pos, bool):
+                    items.append((int(pos), int(k)))
+    return [rid for _, rid in sorted(items)]
+
+
+def build_order(info: dict | None, ids: Any) -> dict:
+    """Nutzlast ``{"cleanareaorder":[{"<id>":1},{"<id>":2},...]}`` (am HA-Trace belegt: alle Raeume der Liste, Positionen ab 1).
+
+    ``ids`` ist die neue Reihenfolge; sie muss genau die Raeume der bisherigen ``cleanareaorder`` enthalten.
+    """
+    current = order_ids(info)
+    if not current:
+        raise ValueError("Keine Reinigungsreihenfolge am Roboter bekannt: zuerst die Karte aktualisieren")
+    raw = list(ids or [])
+    new = _room_ids(raw)
+    if len(new) != len(raw) or sorted(new) != sorted(current):
+        raise ValueError("Die Reihenfolge muss genau die Räume der bisherigen Reihenfolge enthalten")
+    return {"cleanareaorder": [{str(rid): pos} for pos, rid in enumerate(new, 1)]}
+
+
 def to_action_params(did: str, payload: dict) -> dict:
     """Parameter fuer ``send("action", ...)``: siid 6 / aiid 2 / piid 4 = JSON."""
     return {

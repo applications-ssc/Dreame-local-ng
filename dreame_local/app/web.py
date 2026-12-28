@@ -750,6 +750,12 @@ body.rooms-page{min-height:100vh}
 .rattr .parsel[hidden]{display:none}
 .rattr .parsel .tic{display:inline-flex;align-items:center;gap:.1rem}
 .rattr .parsel .ic{width:1rem;height:1rem}
+.roomlist .rgrip,.roomlist .rmv{display:none}
+.roomlist.can-order .rgrip{display:inline-flex;align-items:center;justify-content:center;width:1.9rem;height:2.4rem;color:var(--muted);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;font-size:1.1rem}
+.roomlist.can-order .rgrip:active{cursor:grabbing}
+.roomlist.can-order .rmv{display:inline-flex;padding-inline:.35rem}
+.roomlist li.dragging{opacity:.4;outline:2px solid var(--accent)}
+.rghost{position:fixed;z-index:1000;pointer-events:none;opacity:.6;background:var(--surface-2);box-shadow:0 4px 14px rgb(0 0 0/.3);border-radius:var(--r-sm)}
 .rattr .cs.off{opacity:.45}
 .rattr .cs input.csnum{width:3.2rem;min-height:0;padding:.12rem .2rem;border:0;background:transparent;font:inherit;font-weight:650;text-align:center}
 .sw{display:inline-flex;align-items:center;gap:.45rem;font-weight:600;font-size:.9375rem;cursor:pointer;white-space:nowrap}
@@ -1040,11 +1046,17 @@ function render(){
 // Reihenfolge-Sortierwert: Frame-cleanset (belegt) vor cleanareaorder der Kartenliste.
 // Der Wert ist ein Sortierschluessel (z. B. 10, 11, 12), keine Rangzahl; die Nummer vor dem
 // Raumnamen ist sein Rang unter allen Raeumen mit Wert.
+// Die Position aus cleanareaorder (das schreibt die Oberflaeche beim Umreihen, wie HA) hat Vorrang; bis die Karte neu
+// kommt, gilt die lokal gesetzte Position (orderOv).
+const orderOv=new Map();
 function orderKey(r){
+  if(orderOv.has(r.id))return orderOv.get(r.id);
   const a=r.attrs||{},o=(a.settings||[]).find(x=>x.key==='order');
-  const v=o&&o.value!=null?o.value:a.order_map;
+  const v=typeof a.order_map==='number'?a.order_map:(o&&o.value!=null?o.value:null);
   return typeof v==='number'?v:null;
 }
+const canOrder=r=>typeof (r.attrs||{}).order_map==='number';
+const orderSig=()=>JSON.stringify(((data&&data.rooms)||[]).map(r=>[r.id,(r.attrs||{}).order_map]));
 function timesOf(r){const t=((r.attrs||{}).settings||[]).find(x=>x.key==='times');return t&&typeof t.value==='number'?t.value:null}
 function orderRanks(rooms){
   const k=rooms.map(r=>[orderKey(r),r.id]).filter(x=>x[0]!=null).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
@@ -1073,6 +1085,7 @@ function applySort(){
   bt.setAttribute('aria-label',lab);bt.title=lab;
   const sorted=[...rooms].sort((a,b)=>cmp(a,b)||cmpNum(orderKey(a),orderKey(b))||a.id-b.id);
   listEl.append(...sorted.map(r=>roomEls.get(r.id)&&roomEls.get(r.id).li).filter(Boolean));
+  listEl.classList.toggle('can-order',sortKey==='order'&&!desc);
 }
 $('showHidden').onclick=()=>{showHidden=!showHidden;try{localStorage.setItem('showHiddenRooms',showHidden?'1':'0')}catch(e){}if(data)load(false)};
 $('sortDir').onclick=()=>{sortDirs[sortKey]=sortDir()==='asc'?'desc':'asc';try{localStorage.setItem('roomSortDirs',JSON.stringify(sortDirs))}catch(e){}applySort()};
@@ -1200,10 +1213,12 @@ function typeSelect(r,name){
   wrap.append(ic,sel);wrap.select=sel;
   return wrap;
 }
+let lastOrderSig='';
 function buildRooms(){
   gRooms.replaceChildren();listEl.replaceChildren();roomEls.clear();
   const gf=document.createDocumentFragment(),lf=document.createDocumentFragment();
   let anyUnsure=false;
+  const osig=orderSig();if(osig!==lastOrderSig){lastOrderSig=osig;orderOv.clear()}
   const ranks=orderRanks(data.rooms||[]);
   for(const r of visibleRooms()){
     const color=r.color||colorFor(r.id),b=r.bbox,name=r.name||('Raum '+r.id);
@@ -1243,6 +1258,12 @@ function buildRooms(){
     const hid=act('hide',r.hidden?'eye':'eye-off',r.hidden?'einblenden':'ausblenden');
     hid.onclick=()=>hideRoom(r.id,!r.hidden);
     if(r.hidden){btn.classList.add('is-hidden');btn.title='Raum ist ausgeblendet'}
+    if(canOrder(r)){
+      const gr=document.createElement('span');gr.className='rgrip';gr.textContent='⠿';gr.title='Ziehen, um die Reinigungsreihenfolge zu ändern';gr.setAttribute('role','img');gr.setAttribute('aria-label','Zum Umreihen ziehen');
+      gr.onpointerdown=e=>startOrderDrag(e,li,r.id);
+      const mk=(txt,lab,dir)=>{const b=document.createElement('button');b.type='button';b.className='btn sm quiet rmv';b.textContent=txt;b.setAttribute('aria-label','„'+name+'“ '+lab);b.title=lab;b.onclick=()=>moveRoom(r.id,dir);return b};
+      li.append(gr,mk('↑','in der Reihenfolge nach oben',-1),mk('↓','in der Reihenfolge nach unten',1));
+    }
     li.append(btn,hid,ren);
     const at=r.attrs||{},sets=(at.settings||[]).filter(x=>x.key!=='order'&&x.key!=='times');
     const chipKeys=['mode','suction','water'],chips=[],rest=sets.filter(x=>!chipKeys.includes(x.key));
@@ -2018,6 +2039,52 @@ $('ccSw').onchange=async()=>{
   catch(e){sw.checked=!want;toast('Individuelle Reinigung fehlgeschlagen.',e.message,'err')}
   finally{sw.disabled=false;syncParams()}
 };
+// Reinigungsreihenfolge: neue Reihenfolge als {"cleanareaorder":[{"<id>":1},...]} (am HA-Trace belegt, alle Raeume der Liste).
+// Raeume ohne Position in cleanareaorder lassen sich nicht ziehen.
+function fullOrder(){
+  return ((data&&data.rooms)||[]).filter(canOrder).sort((a,b)=>orderKey(a)-orderKey(b)||a.id-b.id).map(r=>r.id);
+}
+async function applyOrder(ids,label){
+  const ok=await post({action:'set_order',ids},label||'Reinigungsreihenfolge');
+  if(ok){ids.forEach((id,i)=>orderOv.set(id,i+1));applySort();buildRooms()}
+  else applySort();
+  return ok;
+}
+function moveRoom(id,dir){
+  const ids=fullOrder(),vis=ids.filter(x=>roomEls.has(x)),i=vis.indexOf(id),j=i+dir;
+  if(i<0||j<0||j>=vis.length)return;
+  const rest=ids.filter(x=>x!==id),at=rest.indexOf(vis[j]);
+  rest.splice(dir>0?at+1:at,0,id);
+  applyOrder(rest);
+}
+function startOrderDrag(ev,li,id){
+  if(!listEl.classList.contains('can-order')||(ev.button!=null&&ev.button>0))return;
+  ev.preventDefault();
+  const rect=li.getBoundingClientRect(),grab=ev.clientY-rect.top;
+  const gh=li.cloneNode(true);gh.className='rghost';gh.style.cssText='left:'+rect.left+'px;top:'+rect.top+'px;width:'+rect.width+'px';
+  document.body.append(gh);li.classList.add('dragging');
+  const prev=document.body.style.userSelect;document.body.style.userSelect='none';
+  const movable=()=>[...listEl.children].filter(o=>o!==li&&o.querySelector('.rgrip')&&!o.hidden&&o.offsetParent!==null);
+  const move=e=>{
+    gh.style.top=(e.clientY-grab)+'px';
+    let ref=null;
+    for(const o of movable()){const b=o.getBoundingClientRect();if(e.clientY<b.top+b.height/2){ref=o;break}}
+    if(ref!==li.nextElementSibling&&!(ref===null&&li===listEl.lastElementChild))listEl.insertBefore(li,ref);
+  };
+  const end=async()=>{
+    window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',end);window.removeEventListener('pointercancel',end);
+    gh.remove();document.body.style.userSelect=prev;li.classList.remove('dragging');
+    const dom=[...listEl.children].filter(o=>o.querySelector('.rgrip')).map(o=>Number(o.querySelector('.rbtn').dataset.id));
+    const vis=dom.filter(x=>roomEls.has(x)),idx=vis.indexOf(id);
+    const before=fullOrder();
+    const rest=before.filter(x=>x!==id),next=vis[idx+1],prv=vis[idx-1];
+    const at=next!=null?rest.indexOf(next):(prv!=null?rest.indexOf(prv)+1:rest.length);
+    rest.splice(at,0,id);
+    if(rest.join()===before.join()){applySort();return}
+    await applyOrder(rest);
+  };
+  window.addEventListener('pointermove',move);window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end);
+}
 async function renameRoom(id){
   const name=await ask({title:'Raum umbenennen',input:{label:'Neuer Raumname',value:roomName(id)},confirm:'Umbenennen'});
   if(name)post({action:'rename',id,name},'Umbenennen');
@@ -3426,6 +3493,8 @@ class Web:
                     "set_floor", id=body.get("id"), material=body.get("material"),
                     direction=body.get("direction"), map_id=map_id,
                     old_material=(entry or {}).get("material") if isinstance(entry, dict) else None)
+            elif action == "set_order":
+                payload = mapactions.build_order(m.get("info"), body.get("ids"))
             elif action == "set_cleanset":
                 # Raumwerte der Individuellen Reinigung (Tasshack set_cleanset: {"customeClean": [...]}).
                 if self.dev.snapshot().get("ha_state") in ("cleaning", "returning"):

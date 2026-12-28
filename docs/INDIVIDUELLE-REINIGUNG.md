@@ -46,8 +46,12 @@ Der Nutzer hat die Befehle der HA-Integration an den r9540h mitgeschnitten. Übe
 * **CleanGenius:** Ist CleanGenius an (Routine oder gründlich), ist „Individuelle Reinigung“ in HA nicht verfügbar
   (Tasshack: `customized_cleaning` gilt dann nicht). Die Oberfläche sperrt den Schalter dann ebenfalls und lehnt das Setzen ab.
 * **Raumnummer:** Die Nummer in HA entspricht nicht der Raum-ID (alphabetische Sortierung); gesendet werden immer Raum-IDs.
-* **Raumreihenfolge** (`{"cleanareaorder":[{"<id>":Position},…]}`, alle Räume, Positionen ab 1) ist im Trace belegt, in der
-  Oberfläche aber nicht umgesetzt. Schnell (Route 4) bleibt nur global.
+* **Raumreihenfolge:** `{"cleanareaorder":[{"<id>":1},{"<id>":2},…]}` über `siid 6 / aiid 2 / piid 4`, alle Räume der
+  bisherigen Reihenfolge, Positionen ab 1 (Trace: zweimal Position 16 → 17, die folgenden Räume rücken nach). In der
+  Raumliste unter „Karte & Räume“ per Ziehen am Griff (⠿) oder mit den Pfeiltasten ↑ ↓ änderbar, nur bei Sortierung
+  „Reinigungsreihenfolge“ aufsteigend. Gesendet wird immer die komplette Liste; Räume ohne Position in `cleanareaorder`
+  lassen sich nicht ziehen. Die Position aus `cleanareaorder` hat jetzt Vorrang vor dem Sortierwert aus dem Frame-`cleanset`.
+  Schnell (Route 4) bleibt nur global.
 
 ## Anleitung: Werte aus Home Assistant mitschneiden
 
