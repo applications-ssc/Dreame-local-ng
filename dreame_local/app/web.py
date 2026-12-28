@@ -333,7 +333,32 @@ const CHIP_ST={CHARGING:'Aufladen',SMART_CHARGING:'Aufladen',CHARGING_COMPLETED:
   SWEEPING:'Reinigen',MOPPING:'Reinigen',SWEEPING_AND_MOPPING:'Reinigen',SPOT_CLEANING:'Reinigen',SECOND_CLEANING:'Reinigen',RETURNING:'Rückfahrt',
   ERROR:'Fehler',WASHING:'Wäscht Pads',DRYING:'Trocknet',AUTO_EMPTYING:'Leert Behälter',UPGRADING:'Update',RETURNING_TO_WASH:'Rückfahrt',
   ENTERING_DOCK:'Rückfahrt',LEAVING_DOCK:'Startet',UNKNOWN:'Unbekannt'};
-const ST_DE_MAP={};
+const LBL={
+  suction:{quiet:'Leise',standard:'Standard',strong:'Max',turbo:'Turbo'},
+  water:{low:'Niedrig',medium:'Mittel',high:'Hoch'},
+  mode:{sweeping:'Saugen',mopping:'Wischen',sweeping_and_mopping:'Saugen und Wischen',mopping_after_sweeping:'Wischen nach dem Saugen'},
+  state:{UNKNOWN:'Unbekannt',SWEEPING:'Saugt',IDLE:'Bereit',PAUSED:'Pausiert',ERROR:'Fehler',RETURNING:'Fährt zur Basis',CHARGING:'Lädt',MOPPING:'Wischt',
+    DRYING:'Trocknet Wischpads',WASHING:'Wäscht Wischpads',RETURNING_TO_WASH:'Fährt zur Waschstation',BUILDING:'Erstellt Karte',SWEEPING_AND_MOPPING:'Saugt und wischt',
+    CHARGING_COMPLETED:'Voll geladen',UPGRADING:'Firmware-Update',CLEAN_SUMMON:'Wird zur Reinigung gerufen',STATION_RESET:'Station wird zurückgesetzt',
+    RETURNING_INSTALL_MOP:'Fährt zum Anbringen der Wischpads',RETURNING_REMOVE_MOP:'Fährt zum Abnehmen der Wischpads',WATER_CHECK:'Wasserkontrolle',
+    CLEAN_ADD_WATER:'Wasser wird nachgefüllt',WASHING_PAUSED:'Wischpad-Reinigung pausiert',AUTO_EMPTYING:'Leert Staubbehälter',REMOTE_CONTROL:'Ferngesteuert',
+    SMART_CHARGING:'Lädt (smart)',SECOND_CLEANING:'Zweiter Durchgang',HUMAN_FOLLOWING:'Folgt einer Person',SPOT_CLEANING:'Punktreinigung',
+    RETURNING_AUTO_EMPTY:'Fährt zum Entleeren',WAITING_FOR_TASK:'Wartet auf Auftrag',STATION_CLEANING:'Station wird gereinigt',RETURNING_TO_DRAIN:'Fährt zum Abpumpen',
+    DRAINING:'Wasser wird abgepumpt',AUTO_WATER_DRAINING:'Wasser wird automatisch abgepumpt',EMPTYING:'Wird entleert',DUST_BAG_DRYING:'Staubbeutel wird getrocknet',
+    DUST_BAG_DRYING_PAUSED:'Staubbeutel-Trocknung pausiert',HEADING_TO_EXTRA_CLEANING:'Fährt zur Zusatzreinigung',EXTRA_CLEANING:'Zusatzreinigung',
+    FINDING_PET_PAUSED:'Haustiersuche pausiert',FINDING_PET:'Sucht Haustier',SHORTCUT:'Raumliste läuft',MONITORING:'Überwachung',MONITORING_PAUSED:'Überwachung pausiert',
+    INITIAL_DEEP_CLEANING:'Erste Tiefenreinigung',INITIAL_DEEP_CLEANING_PAUSED:'Erste Tiefenreinigung pausiert',SANITIZING:'Desinfiziert',
+    SANITIZING_WITH_DRY:'Desinfiziert und trocknet',CHANGING_MOP:'Wechselt Wischpads',CHANGING_MOP_PAUSED:'Wischpad-Wechsel pausiert',
+    FLOOR_MAINTAINING:'Bodenpflege',FLOOR_MAINTAINING_PAUSED:'Bodenpflege pausiert',REMOTE_PICKUP:'Wird abgeholt',ARRANGING_ITEMS:'Sortiert Gegenstände',
+    PET_GUARDING:'Haustier-Bewachung',PET_GUARDING_PAUSED:'Haustier-Bewachung pausiert',INSTALLING_MOP:'Bringt Wischpads an',UNINSTALLING_MOP:'Nimmt Wischpads ab',
+    INTELLIGENT_RECHARGING:'Lädt zwischendurch',ASSISTED_CLEANING:'Assistierte Reinigung',ENTERING_DOCK:'Fährt in die Basis',LEAVING_DOCK:'Verlässt die Basis',
+    NAVIGATING_TO_CLIMBER:'Fährt zum Treppensteiger',DOCKING_TO_CLIMBER:'Dockt am Treppensteiger an',CLIMBER_DOCKED:'Am Treppensteiger',
+    CLIMBER_NAVIGATING:'Fährt mit Treppensteiger',CLIMBING_STAIRS:'Steigt Treppe',CLIMBING_STAIRS_COMPLETED:'Treppe geschafft',CLIMBER_AT_DOCK:'Treppensteiger an Basis',
+    CLIMBER_LEAVING_DOCK:'Treppensteiger verlässt Basis'}
+};
+/* Deutsche Anzeigenamen (Quelle: Tasshack-Übersetzung de.json); Rohwerte bleiben für die API unverändert. */
+const lbl=(k,v)=>v==null||v===''?'–':((LBL[k]||{})[v]||(LBL[k]||{})[String(v).toUpperCase()]||v);
+const ST_DE_MAP=LBL.state;
 // Single Source of Truth fuer den Verbindungs-Indikator im Kopf: genau EIN Poller
 // (api/state) in der gemeinsamen Shell speist Pill, Akku- und Status-Chip auf
 // jeder Seite. Seiten-Skripte rufen setConn nicht selbst auf.
@@ -478,11 +503,11 @@ _HOME_BODY = r"""<main class="wrap" id="main" tabindex="-1">
     <h2 id="h-par">Reinigungsparameter</h2>
     <div class="params">
       <div class="field"><label for="suction">Saugstärke</label>
-        <select id="suction"><option value="">nicht gesetzt</option><option>quiet</option><option>standard</option><option>strong</option><option>turbo</option></select></div>
+        <select id="suction"><option value="">nicht gesetzt</option><option value="quiet">Leise</option><option value="standard">Standard</option><option value="strong">Max</option><option value="turbo">Turbo</option></select></div>
       <div class="field"><label for="water">Wassermenge</label>
-        <select id="water"><option value="">nicht gesetzt</option><option>low</option><option>medium</option><option>high</option></select></div>
+        <select id="water"><option value="">nicht gesetzt</option><option value="low">Niedrig</option><option value="medium">Mittel</option><option value="high">Hoch</option></select></div>
       <div class="field"><label for="mode">Modus</label>
-        <select id="mode"><option value="">nicht gesetzt</option><option>sweeping</option><option>mopping</option><option>sweeping_and_mopping</option></select></div>
+        <select id="mode"><option value="">nicht gesetzt</option><option value="sweeping">Saugen</option><option value="mopping">Wischen</option><option value="sweeping_and_mopping">Saugen und Wischen</option></select></div>
     </div>
   </section>
 
@@ -490,10 +515,6 @@ _HOME_BODY = r"""<main class="wrap" id="main" tabindex="-1">
 </main>"""
 
 _HOME_JS = r"""
-const ST_DE={CHARGING:'Lädt',CHARGING_COMPLETED:'Voll geladen',SMART_CHARGING:'Lädt (smart)',IDLE:'Bereit',WAITING_FOR_TASK:'Wartet auf Auftrag',PAUSED:'Pausiert',
-  SWEEPING:'Saugt',MOPPING:'Wischt',SWEEPING_AND_MOPPING:'Saugt und wischt',RETURNING:'Fährt zur Basis',ERROR:'Fehler',WASHING:'Wäscht Wischpads',
-  DRYING:'Trocknet',AUTO_EMPTYING:'Leert Staubbehälter',UPGRADING:'Firmware-Update',SPOT_CLEANING:'Punktreinigung',SECOND_CLEANING:'Zweiter Durchgang',
-  RETURNING_TO_WASH:'Fährt zur Waschstation',ENTERING_DOCK:'Fährt in die Basis',LEAVING_DOCK:'Verlässt die Basis',UNKNOWN:'Unbekannt'};
 const SUB_DE={cleaning:'Reinigung läuft',docked:'An der Basis',returning:'Unterwegs zur Basis',paused:'Reinigung pausiert',idle:'Bereit',error:'Eingriff nötig'};
 let last={},fails=0;
 function fmt(v,u){return v!=null&&v!==''?v+u:'–'}
@@ -504,7 +525,7 @@ function applyState(s,failed){
   $('ver').textContent=s.version?'v'+s.version:'';
   $('offlineAlert').hidden=failed||!!s.online;
   const raw=s.state||'UNKNOWN';
-  $('stateText').textContent=ST_DE[raw]||raw;
+  $('stateText').textContent=lbl('state',raw);
   $('stateText').title=raw;
   $('substate').textContent=SUB_DE[s.ha_state]||'';
   document.querySelector('.state-line').dataset.ha=s.ha_state||'';
@@ -528,7 +549,7 @@ function applyState(s,failed){
     const want=s.mode_options.join('|');
     if(modeSel.dataset.opts!==want){
       modeSel.dataset.opts=want;
-      modeSel.replaceChildren(new Option('nicht gesetzt',''),...s.mode_options.map(o=>new Option(o,o)));
+      modeSel.replaceChildren(new Option('nicht gesetzt',''),...s.mode_options.map(o=>new Option(lbl('mode',o),o)));
     }
   }
   if(s.mode&&document.activeElement!==modeSel)modeSel.value=s.mode;
@@ -544,7 +565,7 @@ for(const [id,prop,label] of [['suction','SUCTION_LEVEL','Saugstärke'],['water'
   el.onchange=async()=>{
     if(!el.value)return;
     el.disabled=true;
-    await send({set:prop,value:el.value},label+' '+el.value);
+    await send({set:prop,value:el.value},label+' '+(lbl(id,el.value)));
     el.disabled=false;
   };
 }
@@ -1852,7 +1873,7 @@ function requestMap(){
   const frame=JSON.stringify({req_type:1,frame_type:'I',force_type:1,time:Date.now()});
   return post({action:'request_map',frame},'Karte anfordern');
 }
-const settings=()=>'Saugstärke '+(robotState.suction||'–')+', Wassermenge '+(robotState.water||'–');
+const settings=()=>'Saugstärke '+lbl('suction',robotState.suction)+', Wassermenge '+lbl('water',robotState.water);
 $('clean').onclick=async()=>{
   if(selected.size===0)return;
   const ids=[...selected];
@@ -2089,7 +2110,24 @@ _DIAG_BODY = r"""<main class="wrap" id="main" tabindex="-1">
 
 _DIAG_JS = r"""
 let last={},fails=0,diagData=null,diagSig='',propSig='';
-const nice=k=>{const t=String(k).toLowerCase().replace(/_/g,' ');return t.charAt(0).toUpperCase()+t.slice(1)};
+const PROP_DE={STATE:'Status',ERROR:'Fehlercode',BATTERY_LEVEL:'Akkustand',CHARGING_STATUS:'Ladestatus',STATUS:'Betriebsstatus',CLEANING_TIME:'Reinigungszeit',
+  CLEANED_AREA:'Gereinigte Fläche',SUCTION_LEVEL:'Saugstärke',WATER_VOLUME:'Wassermenge',WETNESS_LEVEL:'Feuchtigkeitsstufe',CLEANING_MODE:'Reinigungsmodus',
+  TASK_STATUS:'Auftragsstatus',CHILD_LOCK:'Kindersicherung',CARPET_BOOST:'Teppichverstärkung',CARPET_SENSITIVITY:'Teppich-Empfindlichkeit',
+  CARPET_RECOGNITION:'Teppicherkennung',VOLUME:'Lautstärke',DND:'Nicht stören',DND_START:'Nicht stören ab',DND_END:'Nicht stören bis',TIMEZONE:'Zeitzone',
+  SERIAL_NUMBER:'Seriennummer',VERSION:'Version',MAP_NAME:'Kartenname',SELF_WASH_BASE_STATUS:'Status der Waschstation',DRAINAGE_STATUS:'Abpump-Status',
+  MAIN_BRUSH_LEFT:'Hauptbürste (Rest %)',MAIN_BRUSH_TIME_LEFT:'Hauptbürste (Restzeit h)',SIDE_BRUSH_LEFT:'Seitenbürste (Rest %)',SIDE_BRUSH_TIME_LEFT:'Seitenbürste (Restzeit h)',
+  FILTER_LEFT:'Filter (Rest %)',FILTER_TIME_LEFT:'Filter (Restzeit h)',SENSOR_DIRTY_LEFT:'Sensoren (Rest %)',SENSOR_DIRTY_TIME_LEFT:'Sensoren (Restzeit h)',
+  MOP_PAD_LEFT:'Wischpad (Rest %)',MOP_PAD_TIME_LEFT:'Wischpad (Restzeit h)',TOTAL_CLEANING_TIME:'Gesamte Reinigungszeit',TOTAL_CLEANED_AREA:'Gesamte gereinigte Fläche',
+  CLEANING_COUNT:'Anzahl Reinigungen',FIRST_CLEANING_DATE:'Erste Reinigung',AUTO_EMPTY_STATUS:'Absaugstation-Status',DUST_BAG_STATUS:'Staubbeutel-Status',
+  CLEAN_WATER_TANK_STATUS:'Frischwassertank-Status',DIRTY_WATER_TANK_STATUS:'Schmutzwassertank-Status',DETERGENT_STATUS:'Reinigungsmittel-Status',
+  AUTO_EMPTY_FREQUENCY:'Absaug-Häufigkeit',MOP_IN_STATION:'Wischpad in Station',MOP_PAD_INSTALLED:'Wischpad angebracht',WIFI_INFO:'WLAN-Info',ROBOT_TIME:'Roboterzeit'};
+const nice=k=>{if(PROP_DE[k])return PROP_DE[k];const t=String(k).toLowerCase().replace(/_/g,' ');return t.charAt(0).toUpperCase()+t.slice(1)};
+const VAL_DE={SUCTION_LEVEL:['suction',['quiet','standard','strong','turbo']],WATER_VOLUME:['water',[null,'low','medium','high']]};
+function propVal(k,v,s){
+  const t=valText(v);if(v==null||v==='')return t;
+  if(k==='STATE'&&s.state&&s.state!=='UNKNOWN')return t+' ('+lbl('state',s.state)+')';
+  const m=VAL_DE[k];if(m&&m[1][v])return t+' ('+lbl(m[0],m[1][v])+')';
+  return t}
 const cell=(tag,text,cls,scope)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;if(scope)e.scope=scope;return e};
 function valText(v){return v==null||v===''?'–':typeof v==='object'?JSON.stringify(v):String(v)}
 function applyState(s,failed){
@@ -2098,7 +2136,7 @@ function applyState(s,failed){
   const props=s.props||{},sig=JSON.stringify(props);
   if(sig===propSig)return;propSig=sig;
   $('propBody').replaceChildren(...Object.entries(props).map(([k,v])=>{
-    const tr=document.createElement('tr');tr.append(cell('th',nice(k),'','row'),cell('td',valText(v)));return tr}));
+    const tr=document.createElement('tr');tr.append(cell('th',nice(k),'','row'),cell('td',propVal(k,v,s)));return tr}));
   $('log').textContent=JSON.stringify(props,null,1);
 }
 async function tick(){
@@ -2305,9 +2343,7 @@ _SC_BODY = r"""
 _SC_JS = r"""
 (function(){
   let data=null,editing=null,rows=[];
-  const SUCTION={quiet:'Leise',standard:'Standard',strong:'Stark',turbo:'Turbo'};
-  const WATER={low:'Niedrig',medium:'Mittel',high:'Hoch'};
-  const MODE={sweeping:'Saugen',mopping:'Wischen',sweeping_and_mopping:'Saugen und Wischen',mopping_after_sweeping:'Erst saugen, dann wischen'};
+  const SUCTION=LBL.suction,WATER=LBL.water,MODE=LBL.mode;
   const roomName=id=>{const r=(data.rooms||[]).find(x=>x.id===id);return r?r.name:'Raum '+id};
   const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
   function sel(opts,labels,val){const s=document.createElement('select');for(const o of opts){const op=document.createElement('option');op.value=o;op.textContent=labels[o]||o;s.append(op)}if(val&&opts.includes(val))s.value=val;return s}
