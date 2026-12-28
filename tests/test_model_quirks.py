@@ -1,5 +1,6 @@
 """Modellspezifische Modus-/Wasser-Codierung (mova.vacuum.r9540h); synthetische Daten."""
 import asyncio
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -71,6 +72,38 @@ class ModelQuirkTests(unittest.TestCase):
         self.assertEqual(d.snapshot()["water"], "high")
         asyncio.run(d.set_named("WATER_VOLUME", "low"))
         d.set_property.assert_awaited_once_with("WATER_VOLUME", 1)
+
+    # -- CleanGenius (Tasshack: SmartHost in AUTO_SWITCH_SETTINGS, CLEANGENIUS_MODE 28.5)
+    def test_cleangenius_read_from_auto_switch_settings(self):
+        d = self.dev(R9540H)
+        self.assertIsNone(d.snapshot()["cleangenius"])
+        self.assertTrue(d.snapshot()["cleangenius_available"])
+        msg = {"data": {"method": "properties_changed",
+                        "params": [{"siid": 4, "piid": 50, "value": '{"k":"SmartHost","v":2}'}]}}
+        asyncio.run(d._handle_status(json.dumps(msg).encode()))
+        self.assertEqual(d.snapshot()["cleangenius"], "deep_cleaning")
+        d.props["28.5"] = 3
+        self.assertEqual(d.snapshot()["cleangenius_mode"], "mop_after_vacuum")
+
+    def test_cleangenius_is_written_as_tasshack_json(self):
+        d = self.dev(R9540H)
+        for name, v in (("off", 0), ("routine_cleaning", 1), ("deep_cleaning", 2)):
+            asyncio.run(d.set_named("CLEANGENIUS", name))
+            d.set_property.assert_awaited_with("AUTO_SWITCH_SETTINGS", '{"k":"SmartHost","v":%d}' % v)
+            self.assertEqual(d.snapshot()["cleangenius"], name)
+        with self.assertRaises(ValueError):
+            asyncio.run(d.set_named("CLEANGENIUS", "bogus"))
+
+    def test_cleangenius_mode_is_written(self):
+        d = self.dev(R9540H)
+        asyncio.run(d.set_named("CLEANGENIUS_MODE", "mop_after_vacuum"))
+        d.set_property.assert_awaited_with("CLEANGENIUS_MODE", 3)
+
+    def test_parse_auto_switch(self):
+        from device import parse_auto_switch
+        self.assertEqual(parse_auto_switch('{"k":"SmartHost","v":1}'), {"SmartHost": 1})
+        self.assertEqual(parse_auto_switch([{"k": "a", "v": 0}]), {"a": 0})
+        self.assertEqual(parse_auto_switch("kaputt"), {})
 
 
 if __name__ == "__main__":

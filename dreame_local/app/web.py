@@ -502,11 +502,15 @@ _HOME_BODY = r"""<main class="wrap" id="main" tabindex="-1">
   <section class="box" aria-labelledby="h-par">
     <h2 id="h-par">Reinigungsparameter</h2>
     <div class="params">
-      <div class="field"><label for="suction">Saugstärke</label>
+      <div class="field" id="f-cg" hidden><label for="cg">CleanGenius</label>
+        <select id="cg"><option value="off">Aus</option><option value="routine_cleaning">An</option><option value="deep_cleaning">An &amp; Gründliche Reinigung</option></select></div>
+      <div class="field" id="f-cgmode" hidden><label for="cgmode">Modus (CleanGenius)</label>
+        <select id="cgmode"><option value="">nicht gesetzt</option><option value="vacuum_and_mop">Saugen und Wischen</option><option value="mop_after_vacuum">Erst saugen, dann wischen</option></select></div>
+      <div class="field" id="f-suction"><label for="suction">Saugstärke</label>
         <select id="suction"><option value="">nicht gesetzt</option><option value="quiet">Leise</option><option value="standard">Standard</option><option value="strong">Max</option><option value="turbo">Turbo</option></select></div>
-      <div class="field"><label for="water">Wassermenge</label>
+      <div class="field" id="f-water"><label for="water">Wassermenge</label>
         <select id="water"><option value="">nicht gesetzt</option><option value="low">Niedrig</option><option value="medium">Mittel</option><option value="high">Hoch</option></select></div>
-      <div class="field"><label for="mode">Modus</label>
+      <div class="field" id="f-mode"><label for="mode">Modus</label>
         <select id="mode"><option value="">nicht gesetzt</option><option value="sweeping">Saugen</option><option value="mopping">Wischen</option><option value="sweeping_and_mopping">Saugen und Wischen</option></select></div>
     </div>
   </section>
@@ -553,6 +557,13 @@ function applyState(s,failed){
     }
   }
   if(s.mode&&document.activeElement!==modeSel)modeSel.value=s.mode;
+  // CleanGenius: bei "An" ersetzt die Modusauswahl Saugstärke, Wassermenge und Modus.
+  const cgOn=!!s.cleangenius&&s.cleangenius!=='off';
+  $('f-cg').hidden=!s.cleangenius_available;
+  $('f-cgmode').hidden=!(s.cleangenius_available&&cgOn);
+  for(const id of ['f-suction','f-water','f-mode'])$(id).hidden=cgOn;
+  if(s.cleangenius&&document.activeElement!==$('cg'))$('cg').value=s.cleangenius;
+  if(s.cleangenius_mode&&document.activeElement!==$('cgmode'))$('cgmode').value=s.cleangenius_mode;
 }
 async function tick(){
   try{const s=await j('api/state?t='+Date.now());if(s.state===undefined)throw new Error('ungültige Antwort');last=s;fails=0;applyState(s,false)}
@@ -560,7 +571,7 @@ async function tick(){
 }
 const send=(body,label,btn)=>sendCmd(body,label,btn,tick);
 document.querySelectorAll('button[data-cmd]').forEach(b=>b.onclick=()=>send({action:b.dataset.cmd},b.textContent.trim(),b));
-for(const [id,prop,label] of [['suction','SUCTION_LEVEL','Saugstärke'],['water','WATER_VOLUME','Wassermenge'],['mode','CLEANING_MODE','Modus']]){
+for(const [id,prop,label] of [['suction','SUCTION_LEVEL','Saugstärke'],['water','WATER_VOLUME','Wassermenge'],['mode','CLEANING_MODE','Modus'],['cg','CLEANGENIUS','CleanGenius'],['cgmode','CLEANGENIUS_MODE','CleanGenius-Modus']]){
   const el=$(id);
   el.onchange=async()=>{
     if(!el.value)return;
