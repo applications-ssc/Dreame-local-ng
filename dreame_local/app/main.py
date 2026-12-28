@@ -1,4 +1,4 @@
-"""Dreame Local Cloud – Einstiegspunkt.
+"""Dreame Local NG – Einstiegspunkt.
 
 Startet den MQTT-Broker (Cloud-Ersatz), die Geraeteprotokoll-Schicht,
 die Home-Assistant-MQTT-Bruecke und die Web-UI.
@@ -29,7 +29,7 @@ from web import Web
 
 HERE = Path(__file__).resolve().parent
 OPTIONS = Path(os.environ.get("OPTIONS_FILE", "/data/options.json"))
-VERSION = "0.9.2"
+VERSION = "0.10.0"
 
 
 def load_options() -> dict:
@@ -497,7 +497,7 @@ async def amain() -> int:
         )
     if opts.get("device_ip"):
         log.info("Roboter-IP-Filter: device_* nur von %s", opts["device_ip"])
-    log.info("Dreame Local Cloud v%s", VERSION)
+    log.info("Dreame Local NG v%s", VERSION)
     log.info(
         "Bereit: Broker :%d, API :%d, Web :%d, Upload :%d, Discovery %s, Auto-DID=%s",
         broker_port,

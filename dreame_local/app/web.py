@@ -105,6 +105,8 @@ _ICONS = {
     "rt-14": '<rect x="3.5" y="8" width="17" height="9" rx="4"/><path d="M8 10.5v4M6 12.5h4M15.5 11.5h.01M17.5 13.5h.01"/>',
     "rt-15": '<path d="M3.5 18V8M3.5 14.5h17V18M20.5 14.5v-2a2 2 0 0 0-2-2H10v4.5"/><path d="M16 4.5a3 3 0 1 1-3 3 2.2 2.2 0 0 0 3-3z"/>',
     "batt": '<rect x="2.5" y="8" width="16" height="8" rx="2"/><path d="M21 11v2M6 11v2M9.5 11v2"/>',
+    "vac": '<circle cx="9" cy="16.5" r="3"/><path d="M12 16.5h5.5a2 2 0 0 0 2-2V9M9 13.5V4.5h-3M19.5 9h-3"/>',
+    "mop": '<path d="M14.5 3.5 10 12.5M6 12.5h8.5l2 3.5H4zM6 16l-1 4.5M9 16v4.5M12 16v4.5M15 16l1 4.5"/>',
     "mk-dir": '<path d="M4 12h16M4 12l3-3M4 12l3 3M20 12l-3-3M20 12l-3 3"/>',
 }
 
@@ -152,7 +154,7 @@ ul{padding:0;list-style:none}
 
 /* Kopfzeile */
 .top{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem .75rem;padding:.6rem max(1rem,env(safe-area-inset-right)) .4rem max(1rem,env(safe-area-inset-left))}
-.brand{display:flex;align-items:baseline;gap:.5rem;font-weight:650;letter-spacing:-.01em;margin-right:auto}
+.brand{white-space:nowrap;display:flex;align-items:baseline;gap:.5rem;font-weight:650;letter-spacing:-.01em;margin-right:auto}
 .brand small{font-weight:400;font-size:.8125rem;color:var(--muted)}
 .nav{display:flex;flex-wrap:wrap;gap:.25rem;order:5;width:100%}
 .nav a{display:inline-flex;align-items:center;gap:.45rem;min-height:2.5rem;padding:.4rem .9rem;border-radius:999px;color:var(--muted);text-decoration:none;font-weight:600;font-size:.9375rem;transition:background-color .15s,color .15s}
@@ -380,7 +382,7 @@ _SHELL = r"""<!doctype html>
 @@SPRITE@@
 <a class="skip" href="#main">Zum Inhalt springen</a>
 <header class="top">
-  <div class="brand">Dreame Local <small id="ver"></small></div>
+  <div class="brand">Dreame Local NG <small id="ver"></small></div>
   <nav class="nav" aria-label="Hauptnavigation">
     <a href="./"@@CUR_HOME@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-dock"/></svg>Übersicht</a>
     <a href="rooms"@@CUR_ROOMS@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-map"/></svg>Karte &amp; Räume</a>
@@ -454,10 +456,11 @@ _HOME_CSS = r"""
 .meta dd{font-weight:600;overflow-wrap:anywhere}
 .meta .full{grid-column:1/-1}
 .stale .state,.stale .batt,.stale .meta{opacity:.5}
-.cmds{display:grid;grid-template-columns:repeat(6,1fr);gap:.5rem}
-.cmds .btn{grid-column:span 2;flex-direction:column;gap:.25rem;padding:.65rem .5rem;min-height:4rem}
-.cmds .btn.sec{grid-column:span 3;flex-direction:row;min-height:2.75rem}
-.params{display:grid;gap:.9rem}
+.cmds{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));gap:.5rem}
+.cmds .btn{min-height:2.75rem}
+.params{display:flex;flex-wrap:wrap;gap:.9rem 1.1rem;align-items:end}
+.params .field{flex:0 1 auto;min-width:0}
+.params select{width:auto;max-width:100%}
 pre{padding:.7rem .8rem;border-radius:var(--r-sm);background:var(--surface-2);font:.8125rem/1.45 var(--mono);overflow:auto;max-height:16rem}
 """
 
@@ -488,18 +491,18 @@ _HOME_BODY = r"""<main class="wrap" id="main" tabindex="-1">
     </dl>
   </section>
 
-  <section class="box" aria-labelledby="h-cmd">
+  <section class="box wide" aria-labelledby="h-cmd">
     <h2 id="h-cmd">Steuerung</h2>
     <div class="cmds">
       <button type="button" class="btn primary" data-cmd="start">@@i:play@@Start</button>
       <button type="button" class="btn" data-cmd="pause">@@i:pause@@Pause</button>
       <button type="button" class="btn" data-cmd="return_to_base">@@i:dock@@Zur Basis</button>
-      <button type="button" class="btn sec" data-cmd="stop">@@i:stop@@Stop</button>
-      <button type="button" class="btn sec" data-cmd="locate">@@i:locate@@Finden</button>
+      <button type="button" class="btn" data-cmd="stop">@@i:stop@@Stop</button>
+      <button type="button" class="btn" data-cmd="locate">@@i:locate@@Finden</button>
     </div>
   </section>
 
-  <section class="box" aria-labelledby="h-par">
+  <section class="box wide" aria-labelledby="h-par">
     <h2 id="h-par">Reinigungsparameter</h2>
     <div class="params">
       <div class="field" id="f-cg" hidden><label for="cg">CleanGenius</label>
@@ -508,7 +511,7 @@ _HOME_BODY = r"""<main class="wrap" id="main" tabindex="-1">
         <select id="cgmode"><option value="">nicht gesetzt</option><option value="vacuum_and_mop">Saugen und Wischen</option><option value="mop_after_vacuum">Erst saugen, dann wischen</option></select></div>
       <div class="field" id="f-suction"><label for="suction">Saugstärke</label>
         <select id="suction"><option value="">nicht gesetzt</option><option value="quiet">Leise</option><option value="standard">Standard</option><option value="strong">Max</option><option value="turbo">Turbo</option></select></div>
-      <div class="field" id="f-water"><label for="water">Wassermenge</label>
+      <div class="field" id="f-water"><label for="water">Feuchtigkeit</label>
         <select id="water"><option value="">nicht gesetzt</option><option value="low">Niedrig</option><option value="medium">Mittel</option><option value="high">Hoch</option></select></div>
       <div class="field" id="f-mode"><label for="mode">Modus</label>
         <select id="mode"><option value="">nicht gesetzt</option><option value="sweeping">Saugen</option><option value="mopping">Wischen</option><option value="sweeping_and_mopping">Saugen und Wischen</option></select></div>
@@ -557,7 +560,7 @@ function applyState(s,failed){
     }
   }
   if(s.mode&&document.activeElement!==modeSel)modeSel.value=s.mode;
-  // CleanGenius: bei "An" ersetzt die Modusauswahl Saugstärke, Wassermenge und Modus.
+  // CleanGenius: bei "An" ersetzt die Modusauswahl Saugstärke, Feuchtigkeit und Modus.
   const cgOn=!!s.cleangenius&&s.cleangenius!=='off';
   $('f-cg').hidden=!s.cleangenius_available;
   $('f-cgmode').hidden=!(s.cleangenius_available&&cgOn);
@@ -571,7 +574,7 @@ async function tick(){
 }
 const send=(body,label,btn)=>sendCmd(body,label,btn,tick);
 document.querySelectorAll('button[data-cmd]').forEach(b=>b.onclick=()=>send({action:b.dataset.cmd},b.textContent.trim(),b));
-for(const [id,prop,label] of [['suction','SUCTION_LEVEL','Saugstärke'],['water','WATER_VOLUME','Wassermenge'],['mode','CLEANING_MODE','Modus'],['cg','CLEANGENIUS','CleanGenius'],['cgmode','CLEANGENIUS_MODE','CleanGenius-Modus']]){
+for(const [id,prop,label] of [['suction','SUCTION_LEVEL','Saugstärke'],['water','WATER_VOLUME','Feuchtigkeit'],['mode','CLEANING_MODE','Modus'],['cg','CLEANGENIUS','CleanGenius'],['cgmode','CLEANGENIUS_MODE','CleanGenius-Modus']]){
   const el=$(id);
   el.onchange=async()=>{
     if(!el.value)return;
@@ -583,7 +586,7 @@ for(const [id,prop,label] of [['suction','SUCTION_LEVEL','Saugstärke'],['water'
 poll(tick,3000);
 """
 
-PAGE = _build_page("Dreame Local", "home-page", "home", _HOME_CSS, _HOME_BODY, _HOME_JS)
+PAGE = _build_page("Dreame Local NG", "home-page", "home", _HOME_CSS, _HOME_BODY, _HOME_JS)
 
 
 # ---------------------------------------------------------------- Karte & Räume
@@ -635,7 +638,7 @@ body.rooms-page{min-height:100vh}
 .zone .core{stroke:var(--ov-ink);stroke-width:3px}
 #pathLine{fill:none;stroke:var(--path);stroke-width:2px;stroke-opacity:.9;stroke-linejoin:round;vector-effect:non-scaling-stroke;pointer-events:none}
 #gMarkers{pointer-events:none}
-.mapname{display:inline-flex;align-items:center;gap:.4rem;min-height:2.125rem;max-width:min(16rem,100%);border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink);align-self:center;flex:0 1 auto;min-width:0;padding-left:.8rem}
+.mapname{display:inline-flex;align-items:center;gap:.4rem;min-height:2.125rem;max-width:min(22rem,100%);border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink);align-self:center;flex:0 1 auto;min-width:0;padding-left:.8rem}
 .mapname .ic{flex:none;width:1.05rem;height:1.05rem}
 .mapname select{width:auto;min-width:0;flex:1 1 auto;min-height:2.125rem;padding:.25rem .8rem .25rem 0;border:0;background:transparent;font-weight:650;font-size:.9375rem;line-height:1.2;text-overflow:ellipsis;cursor:pointer}
 .mapname:focus-within{outline:2px solid var(--accent);outline-offset:2px}
@@ -713,6 +716,10 @@ body.rooms-page{min-height:100vh}
 .rattr .chip2{display:inline-flex;align-items:baseline;gap:.35rem;padding:.12rem .6rem;border-radius:999px;background:var(--surface-2);color:var(--ink);font-weight:650;font-variant-numeric:tabular-nums}
 .rattr .chip2 small{font-size:.6875rem;font-weight:500;color:var(--muted)}
 .rattr .chip2.floor{box-shadow:inset 0 0 0 1px var(--line-strong)}
+.rattr .parsel{display:inline-flex;align-items:center;gap:.3rem;padding-left:.5rem}
+.rattr .parsel[hidden]{display:none}
+.rattr .parsel .tic{display:inline-flex;align-items:center;gap:.1rem}
+.rattr .parsel .ic{width:1rem;height:1rem}
 .rattr .typechip{display:inline-flex;align-items:center;gap:.3rem;padding-left:.5rem}
 .rattr .typechip .tic{display:inline-grid;place-items:center}
 .rattr .typechip .ic{width:1rem;height:1rem}
@@ -783,6 +790,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
     <div class="stage-row">
       <p class="maphint" id="maphint" aria-live="polite">Karte wird geladen …</p>
       <button type="button" class="btn sm" id="toolCancel" hidden>@@i:x@@Abbrechen</button>
+      <span class="chip" id="sync" role="status" hidden>Karte wird aktualisiert …</span>
       <div class="zoom" role="group" aria-label="Zoom">
         <button type="button" class="btn sm quiet" id="zoomOut" aria-label="Verkleinern">@@i:minus@@</button>
         <button type="button" class="btn sm quiet" id="zoomReset" aria-label="Zoom zurücksetzen">1×</button>
@@ -1053,6 +1061,32 @@ function timesSelect(r,name,tm,tmSet){
   sel.onchange=()=>{timesPick.set(r.id,Number(sel.value))};
   return sel;
 }
+// Modus, Saugstufe und Feuchtigkeit je Raum: Auswahl im Chip mit Symbol statt Beschriftung. Vorgabe ist der
+// aktuelle Roboterwert; die Wahl gilt fuer den Start der Raumreinigung hier in der Oberflaeche.
+// Saugstufe und Feuchtigkeit gehen je Raum in die selects-Liste (Felder 3 und 4). Fuer den Modus gibt es
+// in dieser Liste kein Feld: er wird vor dem Start am Roboter gesetzt und muss daher fuer alle gewaehlten Raeume gleich sein.
+const PARAMS=[['mode','Modus','vac'],['suction','Saugstufe','vac'],['water','Feuchtigkeit','mop']];
+const paramPick={mode:new Map(),suction:new Map(),water:new Map()};
+const paramOptions=k=>k==='mode'?(Array.isArray(robotState.mode_options)?robotState.mode_options:[]):Object.keys(LBL[k]);
+function paramValue(k,id){return paramPick[k].has(id)?paramPick[k].get(id):(robotState[k]||'')}
+function fillParam(sel,k,id){
+  const opts=paramOptions(k),want=opts.join('|');
+  if(sel.dataset.opts!==want){sel.dataset.opts=want;sel.replaceChildren(...opts.map(o=>new Option(lbl(k,o),o)))}
+  const v=paramValue(k,id);if(opts.includes(v))sel.value=v;else sel.selectedIndex=-1;
+  sel.parentElement.hidden=!opts.length;
+}
+function paramSelect(k,r,name){
+  const meta=PARAMS.find(x=>x[0]===k);
+  const wrap=document.createElement('span');wrap.className='chip2 floor parsel';
+  const ic=document.createElement('span');ic.className='tic';ic.innerHTML=k==='mode'?ICON('vac')+ICON('mop'):ICON(meta[2]);
+  const sel=document.createElement('select');sel.className='floorsel';sel.dataset.pk=k;sel.dataset.id=r.id;
+  sel.setAttribute('aria-label',meta[1]+' von „'+name+'“');
+  wrap.title=meta[1]+' (gilt für den Start der Raumreinigung hier in der Oberfläche)';
+  wrap.append(ic,sel);fillParam(sel,k,r.id);
+  sel.onchange=()=>{paramPick[k].set(r.id,sel.value)};
+  return wrap;
+}
+function syncParams(){listEl.querySelectorAll('select[data-pk]').forEach(sel=>{if(document.activeElement!==sel)fillParam(sel,sel.dataset.pk,Number(sel.dataset.id))})}
 function floorSelect(r,name){
   const a=r.attrs||{},cur=floorValue(a);
   const sel=document.createElement('select');sel.className='chip2 floor floorsel';
@@ -1134,7 +1168,7 @@ function buildRooms(){
     if(r.hidden){btn.classList.add('is-hidden');btn.title='Raum ist ausgeblendet'}
     li.append(btn,hid,ren);
     const at=r.attrs||{},sets=(at.settings||[]).filter(x=>x.key!=='order'&&!(x.key==='times'&&tm!=null));
-    const chipKeys=['mode','suction','water'],chips=chipKeys.map(k=>sets.find(x=>x.key===k)).filter(Boolean),rest=sets.filter(x=>!chipKeys.includes(x.key));
+    const chipKeys=['mode','suction','water'],chips=[],rest=sets.filter(x=>!chipKeys.includes(x.key));
     {
       const d=document.createElement('div');d.className='rattr';
       const chip=(label,value,sure)=>{
@@ -1146,11 +1180,8 @@ function buildRooms(){
       };
       {const ts=typeSelect(r,name);d.append(ts);typeSel=ts.select;anyUnsure=true}
       const fs=floorSelect(r,name);d.append(fs);floorSel=fs;
-      for(const x of chips){
-        if(x.key==='suction'||(x.key==='water'&&!chips.some(c=>c.key==='suction')))d.append(timesSelect(r,name,tm,tmSet));
-        chip(x.label,x.value,x.sure);
-      }
-      if(!chips.length)d.append(timesSelect(r,name,tm,tmSet));
+      d.append(timesSelect(r,name,tm,tmSet));
+      for(const k of ['mode','suction','water'])d.append(paramSelect(k,r,name));
       if(rest.length){
         const dl=document.createElement('dl');
         for(const x of rest){
@@ -1445,7 +1476,7 @@ function applySelection(){
   if(data||tool)setText($('maphint'),tool||(n?plural(n,'Raum','Räume')+' ausgewählt':'Räume antippen, um sie auszuwählen'));
   put($('toolCancel'),'hidden',!tool&&!zoneTool);
   setText(hint,splitMode?'Teilen aktiv: eine Linie quer durch „'+roomName(splitRoom)+'“ ziehen.'
-    :n===0?'Räume auf der Karte oder in der Liste auswählen. Umbenennen steht bei jedem Raum in der Liste.'
+    :n===0?'Räume auf der Karte oder in der Liste auswählen.'
     :n===1?'Ein Raum ausgewählt: reinigen oder teilen. Zusammenführen geht nur mit genau zwei Räumen.'
     :n===2?'Zwei Räume ausgewählt: reinigen oder zusammenführen.'
     :plural(n,'Raum','Räume')+' ausgewählt: reinigen. Teilen geht nur mit einem, Zusammenführen mit genau zwei Räumen.');
@@ -1889,13 +1920,23 @@ function requestMap(){
   const frame=JSON.stringify({req_type:1,frame_type:'I',force_type:1,time:Date.now()});
   return post({action:'request_map',frame},'Karte anfordern');
 }
-const settings=()=>'Saugstärke '+lbl('suction',robotState.suction)+', Wassermenge '+lbl('water',robotState.water);
+const settings=()=>'Saugstärke '+lbl('suction',robotState.suction)+', Feuchtigkeit '+lbl('water',robotState.water);
 $('clean').onclick=async()=>{
   if(selected.size===0)return;
   const ids=[...selected];
-  const ok=await ask({title:plural(ids.length,'Raum','Räume')+' reinigen?',body:[ids.map(roomName).join(', '),'Es gelten die aktuellen Einstellungen des Roboters: '+settings()+'.'],confirm:'Reinigung starten'});
+  const modes=[...new Set(ids.map(id=>paramValue('mode',id)).filter(Boolean))];
+  if(modes.length>1){toast('Reinigung nicht gestartet.','Für alle gewählten Räume muss derselbe Modus eingestellt sein.','err');return}
+  const modeChange=modes.length===1&&robotState.mode&&modes[0]!==robotState.mode?modes[0]:null;
+  const body=[ids.map(roomName).join(', ')];
+  if(modeChange)body.push('Der Modus des Roboters wird vorher auf „'+lbl('mode',modeChange)+'“ gesetzt.');
+  const ok=await ask({title:plural(ids.length,'Raum','Räume')+' reinigen?',body,confirm:'Reinigung starten'});
+  if(ok&&modeChange){
+    try{const r=await j('api/command',POST({set:'CLEANING_MODE',value:modeChange}));if(r.ok===false)throw new Error(r.error||'Befehl abgelehnt')}
+    catch(e){toast('Modus setzen fehlgeschlagen.',e.message,'err');return}
+  }
   const times={};for(const id of ids)if(timesPick.has(id))times[id]=timesPick.get(id);
-  if(ok)post({action:'clean',ids,times},'Raumreinigung');
+  const params={};for(const id of ids)params[id]={suction:paramValue('suction',id),water:paramValue('water',id)};
+  if(ok)post({action:'clean',ids,times,params},'Raumreinigung');
 };
 async function renameRoom(id){
   const name=await ask({title:'Raum umbenennen',input:{label:'Neuer Raumname',value:roomName(id)},confirm:'Umbenennen'});
@@ -2015,13 +2056,12 @@ applySelection();applyZoneUI();
 load(true);
 const poller=poll(()=>load(false),()=>pending?2000:5000,true);
 poll(async()=>{
-  try{const s=await j('api/state?t='+Date.now());robotState=s;setText($('ver'),s.version?'v'+s.version:'');put($('offlineAlert'),'hidden',!!s.online)}
+  try{const s=await j('api/state?t='+Date.now());robotState=s;syncParams();setText($('ver'),s.version?'v'+s.version:'');put($('offlineAlert'),'hidden',!!s.online)}
   catch(e){}
 },5000);
 """
 
-ROOMS_PAGE = _build_page("Karte &amp; Räume – Dreame Local", "rooms-page", "rooms", _ROOMS_CSS, _ROOMS_BODY, _ROOMS_JS,
-                         '<span class="chip" id="sync" role="status" hidden>Karte wird aktualisiert …</span>\n  ')
+ROOMS_PAGE = _build_page("Karte &amp; Räume – Dreame Local NG", "rooms-page", "rooms", _ROOMS_CSS, _ROOMS_BODY, _ROOMS_JS)
 
 # ------------------------------------------------------------------ Diagnose
 _DIAG_CSS = r"""
@@ -2127,7 +2167,7 @@ _DIAG_BODY = r"""<main class="wrap" id="main" tabindex="-1">
 _DIAG_JS = r"""
 let last={},fails=0,diagData=null,diagSig='',propSig='';
 const PROP_DE={STATE:'Status',ERROR:'Fehlercode',BATTERY_LEVEL:'Akkustand',CHARGING_STATUS:'Ladestatus',STATUS:'Betriebsstatus',CLEANING_TIME:'Reinigungszeit',
-  CLEANED_AREA:'Gereinigte Fläche',SUCTION_LEVEL:'Saugstärke',WATER_VOLUME:'Wassermenge',WETNESS_LEVEL:'Feuchtigkeitsstufe',CLEANING_MODE:'Reinigungsmodus',
+  CLEANED_AREA:'Gereinigte Fläche',SUCTION_LEVEL:'Saugstärke',WATER_VOLUME:'Feuchtigkeit',WETNESS_LEVEL:'Feuchtigkeitsstufe',CLEANING_MODE:'Reinigungsmodus',
   TASK_STATUS:'Auftragsstatus',CHILD_LOCK:'Kindersicherung',CARPET_BOOST:'Teppichverstärkung',CARPET_SENSITIVITY:'Teppich-Empfindlichkeit',
   CARPET_RECOGNITION:'Teppicherkennung',VOLUME:'Lautstärke',DND:'Nicht stören',DND_START:'Nicht stören ab',DND_END:'Nicht stören bis',TIMEZONE:'Zeitzone',
   SERIAL_NUMBER:'Seriennummer',VERSION:'Version',MAP_NAME:'Kartenname',SELF_WASH_BASE_STATUS:'Status der Waschstation',DRAINAGE_STATUS:'Abpump-Status',
@@ -2498,11 +2538,11 @@ _SC_JS = r"""
   load();
 })();
 """
-SHORTCUTS_PAGE = _build_page("Raumlisten – Dreame Local", "shortcuts-page", "shortcuts", _SC_CSS, _SC_BODY, _SC_JS)
+SHORTCUTS_PAGE = _build_page("Raumlisten – Dreame Local NG", "shortcuts-page", "shortcuts", _SC_CSS, _SC_BODY, _SC_JS)
 
-BACKUPS_PAGE = _build_page("Sicherungen – Dreame Local", "backups-page", "backups", _BACKUPS_CSS, _BACKUPS_BODY, _BACKUPS_JS)
+BACKUPS_PAGE = _build_page("Sicherungen – Dreame Local NG", "backups-page", "backups", _BACKUPS_CSS, _BACKUPS_BODY, _BACKUPS_JS)
 
-DIAG_PAGE = _build_page("Diagnose &amp; Ereignisse – Dreame Local", "diag-page", "diag", _DIAG_CSS, _DIAG_BODY, _DIAG_JS)
+DIAG_PAGE = _build_page("Diagnose &amp; Ereignisse – Dreame Local NG", "diag-page", "diag", _DIAG_CSS, _DIAG_BODY, _DIAG_JS)
 
 
 @web.middleware
@@ -3203,8 +3243,17 @@ class Web:
                 fan = int(fan_value if fan_value is not None else 2)
                 water = int(self.dev.get("WATER_VOLUME") or 2)
                 picked = body.get("times") if isinstance(body.get("times"), dict) else {}
-                cleanlist = [[rid, min(3, max(1, int(picked.get(str(rid)) or 1))), fan, water, 1]
-                             for rid in ids]
+                per_room = body.get("params") if isinstance(body.get("params"), dict) else {}
+                cleanlist = []
+                for rid in ids:
+                    room_fan, room_water = fan, water
+                    want = per_room.get(str(rid)) if isinstance(per_room.get(str(rid)), dict) else {}
+                    # Saugstufe 0..3 und Feuchtigkeit 1..3 je Raum (Felder 3 und 4 der selects-Liste)
+                    if want.get("suction") in shortcuts.SUCTION_LEVELS:
+                        room_fan = shortcuts.SUCTION_LEVELS.index(want["suction"])
+                    if want.get("water") in shortcuts.WATER_LEVELS:
+                        room_water = shortcuts.WATER_LEVELS.index(want["water"]) + 1
+                    cleanlist.append([rid, min(3, max(1, int(picked.get(str(rid)) or 1))), room_fan, room_water, 1])
                 payload = {"selects": cleanlist}
                 params = {
                     "did": self.dev.did,

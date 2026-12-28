@@ -46,12 +46,12 @@ class RoomTypeTests(unittest.TestCase):
             self.assertIn('"rt-%d":' % code, SRC)
         self.assertEqual(roomattrs.SEGMENT_TYPES[6], "Badezimmer / WC")
         self.assertNotIn("'Typ · '", SRC)
-        self.assertEqual(dict((k, l) for k, l, _ in roomattrs.CLEANSET_FIELDS)["water"], "Wassermenge")
+        self.assertEqual(dict((k, l) for k, l, _ in roomattrs.CLEANSET_FIELDS)["water"], "Feuchtigkeit")
 
     def test_attribute_order_in_list(self):
-        # Typ, Bodenbelag, dann Reinigungsart, Saugstufe, Wassermenge (Wischeffekt folgt in der Liste)
+        # Typ, Bodenbelag, dann Reinigungsart, Saugstufe, Feuchtigkeit (Wischeffekt folgt in der Liste)
         self.assertLess(SRC.index("typeSelect(r,name);d.append(ts)"), SRC.index("floorSelect(r,name);d.append(fs)"))
-        self.assertIn("chipKeys=['mode','suction','water'],chips=chipKeys.map(", SRC)
+        self.assertLess(SRC.index("timesSelect(r,name,tm,tmSet));\n      for(const k of ['mode','suction','water'])d.append(paramSelect(k,r,name))"), SRC.index("if(rest.length)"))
 
     def test_room_button_has_no_check_mark(self):
         self.assertNotIn("class=\"ic chk\"", SRC)

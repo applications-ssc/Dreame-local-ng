@@ -1,4 +1,4 @@
-# Dreame Local Cloud
+# Dreame Local NG
 
 Lokaler Cloud-Ersatz für Dreame-Roboter (L10s Ultra Gen 2 & verwandte
 Modelle) — als Home-Assistant-Add-on. **Home Assistant übernimmt die Rolle
@@ -77,7 +77,7 @@ Beides gleichzeitig geht, erzeugt aber doppelte Entitäten. Empfehlung:
 
 2. **Add-on installieren**
    - Store neu laden (Seite aktualisieren)
-   - „Dreame Local Cloud" öffnen → **Installieren** (baut das Image lokal)
+   - „Dreame Local NG" öffnen → **Installieren** (baut das Image lokal)
 
 3. **Konfigurieren** (Tab „Konfiguration"):
 
@@ -318,7 +318,7 @@ Ohne `MQTT_HOST` startet nur Broker + Web-UI (Port 8099), ohne Discovery.
 
 ## English Installation Guide
 
-This guide installs **Dreame Local Cloud** as a Home Assistant add-on and
+This guide installs **Dreame Local NG** as a Home Assistant add-on and
 moves a Dreame robot (for example the L10s Ultra Gen 2, `dreame.vacuum.r2469a`)
 from the Dreame cloud to the local add-on. The existing **Dreame Vacuum**
 integration (Tasshack) and its map cards keep working against the local API
@@ -355,7 +355,7 @@ host. Do **not** expose any of these ports to the internet.
 1. In Home Assistant open **Settings → Add-ons → Add-on Store**.
 2. Open the three-dot menu (⋮) → **Repositories**.
 3. Add `https://github.com/dwyschka/Dreame-local` and confirm.
-4. Reload the store, open **Dreame Local Cloud** and click **Install**.
+4. Reload the store, open **Dreame Local NG** and click **Install**.
 5. Open the **Configuration** tab and paste the configuration below, then
    start the add-on.
 

@@ -1,4 +1,4 @@
-# Dreame Local Cloud
+# Dreame Local NG
 
 Lokaler Cloud-Ersatz für Dreame-Roboter. Der Roboter verbindet sich mit
 diesem Add-on statt mit der Dreame-Cloud — **Home Assistant übernimmt die
@@ -15,7 +15,7 @@ Optional gibt es einen schlanken MQTT-Discovery-Modus ohne HACS.
 1. In Home Assistant open **Settings → Add-ons → Add-on Store → ⋮ →
    Repositories** and add
    `https://github.com/dwyschka/Dreame-local`.
-2. Install **Dreame Local Cloud**, open **Configuration**, set `lan_ip` to the
+2. Install **Dreame Local NG**, open **Configuration**, set `lan_ip` to the
    HA host IP reachable by the robot, and start the add-on.
 3. Add DNS rewrites:
    ```text
@@ -39,7 +39,7 @@ Never expose them to the internet.
 
 1. Einstellungen → Add-ons → Add-on-Store → ⋮ → **Repositories**
    → `https://github.com/dwyschka/Dreame-local` hinzufügen.
-2. „Dreame Local Cloud" installieren und starten.
+2. „Dreame Local NG" installieren und starten.
 3. DNS-Rewrites (AdGuard Home → DNS rewrites):
 
    ```
