@@ -580,8 +580,9 @@ _ROOMS_CSS = r"""
 body.rooms-page{min-height:100vh}
 .editor{display:flex;flex-direction:column;gap:.5rem;padding:0 max(.75rem,env(safe-area-inset-right)) 5rem max(.75rem,env(safe-area-inset-left))}
 .stage{display:flex;flex-direction:column;gap:.5rem;position:sticky;top:0;z-index:5;background:var(--bg);padding:.4rem 0 .5rem}
-.stage-bar{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-height:2.5rem}
-.maphint{flex:1 1 100%;min-width:0;font-size:.9375rem;font-weight:600}
+.stage-bar{display:flex;flex-direction:column;gap:.35rem}
+.stage-row{display:flex;align-items:center;gap:.5rem;min-height:2.125rem}
+.maphint{flex:1 1 auto;min-width:0;font-size:.9375rem;font-weight:600}
 .chip{display:inline-flex;align-items:center;gap:.4rem;padding:.2rem .6rem;border-radius:999px;background:var(--accent-soft);color:var(--accent-ink);font-size:.8125rem;font-weight:600;white-space:nowrap}
 .chip::before{content:"";width:.5rem;height:.5rem;border-radius:50%;background:currentColor;animation:breathe2 1.4s ease-in-out infinite}
 @keyframes breathe2{50%{opacity:.25}}
@@ -623,9 +624,11 @@ body.rooms-page{min-height:100vh}
 .zone .core{stroke:var(--ov-ink);stroke-width:3px}
 #pathLine{fill:none;stroke:var(--path);stroke-width:2px;stroke-opacity:.9;stroke-linejoin:round;vector-effect:non-scaling-stroke;pointer-events:none}
 #gMarkers{pointer-events:none}
-.mapname{display:inline-flex;align-items:center;gap:.4rem;min-height:2.125rem;max-width:16rem;padding:.25rem .8rem;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink);font-weight:650;font-size:.9375rem;line-height:1.2;align-self:center;flex:none}
+.mapname{display:inline-flex;align-items:center;gap:.4rem;min-height:2.125rem;max-width:min(16rem,100%);border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink);align-self:center;flex:0 1 auto;min-width:0;padding-left:.8rem}
 .mapname .ic{flex:none;width:1.05rem;height:1.05rem}
-.mapname span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mapname select{width:auto;min-width:0;flex:1 1 auto;min-height:2.125rem;padding:.25rem .8rem .25rem 0;border:0;background:transparent;font-weight:650;font-size:.9375rem;line-height:1.2;text-overflow:ellipsis;cursor:pointer}
+.mapname:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.mapname select:focus-visible{outline:none}
 .mklegend{display:flex;flex-wrap:wrap;gap:.25rem;flex:1 1 auto;min-width:0}
 @media (max-width:40rem){.mklegend .lb{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.mklegend .btn{min-width:2.5rem;justify-content:center}}
 .mklegend .btn{padding-inline:.5rem;gap:.3rem}
@@ -755,21 +758,25 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
 <h1 class="sr-only">Karte &amp; Räume</h1>
 <section class="stage" aria-label="Karte">
   <div class="stage-bar">
-    <p class="maphint" id="maphint" aria-live="polite">Karte wird geladen …</p>
-    <button type="button" class="btn sm" id="toolCancel" hidden>@@i:x@@Abbrechen</button>
-    <div class="mapname" id="mapName" role="group" aria-label="Aktive Karte" hidden>@@i:map@@<span id="mapNameText"></span></div>
-    <div class="mklegend" id="mklegend" role="group" aria-label="Anzeige auf der Karte" hidden>
-      <button type="button" class="btn sm quiet" data-mk="charger" aria-pressed="true">@@i:mk-bolt@@<span class="lb">Station</span></button>
-      <button type="button" class="btn sm quiet" data-mk="carpet" aria-pressed="true">@@i:mk-carpet@@<span class="lb">Teppiche</span></button>
-      <button type="button" class="btn sm quiet" data-mk="furn" aria-pressed="true">@@i:mk-furn@@<span class="lb">Möbel</span></button>
-      <button type="button" class="btn sm quiet" data-mk="obs" aria-pressed="true">@@i:mk-obs@@<span class="lb">Hindernisse</span></button>
-      <button type="button" class="btn sm quiet" data-mk="pt" aria-pressed="true">@@i:mk-target@@<span class="lb">Ziel</span></button>
-      <button type="button" class="btn sm quiet" data-mk="dir" aria-pressed="true">@@i:mk-dir@@<span class="lb">Bodenrichtung</span></button>
+    <div class="stage-row">
+      <div class="mapname" id="mapName" role="group" aria-label="Aktive Karte" hidden>@@i:map@@<select id="mapSel" aria-label="Karte wechseln"></select></div>
+      <div class="mklegend" id="mklegend" role="group" aria-label="Anzeige auf der Karte" hidden>
+        <button type="button" class="btn sm quiet" data-mk="charger" aria-pressed="true">@@i:mk-bolt@@<span class="lb">Station</span></button>
+        <button type="button" class="btn sm quiet" data-mk="carpet" aria-pressed="true">@@i:mk-carpet@@<span class="lb">Teppiche</span></button>
+        <button type="button" class="btn sm quiet" data-mk="furn" aria-pressed="true">@@i:mk-furn@@<span class="lb">Möbel</span></button>
+        <button type="button" class="btn sm quiet" data-mk="obs" aria-pressed="true">@@i:mk-obs@@<span class="lb">Hindernisse</span></button>
+        <button type="button" class="btn sm quiet" data-mk="pt" aria-pressed="true">@@i:mk-target@@<span class="lb">Ziel</span></button>
+        <button type="button" class="btn sm quiet" data-mk="dir" aria-pressed="true">@@i:mk-dir@@<span class="lb">Bodenrichtung</span></button>
+      </div>
     </div>
-    <div class="zoom" role="group" aria-label="Zoom">
-      <button type="button" class="btn sm quiet" id="zoomOut" aria-label="Verkleinern">@@i:minus@@</button>
-      <button type="button" class="btn sm quiet" id="zoomReset" aria-label="Zoom zurücksetzen">1×</button>
-      <button type="button" class="btn sm quiet" id="zoomIn" aria-label="Vergrößern">@@i:plus@@</button>
+    <div class="stage-row">
+      <p class="maphint" id="maphint" aria-live="polite">Karte wird geladen …</p>
+      <button type="button" class="btn sm" id="toolCancel" hidden>@@i:x@@Abbrechen</button>
+      <div class="zoom" role="group" aria-label="Zoom">
+        <button type="button" class="btn sm quiet" id="zoomOut" aria-label="Verkleinern">@@i:minus@@</button>
+        <button type="button" class="btn sm quiet" id="zoomReset" aria-label="Zoom zurücksetzen">1×</button>
+        <button type="button" class="btn sm quiet" id="zoomIn" aria-label="Vergrößern">@@i:plus@@</button>
+      </div>
     </div>
   </div>
   <div class="stage-body">
@@ -857,8 +864,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
         <button type="button" class="btn sm" data-rot="180"></button>
         <button type="button" class="btn sm" data-rot="270"></button>
       </div></div>
-    <div class="opt" id="mapMgmt"><label for="mapSel">Karte wechseln</label>
-      <select id="mapSel"></select>
+    <div class="opt" id="mapMgmt">
       <button type="button" class="btn" id="mapRename">Karte umbenennen</button>
       <p>Befehle aus dem Geräte-Plugin, nur teilweise am Roboter geprüft. Es wird nur auf Knopfdruck gesendet.</p></div>
   </section>
@@ -935,7 +941,7 @@ async function load(force){
     const hid=(d.rooms||[]).filter(r=>r.hidden).map(r=>r.id).join('.');
     const ver=d.map_id+'-'+d.mtime+'-'+d.width+'x'+d.height+'-h'+hid+(showHidden?'a':'');
     if(ver!==mapVer){mapVer=ver;imgFailed=false;img.src='api/map.png?v='+encodeURIComponent(ver)+(showHidden?'&hidden=1':'')}
-    const mn=$('mapName'),nm=mapTitle(d.map_id,d.map_name,d.width,d.height);setText($('mapNameText'),nm);mn.title=nm;mn.hidden=false;
+    const mn=$('mapName'),nm=mapTitle(d.map_id,d.map_name,d.width,d.height);mn.title=nm;mn.hidden=false;
     const dk=d.width+'x'+d.height;
     rotA=[90,180,270].includes(d.map_angle)?d.map_angle:0;
     const dk2=dk+'@'+rotA;
@@ -1943,7 +1949,7 @@ function fillMaps(m){
     sel.append(o);
   }
   if(!sel.options.length){const o=document.createElement('option');o.value='';o.textContent='keine Kartenliste';sel.append(o)}
-  else if(prev&&[...sel.options].some(o=>o.value===prev))sel.value=prev;
+  else{const want=(!sel.disabled&&m&&m.current)||prev;if(want&&[...sel.options].some(o=>o.value==want))sel.value=want}
   mapShown=selMapNow();markRot();
 }
 const selMapNow=()=>Number($('mapSel').value)||null;
