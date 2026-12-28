@@ -770,6 +770,11 @@ class Device:
         except (TypeError, ValueError):
             return None
 
+    def cleangenius_active(self) -> bool:
+        """CleanGenius an (Routine oder gruendlich). Tasshack: ``customized_cleaning`` gilt dann nicht."""
+        name = self.cleangenius_name()
+        return bool(name) and name != "off"
+
     def wetness_value(self) -> int | None:
         """Feuchtigkeitswert 1..32 (nur Modelle mit WETNESS_LEVEL)."""
         if self.model not in WETNESS_MODELS:
@@ -783,6 +788,8 @@ class Device:
     async def set_named(self, prop: str, value: Any) -> Any:
         """Property per Namen (z. B. "sweeping") oder Zahl setzen, modellabhaengig codiert."""
         if prop == "CUSTOMIZED_CLEANING":
+            if self.cleangenius_active():
+                raise ValueError("Individuelle Reinigung ist bei eingeschaltetem CleanGenius nicht verfügbar")
             if isinstance(value, str):
                 value = {"true": 1, "false": 0, "1": 1, "0": 0}.get(value.lower())
             if value is None or int(value) not in (0, 1):
@@ -941,6 +948,7 @@ class Device:
             "wetness": self.wetness_value(),
             "suction_level": self.get("SUCTION_LEVEL"),
             "customized_cleaning": self.customized_cleaning(),
+            "customized_cleaning_available": not self.cleangenius_active(),
             "mode": self.mode_name(),
             "mode_options": mode_options(self.model),
             "cleangenius": self.cleangenius_name(),

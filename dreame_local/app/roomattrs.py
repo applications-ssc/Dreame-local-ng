@@ -146,6 +146,8 @@ def room_attributes(map_info: dict, cleanset: Any = None, mop_temperature: bool 
     for rid, values in parse_cleanset(cleanset).items():
         attrs = result.setdefault(rid, {})
         attrs["cleanset"] = values
+        if len(values) > 5 and isinstance(values[5], (int, float)) and 1 <= int(values[5]) & 15 <= 3:
+            attrs["route"] = int(values[5]) & 15
         wet = effective_wetness(values)
         if wet is not None:
             attrs["wetness"] = wet

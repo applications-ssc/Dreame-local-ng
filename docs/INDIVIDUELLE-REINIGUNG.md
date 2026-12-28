@@ -25,19 +25,29 @@ und dem MOVA-Plugin. **Am Roboter ist nur geprüft, was unten als „geprüft“
   Die HA-Entität bleibt bei den drei Stufen (`water` unverändert).
 * **Bodenarten**: Kein Material (0), Holz horizontal/vertikal (1), Fliese (2), Mittel- bis Hochflorteppich (5),
   Kurzflorteppich (6), Teppich (7). Holz und Fliese senden unverändert `{"nsm":{"<id>":{"material":m,"direction":d}},"mapid":…}`
-  (**geprüft** am r9540h, siehe `MAP-ACTIONS.md`).
+  (am r9540h geprüft, siehe `MAP-ACTIONS.md`; Kein Material und Teppichtypen am HA-Trace belegt).
 
-## Noch nicht am Roboter geprüft
+## Am HA-Trace belegt (Version 0.11.0)
 
-| Funktion | Beleg | Offen |
+Der Nutzer hat die Befehle der HA-Integration an den r9540h mitgeschnitten. Übereinstimmung mit den Formaten dieser Oberfläche:
+
+| Funktion | Trace | Stand |
 | --- | --- | --- |
-| Schalter schreibt 4.26 | Tasshack types.py (Property und `READ_WRITE_PROPERTIES`) | Ob der r9540h den Wert so annimmt |
-| Raumwerte `customeClean` | Tasshack `set_cleanset`, `editor.cleanset` | Feldzahl am r9540h (Plugin: keine Wischtemperatur) |
-| Kein Material (`{"material":0}`) | Tasshack `floor_material` | Wirkung am r9540h |
-| Teppichtypen | Tasshack `set_segment_floor_material` (nsm-Material 7 bzw. 6 plus `carpetmaterial.roomcpt`) | Ob der r9540h Teppichtypen kennt; Tasshack sendet `nsm` für alle Räume, hier nur für den einen |
-| Route (Standard/Schnell) | nur global in HA | nicht umgesetzt |
+| Schalter | `set_properties` `siid 4 / piid 26`, Wert 1/0 | identisch |
+| Raumwerte | `{"customeClean":[[Raum,Saug,Feuchte,Wdh,Modus,Wischeinst.],…]}` mit allen Räumen, Reihenfolge wie im Frame (nicht nach ID) | identisch |
+| Saugkraft | 0 Leise, 1 Standard, 2 Max, 3 Turbo | identisch |
+| Feuchtigkeit | Wert 1 bis 32 an Position 2; die Wischeinstellung 546 wird dabei zu 2 (Wasser- und Effekt-Halbbyte 0) | identisch |
+| Modus je Raum | 0 Saugen, 1 Wischen, 2 Saugen und Wischen | identisch |
+| Route je Raum | nur im Modus Wischen; unterstes Halbbyte der Wischeinstellung: 1 Standard, 2 Intensiv (Standardwert), 3 Tief; oberstes Halbbyte wird 0 (546 → 34) | umgesetzt (neu) |
+| Kein Material | `{"nsm":{"<id>":{"material":0}},"mapid":…}` | identisch |
+| Teppichtypen | Mittel/Hoch: `material 7` + `carpetmaterial.roomcpt [[id,5]]`; Kurzflor: `material 7` + `[[id,6]]`; Teppich (von Kurzflor): `material 6` + `[[id,7]]` | identisch, nur der eine Raum (HA sendet ebenfalls nur einen) |
+| Holz / Fliese | Holz `{"material":1,"direction":0}`, Fliese `{"material":2}` ohne Richtung | wie bisher (Fliese hier mit `direction`, am Roboter geprüft) |
 
-Warnung aus `MAP-ACTIONS.md`: Nach `nsm` setzen manche Modelle Raumnamen zurück (Tasshack-Issue 1877). Namen vorher notieren.
+* **CleanGenius:** Ist CleanGenius an (Routine oder gründlich), ist „Individuelle Reinigung“ in HA nicht verfügbar
+  (Tasshack: `customized_cleaning` gilt dann nicht). Die Oberfläche sperrt den Schalter dann ebenfalls und lehnt das Setzen ab.
+* **Raumnummer:** Die Nummer in HA entspricht nicht der Raum-ID (alphabetische Sortierung); gesendet werden immer Raum-IDs.
+* **Raumreihenfolge** (`{"cleanareaorder":[{"<id>":Position},…]}`, alle Räume, Positionen ab 1) ist im Trace belegt, in der
+  Oberfläche aber nicht umgesetzt. Schnell (Route 4) bleibt nur global.
 
 ## Anleitung: Werte aus Home Assistant mitschneiden
 

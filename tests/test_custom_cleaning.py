@@ -43,6 +43,15 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(snap["wetness"], 12)
         self.assertEqual(snap["water"], "medium")  # HA-Entitaet bleibt unveraendert
 
+    def test_switch_blocked_with_cleangenius(self):
+        d = self.dev(R9540H)
+        d.auto_switch["SmartHost"] = 1
+        self.assertFalse(d.snapshot()["customized_cleaning_available"])
+        with self.assertRaises(ValueError):
+            asyncio.run(d.set_named("CUSTOMIZED_CLEANING", True))
+        d.auto_switch["SmartHost"] = 0
+        self.assertTrue(d.snapshot()["customized_cleaning_available"])
+
     def test_wetness_slider_values(self):
         d = self.dev(R9540H)
         for level, vol in ((1, 1), (5, 1), (6, 2), (26, 2), (27, 3), (32, 3)):
@@ -75,6 +84,9 @@ class CleansetTests(unittest.TestCase):
         p = mapactions.build_cleanset(FRAME, {})
         # [Raum, Saug, Feuchte, Wdh, Modus, Wischeinst.]; Reihenfolge (Position 3) wird nicht gesendet
         self.assertEqual(p, {"customeClean": [[1, 1, 16, 1, 2, 546], [2, 2, 16, 2, 1, 2], [3, 0, 5, 3, 0]]})
+        # Reihenfolge wie im Frame, nicht nach ID (am HA-Trace belegt)
+        q = mapactions.build_cleanset('{"18":[1,16,1,0,2,546],"14":[1,16,1,0,2,546],"19":[1,16,1,0,2,546]}', {})
+        self.assertEqual([r[0] for r in q["customeClean"]], [18, 14, 19])
 
     def test_change_one_room(self):
         p = mapactions.build_cleanset(FRAME, {"1": {"suction": 3, "wetness": 20, "times": 2, "mode": 1}})
@@ -82,6 +94,28 @@ class CleansetTests(unittest.TestCase):
         self.assertEqual(p["customeClean"][0], [1, 3, 20, 2, 1, 2])
         self.assertEqual(p["customeClean"][1], [2, 2, 16, 2, 1, 2])
         json.dumps(p)
+
+    def test_matches_ha_trace(self):
+        """Werte aus dem HA-Trace (Raum-IDs und Zeilen vom Nutzer): gleiche Zeilen wie die HA-Integration."""
+        frame = {"18": [1, 16, 1, 0, 2, 546], "13": [2, 16, 1, 0, 2, 2], "22": [1, 16, 1, 0, 2, 33], "12": [1, 16, 1, 0, 2, 546]}
+        rows = lambda ch: {r[0]: r for r in mapactions.build_cleanset(frame, ch)["customeClean"]}
+        self.assertEqual(rows({18: {"suction": 0}})[18], [18, 0, 16, 1, 2, 546])
+        self.assertEqual(rows({12: {"wetness": 4}})[12], [12, 1, 4, 1, 2, 2])   # 546 -> 2
+        self.assertEqual(rows({13: {"times": 2}})[13], [13, 2, 16, 2, 2, 2])
+        self.assertEqual(rows({18: {"mode": 0}})[18][4], 0)
+        self.assertEqual(rows({22: {}})[22], [22, 1, 16, 1, 2, 33])             # 33: Wasser 2 -> 16
+        # Route nur im Modus Wischen; 546 -> 34 (Intensiv), 2 -> 3 (Tief), 2 -> 1 (Standard)
+        self.assertEqual(rows({18: {"mode": 1, "route": 2}})[18], [18, 1, 16, 1, 1, 34])
+        self.assertEqual(rows({13: {"mode": 1, "route": 3}})[13], [13, 2, 16, 1, 1, 3])
+        self.assertEqual(rows({13: {"mode": 1, "route": 1}})[13], [13, 2, 16, 1, 1, 1])
+
+    def test_route_rules(self):
+        with self.assertRaises(ValueError):
+            mapactions.build_cleanset(FRAME, {1: {"route": 2}})   # Modus 2 (Saugen und Wischen)
+        with self.assertRaises(ValueError):
+            mapactions.build_cleanset(FRAME, {1: {"mode": 1, "route": 4}})
+        a = roomattrs.room_attributes({"seg_inf": {"1": {}}}, '{"1":[1,16,1,0,1,34]}')
+        self.assertEqual(a[1]["route"], 2)
 
     def test_validation(self):
         for ch in ({"suction": 4}, {"suction": -1}, {"wetness": 0}, {"wetness": 33}, {"times": 4}, {"mode": 3}, {"times": "x"}):

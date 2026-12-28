@@ -225,6 +225,8 @@ def build_map_payload(action: str, **args: Any) -> dict:
 SUCTION_RANGE = (0, 3)
 WETNESS_RANGE = (1, 32)
 TIMES_RANGE = (1, 3)
+ROUTES = (1, 2, 3)      # je Raum: 1 Standard, 2 Intensiv, 3 Tief (Tasshack ``DreameVacuumCleaningRoute``; 4 Schnell nur global)
+MODE_MOP = 1
 MODE_CODES = (0, 1, 2)  # je Raum: 0 nur Saugen, 1 nur Wischen, 2 Wischen und Saugen (roomattrs.MODE)
 
 
@@ -278,7 +280,16 @@ def build_cleanset(frame_cleanset: Any, changes: dict[Any, dict]) -> dict:
             row[3] = _int_in(ch["times"], *TIMES_RANGE, "Wiederholungen")
         if ch.get("mode") is not None:
             row[4] = _int_in(ch["mode"], MODE_CODES[0], MODE_CODES[-1], "Modus")
-    return {"customeClean": [rows[k] for k in sorted(rows)]}
+        if ch.get("route") is not None:
+            route = _int_in(ch["route"], ROUTES[0], ROUTES[-1], "Route")
+            if row[4] != MODE_MOP:
+                raise ValueError("Route gibt es je Raum nur im Modus Wischen")
+            if len(row) < 6:
+                raise ValueError(f"Raum {rid}: keine Wischeinstellung am Roboter bekannt")
+            # Tasshack ``set_segment_cleaning_route``: oberstes Halbbyte 0, unterstes = Route.
+            row[5] = (row[5] & 0x0F0) | route
+    # Reihenfolge wie im Frame (so sendet sie auch die HA-Integration, am Trace belegt), nicht nach ID sortiert
+    return {"customeClean": list(rows.values())}
 
 
 def to_action_params(did: str, payload: dict) -> dict:

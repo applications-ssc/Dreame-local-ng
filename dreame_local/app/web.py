@@ -568,13 +568,15 @@ function applyState(s,failed){
   if(s.mode&&document.activeElement!==modeSel)modeSel.value=s.mode;
   // CleanGenius: bei "An" ersetzt die Modusauswahl Saugstärke, Wischfeuchtigkeit und Modus.
   // Individuelle Reinigung: die Raumwerte ersetzen die globalen Parameter, diese sind dann ausgegraut.
-  const ccKnown=s.customized_cleaning!=null,cc=s.customized_cleaning===true;
+  const ccKnown=s.customized_cleaning!=null,cc=s.customized_cleaning===true&&s.customized_cleaning_available!==false;
   $('f-cc').hidden=!ccKnown;
   if(ccKnown&&document.activeElement!==$('cc'))$('cc').checked=cc;
-  $('ccText').textContent=cc?'Ein (Werte je Raum unter „Karte & Räume“)':'Aus';
+  const cgBlock=!!s.cleangenius&&s.cleangenius!=='off';
+  $('cc').disabled=cgBlock;
+  $('ccText').textContent=cgBlock?'Nicht verfügbar (CleanGenius ist an)':cc?'Ein (Werte je Raum unter „Karte & Räume“)':'Aus';
   $('params').classList.toggle('cc-on',cc);
-  for(const id of ['cg','cgmode','suction','water','mode','wet'])$(id).disabled=cc;
-  for(const id of ['f-cg','f-cgmode','f-suction','f-water','f-wet','f-mode'])$(id).classList.toggle('perglobal',true);
+  for(const id of ['suction','water','mode','wet'])$(id).disabled=cc;
+  for(const id of ['f-suction','f-water','f-wet','f-mode'])$(id).classList.add('perglobal');
   // Feuchtigkeit als Schieber 1..32, wo der Roboter einen Feuchtigkeitswert hat; sonst die Auswahl.
   const wetOn=s.wetness!=null;
   $('f-wet').hidden=!wetOn;
@@ -1092,11 +1094,14 @@ const CS_MODES={0:'Saugen',1:'Wischen',2:'Wischen und Saugen'};
 const CS_SUCTION={0:'Leise',1:'Standard',2:'Max',3:'Turbo'};
 const wetBand=v=>v<=5?'Fast trocken':v>=27?'Nass':'Feucht';
 const csPick=new Map(),csSig=new Map();
-const ccOn=()=>robotState.customized_cleaning===true;
+const cgOn=()=>!!robotState.cleangenius&&robotState.cleangenius!=='off';
+const ccOn=()=>robotState.customized_cleaning===true&&!cgOn();
+const CS_ROUTES={1:'Standard',2:'Intensiv',3:'Tief'};
 function csVal(r,k){
   const p=csPick.get(r.id);if(p&&p[k]!=null)return p[k];
   const a=r.attrs||{},c=a.cleanset;
   if(k==='wetness')return a.wetness!=null?a.wetness:null;
+  if(k==='route')return a.route!=null?a.route:null;
   if(!Array.isArray(c))return null;
   const i={suction:0,times:2,mode:4}[k];
   return typeof c[i]==='number'?c[i]:null;
@@ -1110,18 +1115,19 @@ const CS_META={
   times:['Wiederholungen','Wiederholungen der Reinigung'],
   mode:['Modus','Modus (Saugen, Wischen oder beides)'],
   suction:['Saugkraft','Saugkraft 0 bis 3 (0 Leise, 1 Standard, 2 Max, 3 Turbo)'],
-  wetness:['Feuchtigkeit','Feuchtigkeit 1 bis 32 (1–5 fast trocken, 6–26 feucht, 27–32 nass)']
+  wetness:['Feuchtigkeit','Feuchtigkeit 1 bis 32 (1–5 fast trocken, 6–26 feucht, 27–32 nass)'],
+  route:['Route','Route (Standard, Intensiv, Tief); nur im Modus Wischen']
 };
 function csControl(r,k,name){
   const wrap=document.createElement('span');wrap.className='chip2 floor parsel cs';
   const ic=document.createElement('span');ic.className='tic';
-  ic.innerHTML=k==='mode'?ICON('vac')+ICON('mop'):k==='wetness'?ICON('mop'):k==='suction'?ICON('vac'):'';
+  ic.innerHTML=k==='mode'?ICON('vac')+ICON('mop'):k==='wetness'||k==='route'?ICON('mop'):k==='suction'?ICON('vac'):'';
   let el;
   if(k==='wetness'){
     el=document.createElement('input');el.type='number';el.min=1;el.max=32;el.step=1;el.className='floorsel csnum';
   }else{
     el=document.createElement('select');el.className='floorsel';
-    const opts=k==='times'?[1,2,3].map(n=>[n,n+'x']):k==='suction'?[0,1,2,3].map(n=>[n,String(n)]):Object.entries(CS_MODES);
+    const opts=k==='times'?[1,2,3].map(n=>[n,n+'x']):k==='suction'?[0,1,2,3].map(n=>[n,String(n)]):k==='route'?Object.entries(CS_ROUTES):Object.entries(CS_MODES);
     for(const [v,l] of opts)el.append(new Option(l,v));
   }
   el.dataset.cs=k;el.dataset.id=r.id;
@@ -1135,6 +1141,7 @@ function csControl(r,k,name){
     el.title=k==='wetness'?wetBand(v):'';
     const ok=await csSend(r,k,v,CS_META[k][0]+' von „'+name+'“');
     if(!ok)fillCs(el,r);
+    else if(k==='mode')syncParams();
   };
   return wrap;
 }
@@ -1143,15 +1150,16 @@ function fillCs(el,r){
   if(v==null){if(el.tagName==='SELECT')el.selectedIndex=-1;else el.value='';}
   else el.value=v;
   if(k==='wetness')el.title=v!=null?wetBand(v):'';
-  el.disabled=!ccOn();
-  el.closest('.cs').classList.toggle('off',!ccOn());
+  const off=!ccOn()||(k==='route'&&csVal(r,'mode')!==1);
+  el.disabled=off;
+  el.closest('.cs').classList.toggle('off',off);
 }
 function syncParams(){
   listEl.querySelectorAll('[data-cs]').forEach(el=>{
     const r=roomEls.get(Number(el.dataset.id));
-    if(r&&document.activeElement!==el)fillCs(el,r.r);else el.disabled=!ccOn();
+    if(r&&document.activeElement!==el)fillCs(el,r.r);
   });
-  const sw=$('ccSw');if(sw&&document.activeElement!==sw)sw.checked=ccOn();
+  const sw=$('ccSw');if(sw){if(document.activeElement!==sw)sw.checked=ccOn();sw.disabled=cgOn();$('ccWrap').title=cgOn()?'Bei eingeschaltetem CleanGenius nicht verfügbar':'Raumwerte statt der globalen Reinigungsparameter verwenden'}
   put($('ccWrap'),'hidden',robotState.customized_cleaning==null);
 }
 function floorSelect(r,name){
@@ -1249,7 +1257,7 @@ function buildRooms(){
       };
       {const ts=typeSelect(r,name);d.append(ts);typeSel=ts.select;anyUnsure=true}
       const fs=floorSelect(r,name);d.append(fs);floorSel=fs;
-      if(Array.isArray(at.cleanset))for(const k of ['times','mode','suction','wetness'])d.append(csControl(r,k,name));
+      if(Array.isArray(at.cleanset))for(const k of ['times','mode','suction','wetness','route'])d.append(csControl(r,k,name));
       if(rest.length){
         const dl=document.createElement('dl');
         for(const x of rest){
