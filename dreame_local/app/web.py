@@ -337,7 +337,7 @@ const CHIP_ST={CHARGING:'Aufladen',SMART_CHARGING:'Aufladen',CHARGING_COMPLETED:
   ENTERING_DOCK:'Rückfahrt',LEAVING_DOCK:'Startet',UNKNOWN:'Unbekannt'};
 const LBL={
   suction:{quiet:'Leise',standard:'Standard',strong:'Max',turbo:'Turbo'},
-  water:{low:'Niedrig',medium:'Mittel',high:'Hoch'},
+  water:{low:'Fast trocken',medium:'Feucht',high:'Nass'},
   mode:{sweeping:'Saugen',mopping:'Wischen',sweeping_and_mopping:'Saugen und Wischen',mopping_after_sweeping:'Wischen nach dem Saugen'},
   state:{UNKNOWN:'Unbekannt',SWEEPING:'Saugt',IDLE:'Bereit',PAUSED:'Pausiert',ERROR:'Fehler',RETURNING:'Fährt zur Basis',CHARGING:'Lädt',MOPPING:'Wischt',
     DRYING:'Trocknet Wischpads',WASHING:'Wäscht Wischpads',RETURNING_TO_WASH:'Fährt zur Waschstation',BUILDING:'Erstellt Karte',SWEEPING_AND_MOPPING:'Saugt und wischt',
@@ -508,13 +508,13 @@ _HOME_BODY = r"""<main class="wrap" id="main" tabindex="-1">
       <div class="field" id="f-cg" hidden><label for="cg">CleanGenius</label>
         <select id="cg"><option value="off">Aus</option><option value="routine_cleaning">An</option><option value="deep_cleaning">An &amp; Gründliche Reinigung</option></select></div>
       <div class="field" id="f-cgmode" hidden><label for="cgmode">Modus (CleanGenius)</label>
-        <select id="cgmode"><option value="">nicht gesetzt</option><option value="vacuum_and_mop">Saugen und Wischen</option><option value="mop_after_vacuum">Erst saugen, dann wischen</option></select></div>
+        <select id="cgmode"><option value="" disabled hidden>–</option><option value="vacuum_and_mop">Saugen und Wischen</option><option value="mop_after_vacuum">Erst saugen, dann wischen</option></select></div>
       <div class="field" id="f-suction"><label for="suction">Saugstärke</label>
-        <select id="suction"><option value="">nicht gesetzt</option><option value="quiet">Leise</option><option value="standard">Standard</option><option value="strong">Max</option><option value="turbo">Turbo</option></select></div>
-      <div class="field" id="f-water"><label for="water">Feuchtigkeit</label>
-        <select id="water"><option value="">nicht gesetzt</option><option value="low">Niedrig</option><option value="medium">Mittel</option><option value="high">Hoch</option></select></div>
+        <select id="suction"><option value="" disabled hidden>–</option><option value="quiet">Leise</option><option value="standard">Standard</option><option value="strong">Max</option><option value="turbo">Turbo</option></select></div>
+      <div class="field" id="f-water"><label for="water">Wischfeuchtigkeit</label>
+        <select id="water"><option value="" disabled hidden>–</option><option value="low">Fast trocken</option><option value="medium">Feucht</option><option value="high">Nass</option></select></div>
       <div class="field" id="f-mode"><label for="mode">Modus</label>
-        <select id="mode"><option value="">nicht gesetzt</option><option value="sweeping">Saugen</option><option value="mopping">Wischen</option><option value="sweeping_and_mopping">Saugen und Wischen</option></select></div>
+        <select id="mode"><option value="" disabled hidden>–</option><option value="sweeping">Saugen</option><option value="mopping">Wischen</option><option value="sweeping_and_mopping">Saugen und Wischen</option></select></div>
     </div>
   </section>
 
@@ -556,11 +556,11 @@ function applyState(s,failed){
     const want=s.mode_options.join('|');
     if(modeSel.dataset.opts!==want){
       modeSel.dataset.opts=want;
-      modeSel.replaceChildren(new Option('nicht gesetzt',''),...s.mode_options.map(o=>new Option(lbl('mode',o),o)));
+      modeSel.replaceChildren(Object.assign(new Option('–',''),{disabled:true,hidden:true}),...s.mode_options.map(o=>new Option(lbl('mode',o),o)));
     }
   }
   if(s.mode&&document.activeElement!==modeSel)modeSel.value=s.mode;
-  // CleanGenius: bei "An" ersetzt die Modusauswahl Saugstärke, Feuchtigkeit und Modus.
+  // CleanGenius: bei "An" ersetzt die Modusauswahl Saugstärke, Wischfeuchtigkeit und Modus.
   const cgOn=!!s.cleangenius&&s.cleangenius!=='off';
   $('f-cg').hidden=!s.cleangenius_available;
   $('f-cgmode').hidden=!(s.cleangenius_available&&cgOn);
@@ -574,7 +574,7 @@ async function tick(){
 }
 const send=(body,label,btn)=>sendCmd(body,label,btn,tick);
 document.querySelectorAll('button[data-cmd]').forEach(b=>b.onclick=()=>send({action:b.dataset.cmd},b.textContent.trim(),b));
-for(const [id,prop,label] of [['suction','SUCTION_LEVEL','Saugstärke'],['water','WATER_VOLUME','Feuchtigkeit'],['mode','CLEANING_MODE','Modus'],['cg','CLEANGENIUS','CleanGenius'],['cgmode','CLEANGENIUS_MODE','CleanGenius-Modus']]){
+for(const [id,prop,label] of [['suction','SUCTION_LEVEL','Saugstärke'],['water','WATER_VOLUME','Wischfeuchtigkeit'],['mode','CLEANING_MODE','Modus'],['cg','CLEANGENIUS','CleanGenius'],['cgmode','CLEANGENIUS_MODE','CleanGenius-Modus']]){
   const el=$(id);
   el.onchange=async()=>{
     if(!el.value)return;
@@ -1065,7 +1065,7 @@ function timesSelect(r,name,tm,tmSet){
 // aktuelle Roboterwert; die Wahl gilt fuer den Start der Raumreinigung hier in der Oberflaeche.
 // Saugstufe und Feuchtigkeit gehen je Raum in die selects-Liste (Felder 3 und 4). Fuer den Modus gibt es
 // in dieser Liste kein Feld: er wird vor dem Start am Roboter gesetzt und muss daher fuer alle gewaehlten Raeume gleich sein.
-const PARAMS=[['mode','Modus','vac'],['suction','Saugstufe','vac'],['water','Feuchtigkeit','mop']];
+const PARAMS=[['mode','Modus','vac'],['suction','Saugstufe','vac'],['water','Wischfeuchtigkeit','mop']];
 const paramPick={mode:new Map(),suction:new Map(),water:new Map()};
 const paramOptions=k=>k==='mode'?(Array.isArray(robotState.mode_options)?robotState.mode_options:[]):Object.keys(LBL[k]);
 function paramValue(k,id){return paramPick[k].has(id)?paramPick[k].get(id):(robotState[k]||'')}
@@ -1920,7 +1920,7 @@ function requestMap(){
   const frame=JSON.stringify({req_type:1,frame_type:'I',force_type:1,time:Date.now()});
   return post({action:'request_map',frame},'Karte anfordern');
 }
-const settings=()=>'Saugstärke '+lbl('suction',robotState.suction)+', Feuchtigkeit '+lbl('water',robotState.water);
+const settings=()=>'Saugstärke '+lbl('suction',robotState.suction)+', Wischfeuchtigkeit '+lbl('water',robotState.water);
 $('clean').onclick=async()=>{
   if(selected.size===0)return;
   const ids=[...selected];
@@ -2167,7 +2167,7 @@ _DIAG_BODY = r"""<main class="wrap" id="main" tabindex="-1">
 _DIAG_JS = r"""
 let last={},fails=0,diagData=null,diagSig='',propSig='';
 const PROP_DE={STATE:'Status',ERROR:'Fehlercode',BATTERY_LEVEL:'Akkustand',CHARGING_STATUS:'Ladestatus',STATUS:'Betriebsstatus',CLEANING_TIME:'Reinigungszeit',
-  CLEANED_AREA:'Gereinigte Fläche',SUCTION_LEVEL:'Saugstärke',WATER_VOLUME:'Feuchtigkeit',WETNESS_LEVEL:'Feuchtigkeitsstufe',CLEANING_MODE:'Reinigungsmodus',
+  CLEANED_AREA:'Gereinigte Fläche',SUCTION_LEVEL:'Saugstärke',WATER_VOLUME:'Wischfeuchtigkeit',WETNESS_LEVEL:'Feuchtigkeitsstufe',CLEANING_MODE:'Reinigungsmodus',
   TASK_STATUS:'Auftragsstatus',CHILD_LOCK:'Kindersicherung',CARPET_BOOST:'Teppichverstärkung',CARPET_SENSITIVITY:'Teppich-Empfindlichkeit',
   CARPET_RECOGNITION:'Teppicherkennung',VOLUME:'Lautstärke',DND:'Nicht stören',DND_START:'Nicht stören ab',DND_END:'Nicht stören bis',TIMEZONE:'Zeitzone',
   SERIAL_NUMBER:'Seriennummer',VERSION:'Version',MAP_NAME:'Kartenname',SELF_WASH_BASE_STATUS:'Status der Waschstation',DRAINAGE_STATUS:'Abpump-Status',
@@ -2383,14 +2383,14 @@ _SC_CSS = r"""
 _SC_BODY = r"""
 <main id="main" class="wrap">
   <h1>Raumlisten (Kurzbefehle des Roboters)</h1>
-  <p class="hint">Benannte Raumlisten mit Saugstufe, Wasser, Wiederholungen und Modus je Raum. Sie liegen auf dem Roboter und erscheinen in Home Assistant über die Tasshack-Integration als Buttons und im Attribut <code>shortcuts</code>. Start in HA: Service <code>dreame_vacuum.vacuum_start_shortcut</code> mit der ID.</p>
+  <p class="hint">Benannte Raumlisten mit Saugstufe, Wischfeuchtigkeit, Wiederholungen und Modus je Raum. Sie liegen auf dem Roboter und erscheinen in Home Assistant über die Tasshack-Integration als Buttons und im Attribut <code>shortcuts</code>. Start in HA: Service <code>dreame_vacuum.vacuum_start_shortcut</code> mit der ID.</p>
   <div id="scStatus" class="sc-note" aria-live="polite"></div>
   <div id="scList"></div>
   <p><button type="button" class="btn primary" id="scNew">Neue Raumliste</button> <button type="button" class="btn" id="scReload">Vom Roboter neu laden</button></p>
   <section class="box sc-edit" id="scEdit" hidden aria-labelledby="scEditTitle">
     <h2 id="scEditTitle">Raumliste bearbeiten</h2>
     <label>Name (höchstens 20 Zeichen)<input id="scName" maxlength="20" autocomplete="off"></label>
-    <table class="sc-table"><thead><tr><th>Auswahl</th><th>Raum (zum Umreihen ziehen)</th><th>Saugstufe</th><th>Wasser</th><th>Wdh.</th><th>Modus</th></tr></thead><tbody id="scRows"></tbody></table>
+    <table class="sc-table"><thead><tr><th>Auswahl</th><th>Raum (zum Umreihen ziehen)</th><th>Saugstufe</th><th>Wischfeuchtigkeit</th><th>Wdh.</th><th>Modus</th></tr></thead><tbody id="scRows"></tbody></table>
     <p class="sc-note" id="scEditNote"></p>
     <div class="sc-actions"><button type="button" class="btn primary" id="scSave">Speichern</button><button type="button" class="btn" id="scCancel">Abbrechen</button></div>
   </section>

@@ -39,7 +39,7 @@ SEGMENT_TYPES = {
 # Position in cleanset -> (Schluessel, Anzeigename, belegt?)
 CLEANSET_FIELDS = (
     ("suction", "Saugstufe", False),
-    ("water", "Feuchtigkeit", False),
+    ("water", "Wischfeuchtigkeit", False),
     ("times", "Wiederholungen", False),
     ("order", "Reihenfolge", True),
     ("mode", "", True),

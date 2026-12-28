@@ -182,7 +182,7 @@ dig +short 10000.mt.eu.iot.dreame.tech @10.10.48.3
 | Fläche / Reinigungszeit | `sensor` | letzter Lauf |
 | Hauptbürste / Seitenbürste / Filter / Sensor | `sensor` | Reststand in % |
 | Gesamtfläche / -zeit / Reinigungen | `sensor` | Lebenszeit |
-| Saugstufe / Wassermenge / Modus | `select` | direkt schaltbar |
+| Saugstufe / Wischfeuchtigkeit / Modus | `select` | direkt schaltbar |
 | Finden / Absaugen / Mopp waschen | `button` | Aktionen |
 | `props` (Attribut am Vacuum) | Attribute | alle nicht-leeren Properties |
 
@@ -211,7 +211,7 @@ Kartenbereich, unabhängig von der HA-Karte:
 - **Zonen**: Sperrzonen, Wisch-Verbote, virtuelle Wände und Reinigungszonen
   aufziehen, speichern und eine Zonenreinigung starten
 - **Karte anfordern**, **Karte sichern** und **Schnellkartierung**
-- Start/Pause/Stop, Saugstufe, Wassermenge und Modus auf der Hauptseite
+- Start/Pause/Stop, Saugstufe, Wischfeuchtigkeit und Modus auf der Hauptseite
 - Seite **Diagnose** (`/diagnostics`): Steuerung, Karte anfordern/prüfen, verbundene Clients sowie Tabs für Eigenschaften (formatiert oder unformatiert), Ereignisse (25/50/100/250) und letzte Uploads.
 - Stufenloser Zoom für große Karten (Pinch, Strg/Cmd + Mausrad, Knöpfe; zwei Finger verschieben die Karte, ein Finger scrollt die Seite, Doppeltippen setzt auf 1× zurück), Tastaturbedienung (Linien und Zonen lassen sich auch mit den
   Pfeiltasten setzen), helles/dunkles Design und Bestätigungsdialoge vor

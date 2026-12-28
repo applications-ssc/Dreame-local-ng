@@ -26,6 +26,11 @@ class RoomParamTests(unittest.TestCase):
         self.assertNotIn("Wassermenge", SRC)
         self.assertIn("max-width:min(22rem,100%)", SRC)
 
+    def test_home_selects_and_water_labels(self):
+        self.assertNotIn("nicht gesetzt", SRC)
+        self.assertIn("water:{low:'Fast trocken',medium:'Feucht',high:'Nass'}", SRC)
+        self.assertIn('<label for="water">Wischfeuchtigkeit</label>', SRC)
+
     def test_sync_chip_in_stage_row(self):
         self.assertLess(SRC.index('id="sync"'), SRC.index('role="group" aria-label="Zoom"'))
 

@@ -46,10 +46,10 @@ class RoomTypeTests(unittest.TestCase):
             self.assertIn('"rt-%d":' % code, SRC)
         self.assertEqual(roomattrs.SEGMENT_TYPES[6], "Badezimmer / WC")
         self.assertNotIn("'Typ · '", SRC)
-        self.assertEqual(dict((k, l) for k, l, _ in roomattrs.CLEANSET_FIELDS)["water"], "Feuchtigkeit")
+        self.assertEqual(dict((k, l) for k, l, _ in roomattrs.CLEANSET_FIELDS)["water"], "Wischfeuchtigkeit")
 
     def test_attribute_order_in_list(self):
-        # Typ, Bodenbelag, dann Reinigungsart, Saugstufe, Feuchtigkeit (Wischeffekt folgt in der Liste)
+        # Typ, Bodenbelag, dann Reinigungsart, Saugstufe, Wischfeuchtigkeit (Wischeffekt folgt in der Liste)
         self.assertLess(SRC.index("typeSelect(r,name);d.append(ts)"), SRC.index("floorSelect(r,name);d.append(fs)"))
         self.assertLess(SRC.index("timesSelect(r,name,tm,tmSet));\n      for(const k of ['mode','suction','water'])d.append(paramSelect(k,r,name))"), SRC.index("if(rest.length)"))
 

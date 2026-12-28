@@ -169,7 +169,7 @@ class HaBridge:
             "area": ("Gereinigte Fläche", "cleaned_area", "m²", None),
             "time": ("Reinigungszeit", "cleaning_time", "min", "duration"),
             "suction": ("Saugstufe", "suction", None, None),
-            "water": ("Wassermenge", "water", None, None),
+            "water": ("Wischfeuchtigkeit", "water", None, None),
             "mode": ("Reinigungsmodus", "mode", None, None),
             "main_brush": ("Hauptbürste", "main_brush", "%", None),
             "side_brush": ("Seitenbürste", "side_brush", "%", None),
@@ -196,7 +196,7 @@ class HaBridge:
 
         for obj, name, options, topic in (
             ("suction", "Saugstufe", [v.lower() for v in SUCTION_NAMES.values() if v != "UNKNOWN"], "suction"),
-            ("water", "Wassermenge", [v.lower() for v in WATER_NAMES.values() if v != "UNKNOWN"], "water"),
+            ("water", "Wischfeuchtigkeit", [v.lower() for v in WATER_NAMES.values() if v != "UNKNOWN"], "water"),
             ("mode", "Modus", [v.lower() for v in MODE_NAMES.values() if v != "UNKNOWN"], "mode"),
         ):
             cfg(

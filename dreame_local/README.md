@@ -93,7 +93,7 @@ log_level: "info"
 - **Integration (empfohlen):** Vacuum, Karte (`camera.*_map`), Räume, Zonen,
   Verbrauchsmaterial, alle Einstellungen — wie in der Dreame-App.
 - **Discovery-Modus:** Vacuum, Batterie/Status/Fehler, Fläche/Zeit,
-  Bürsten/Filter/Sensor, Saugstufe/Wassermenge/Modus, Buttons.
+  Bürsten/Filter/Sensor, Saugstufe/Wischfeuchtigkeit/Modus, Buttons.
 
 ## Karten
 
