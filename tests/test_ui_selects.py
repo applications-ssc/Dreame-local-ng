@@ -17,11 +17,26 @@ class UiSelectTests(unittest.TestCase):
         mapping = json.loads((APP / "mapping.json").read_text())
         for select, key in (("suction", "suction"), ("water", "water"), ("mode", "mode")):
             block = re.search(rf'<select id="{select}">(.*?)</select>', html, re.S).group(1)
-            options = re.findall(r"<option>(.*?)</option>", block)
+            options = re.findall(r'<option value="([^"]+)">[^<]+</option>', block)
             expected = [n.lower() for n, v in sorted(mapping[key].items(), key=lambda kv: kv[1]) if v >= 0]
             if select == "mode":  # mopping_after_sweeping nur modellabhaengig (mode_options)
                 expected = DEFAULT_MODE_OPTIONS
             self.assertEqual(options, expected, select)
+
+    def test_options_have_german_labels(self):
+        html = (APP / "web.py").read_text()
+        for select in ("suction", "water", "mode"):
+            block = re.search(rf'<select id="{select}">(.*?)</select>', html, re.S).group(1)
+            for value, label in re.findall(r'<option value="([^"]+)">([^<]+)</option>', block):
+                self.assertFalse(value not in ("standard", "turbo") and value == label.lower(), (select, value))
+                self.assertNotIn("_", label)
+
+    def test_state_labels_cover_mapping(self):
+        html = (APP / "web.py").read_text()
+        block = re.search(r"state:\{(.*?)\}\n\};", html, re.S).group(1)
+        labelled = set(re.findall(r"([A-Z_0-9]+):'", block))
+        mapping = json.loads((APP / "mapping.json").read_text())
+        self.assertEqual({n for n in mapping["state"]} - labelled, set())
 
     def test_extra_mode_only_for_mova_r9540h(self):
         self.assertEqual(mode_options("mova.vacuum.r9540h"), DEFAULT_MODE_OPTIONS + ["mopping_after_sweeping"])
