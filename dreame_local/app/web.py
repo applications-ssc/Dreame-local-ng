@@ -2324,7 +2324,7 @@ function renderEvents(){
     const t=document.createElement('time');t.textContent=ts;
     const k=document.createElement('b');k.textContent=kind;
     const full=evBody(rest);
-    const r=document.createElement('span');r.textContent=full.length>2000?full.slice(0,2000)+' …':full;
+    const r=document.createElement('span');r.textContent=full.length>4200?full.slice(0,4200)+' …':full;
     const b=document.createElement('button');b.type='button';b.className='btn sm quiet cp';b.title='Eintrag kopieren';b.innerHTML=ICON('copy');
     b.setAttribute('aria-label','Ereignis '+kind+' '+ts+' kopieren');
     b.onclick=()=>copyText(groupLines(g),'Ereignis');
@@ -2332,7 +2332,7 @@ function renderEvents(){
     for(const x of g.res){
       const {ts:xt,kind:xk,...xr}=x,d=document.createElement('div');d.className='res';
       const rt=document.createElement('time');rt.textContent=xt;
-      const rs=document.createElement('span');const xb=evBody(xr);rs.textContent=xb.length>2000?xb.slice(0,2000)+' …':xb;
+      const rs=document.createElement('span');const xb=evBody(xr);rs.textContent=xb.length>4200?xb.slice(0,4200)+' …':xb;
       d.innerHTML=ICON('reply');d.append(rt,rs);row.append(d);
     }
     return row}):[li('keine Ereignisse')]);
@@ -3343,7 +3343,7 @@ class Web:
                 log.info("Raumreinigung %s", payload)
                 await self.dev.ensure_saved_map()
                 result = await self.dev.send("action", params, timeout=20)
-                events.add("room_clean", ids=ids, result=result)
+                events.add("room_clean", ids=ids, payload=events.payload(payload), result=result)
                 if isinstance(result, dict) and result.get("code") not in (0, None):
                     return web.json_response({"ok": False, "error": str(result), "result": result})
                 return web.json_response({"ok": True, "result": result})
@@ -3369,7 +3369,7 @@ class Web:
                 log.info("Zonenreinigung %s", payload)
                 await self.dev.ensure_saved_map()
                 result = await self.dev.send("action", params, timeout=20)
-                events.add("zone_clean", areas=areas, result=result)
+                events.add("zone_clean", areas=areas, payload=events.payload(payload), result=result)
                 if isinstance(result, dict) and result.get("code") not in (0, None):
                     return web.json_response({"ok": False, "error": str(result), "result": result})
                 return web.json_response({"ok": True, "result": result})
@@ -3464,7 +3464,7 @@ class Web:
                 return web.json_response({"ok": True, "dry_run": True, "sent": False, "params": params})
             log.info("Raum-Aktion %s: %s", action, payload)
             result = await self.dev.send("action", params, timeout=20)
-            events.add("room_edit", action=action, map_id=map_id, result=result)
+            events.add("room_edit", action=action, map_id=map_id, payload=events.payload(payload), result=result)
             if isinstance(result, dict) and result.get("code") not in (0, None):
                 return web.json_response({"ok": False, "error": str(result), "result": result})
             rejected = mapactions.rejection_message(result)

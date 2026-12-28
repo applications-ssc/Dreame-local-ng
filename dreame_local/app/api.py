@@ -57,7 +57,8 @@ async def api_log_middleware(request: web.Request, handler):
         pass
     response = await handler(request)
     try:
-        events.add("api", path=request.path, status=response.status)
+        events.add("api", method=request.method, path=request.path, query=events.payload(request.query_string),
+                   body=events.payload(body), status=response.status)
         logfile = request.app["logfile"]
         with open(logfile, "a") as f:
             f.write(
