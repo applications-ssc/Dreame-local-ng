@@ -12,6 +12,7 @@ import logging
 import os
 import ssl
 import sys
+import time
 import zlib
 from pathlib import Path
 
@@ -326,6 +327,23 @@ async def amain() -> int:
             pass
         return base64.b64encode(zlib.compress(bytes(out), 9)).decode("ascii")
 
+    frame_note = {"sig": None, "t": 0.0}
+
+    def _note_frame(live_id: int, ftype: str, w: int, h: int, action: str) -> None:
+        """Diagnose: Karten-ID/Typ/Groesse der Live-Frames und was damit geschah.
+
+        Nur bei Aenderung oder hoechstens alle 30 s, damit der Ereignispuffer
+        nicht ueberlaeuft. Hilft zu erkennen, ob der Roboter eine andere
+        Karte als die gespeicherte (saved_map_id) meldet.
+        """
+        now = time.monotonic()
+        sig = (live_id, ftype, w, h, saved_map_id, action)
+        if sig == frame_note["sig"] and now - frame_note["t"] < 30:
+            return
+        frame_note["sig"], frame_note["t"] = sig, now
+        events.add("map_frame", live_map_id=live_id, frame=ftype, w=w, h=h,
+                   saved_map_id=saved_map_id, action=action)
+
     def map_transform(topic: str, payload: bytes) -> bytes:
         nonlocal saved_map_id
         if "/status/" not in topic:
@@ -368,15 +386,19 @@ async def amain() -> int:
                             pass
                 except Exception:
                     pass
+                live_id = int.from_bytes(raw[0:2], "little")
                 if raw[4] == ord("I"):
                     try:
                         restored = _restored_i_frame(raw)
                     except Exception:
                         restored = ""
+                    _note_frame(live_id, "I", lw, lh, "restored" if restored else "id_rewritten")
                     if restored:
                         param["value"] = restored
                         changed = True
                         continue
+                else:
+                    _note_frame(live_id, chr(raw[4]) if 32 <= raw[4] < 127 else str(raw[4]), lw, lh, "id_rewritten")
                 raw[0:2] = saved_map_id.to_bytes(2, "little")
                 param["value"] = base64.b64encode(zlib.compress(bytes(raw), 9)).decode("ascii")
                 changed = True

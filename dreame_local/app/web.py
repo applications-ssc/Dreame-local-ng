@@ -3282,7 +3282,9 @@ class Web:
                     direction=body.get("direction"), map_id=map_id)
             elif action == "save_map":
                 # hsm speichert die aktuell geladene Karte, nicht eine frei gewaehlte.
-                payload = mapactions.build_map_payload("save_map", map_id=m["map_id"])
+                # Optional ``map_id`` im Body (z. B. ID der neuen, noch ungespeicherten
+                # Karte aus dem map_frame-Ereignis); Standard: ID der gespeicherten Karte.
+                payload = mapactions.build_map_payload("save_map", map_id=map_id)
             elif action == "merge":
                 ids = [int(v) for v in (body.get("ids") or [])]
                 if len(ids) != 2:
@@ -3313,6 +3315,9 @@ class Web:
                 "aiid": 2,
                 "in": [{"piid": 4, "value": json.dumps(payload, separators=(",", ":"))}],
             }
+            if body.get("dry_run"):
+                # Vorschau: Nutzlast zeigen, nichts an den Roboter senden.
+                return web.json_response({"ok": True, "dry_run": True, "sent": False, "params": params})
             log.info("Raum-Aktion %s: %s", action, payload)
             result = await self.dev.send("action", params, timeout=20)
             events.add("room_edit", action=action, map_id=map_id, result=result)
