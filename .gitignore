@@ -17,3 +17,8 @@ data.md
 
 # macOS
 .DS_Store
+
+# Linter
+node_modules/
+tools/lint/build/
+.ruff_cache/
