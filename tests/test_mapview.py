@@ -9,7 +9,7 @@ import unittest
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "app"))
-from mapview import ROOM_PALETTE, from_frame_map, path_points, render_png, room_bboxes, to_frame_map
+from mapview import ROOM_PALETTE, from_frame_map, path_fit, path_points, render_png, room_bboxes, to_frame_map
 
 
 def ref_bboxes(img, width, height):
@@ -145,6 +145,27 @@ class LivePathSwapTest(unittest.TestCase):
     def test_swap_is_transpose_with_relative_segments(self):
         a = path_points("M100,200 L10,20", (0, 0), 50, 100, swap_xy=True)
         self.assertEqual(a, [[4.0, 99 - 2.0], [4.4, 99 - 2.2]])
+
+class PathFitTest(unittest.TestCase):
+    def test_best_orientation_is_found(self):
+        # Boden nur im linken oberen Block (Spalten 0-3, Zeilen 0-1) einer 8 x 4 Karte
+        w, h = 8, 4
+        pix = bytearray(w * h)
+        for r in range(2):
+            for c in range(4):
+                pix[r * w + c] = 1
+        # Punkte so, dass ohne Tausch alles am Boden landet: Pixel (c, r) = (x/50, h-1-y/50)
+        raw = "M0,100 L50,0 L50,0"  # Pixel (0,1), (1,1), (2,1)
+        fit = path_fit(raw, bytes(pix), w, h, (0, 0), 50)
+        top = fit[0]
+        self.assertEqual(top["floor_ratio"], 1.0)
+        plain = next(e for e in fit if not e["swap_xy"] and not e["flip_x"] and not e["flip_y"])
+        self.assertEqual(plain["on_floor"], 3)
+        mirrored = next(e for e in fit if not e["swap_xy"] and e["flip_x"] and not e["flip_y"])
+        self.assertEqual(mirrored["on_floor"], 0)
+
+    def test_empty_path(self):
+        self.assertEqual(path_fit("", bytes(4), 2, 2, (0, 0), 50), [])
 
 
 if __name__ == "__main__":

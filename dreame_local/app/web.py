@@ -23,7 +23,7 @@ import obstacles
 import mapactions
 import roomattrs
 import shortcuts
-from mapview import floor_kinds, from_frame_map, map_markers, path_points, render_png, robot_marker, room_bboxes
+from mapview import floor_kinds, from_frame_map, map_markers, path_fit, path_points, render_png, robot_marker, room_bboxes
 
 log = logging.getLogger("web")
 
@@ -2774,6 +2774,7 @@ class Web:
                 web.get("/api/backup_image", self.backup_image),
                 web.get("/api/rooms", self.rooms_data),
                 web.get("/api/robot", self.robot_data),
+                web.get("/api/pathfit", self.pathfit),
                 web.get("/api/map.png", self.map_png),
                 web.get("/api/error_image/{code:\\d+}", self.error_image),
                 web.post("/api/rooms/action", self.room_action),
@@ -3285,6 +3286,20 @@ class Web:
         raw_path = getattr(self.dev, "map_path", "")
         path = path_points(raw_path, origin, grid, height, swap_xy=bool(m.get("live"))) if isinstance(raw_path, str) else []
         return robot, path
+
+    async def pathfit(self, request: web.Request) -> web.Response:
+        """Diagnose: Trefferquote der gesammelten Fahrspur auf der Karte je Ausrichtung (nur lesend)."""
+        view = "saved" if request.query.get("view") == "saved" else "live"
+        m = await asyncio.to_thread(self._load_map, view)
+        if not m:
+            return web.json_response({"ok": False, "error": "keine Kartendaten gefunden"})
+        raw_path = getattr(self.dev, "map_path", "") or ""
+        fit = await asyncio.to_thread(
+            path_fit, raw_path, m["raw"][27:27 + m["width"] * m["height"]], m["width"], m["height"],
+            m["origin"], m["grid"] or 50)
+        return web.json_response({
+            "ok": True, "view": view, "map_id": m["map_id"], "width": m["width"], "height": m["height"],
+            "origin": m["origin"], "grid": m["grid"], "fit": fit})
 
     async def robot_data(self, request: web.Request) -> web.Response:
         """Leichtgewichtig fuer schnelles Nachfuehren der Roboterposition waehrend der Reinigung."""
