@@ -193,7 +193,13 @@ ul{padding:0;list-style:none}
 .btn[aria-busy=true]{cursor:progress;opacity:.65}
 @media (pointer:coarse){:root{--field-h:2.75rem;--field-sm:2.75rem}.btn,.btn.sm{min-height:2.75rem}.icon-btn{width:2.75rem;height:2.75rem}.nav a{min-height:2.75rem}}
 .field{display:grid;gap:.3rem}
-.field .sw{color:var(--ink);font-weight:600;font-size:.9375rem}
+.field .switch{color:var(--ink);font-size:.9375rem}
+.switch{display:inline-flex;align-items:center;gap:.6rem;min-height:2.5rem;cursor:pointer;font-weight:600;font-size:.9375rem}
+.switch input{appearance:none;flex:none;width:2.5rem;height:1.5rem;margin:0;border-radius:99px;border:1px solid var(--line-strong);background:var(--surface-2);position:relative;cursor:pointer;transition:background-color .15s}
+.switch input::after{content:"";position:absolute;left:.15rem;top:.15rem;width:1rem;height:1rem;border-radius:50%;background:var(--ink);transition:transform .15s}
+.switch input:checked{background:var(--accent);border-color:var(--accent)}
+.switch input:checked::after{transform:translateX(1rem);background:var(--on-accent)}
+.switch input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .field label{font-size:.875rem;font-weight:600;color:var(--muted)}
 select,input[type=text],input[type=search]{width:100%;min-height:var(--field-h);padding:.45rem .75rem;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);font:inherit;caret-color:var(--accent)}
 select:disabled{opacity:.6}
@@ -507,7 +513,7 @@ _HOME_BODY = r"""<main class="wrap" id="main" tabindex="-1">
     <h2 id="h-par">Reinigungsparameter</h2>
     <div class="params" id="params">
       <div class="field" id="f-cc" hidden><label for="cc">Individuelle Reinigung</label>
-        <label class="sw"><input type="checkbox" id="cc" role="switch"><span id="ccText">Aus</span></label></div>
+        <label class="switch"><input type="checkbox" id="cc" role="switch"><span id="ccText">Aus</span></label></div>
       <div class="field" id="f-cg" hidden><label for="cg">CleanGenius</label>
         <select id="cg"><option value="off">Aus</option><option value="routine_cleaning">An</option><option value="deep_cleaning">An &amp; Gründliche Reinigung</option></select></div>
       <div class="field" id="f-cgmode" hidden><label for="cgmode">Modus (CleanGenius)</label>
@@ -729,7 +735,10 @@ body.rooms-page{min-height:100vh}
 .listhead h2{flex:1 1 auto;min-width:0;font-size:.9375rem;font-weight:650;white-space:nowrap}
 .listhead .btn{flex:none;gap:.35rem;padding-inline:.55rem}
 .roomlist{display:grid;gap:.2rem}
-.roomlist li{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem}
+.roomlist li{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:.15rem}
+.roomlist .rhead{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;gap:.15rem;min-width:0}
+.roomlist .rord{grid-column:1;grid-row:1/3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.1rem}
+.roomlist li.noord .rhead,.roomlist li.noord .rattr{grid-column:1/-1}
 .roomlist .btn.sm{flex:none;padding-inline:.55rem}
 .sortbar{display:flex;align-items:center;gap:.6rem}
 .sortbar label{flex:none;font-size:.8125rem;font-weight:600;color:var(--muted)}
@@ -742,7 +751,7 @@ body.rooms-page{min-height:100vh}
 .rbtn.is-hidden{opacity:.55;text-decoration:line-through}
 .rbtn .ord{display:inline-block;min-width:1.4em;margin-right:.15rem;font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted)}
 .rbtn[aria-pressed=true] .ord{color:inherit}
-.rattr{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .4rem;padding:0 .7rem .5rem 2.1rem;font-size:.8125rem;line-height:1.3}
+.rattr{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .4rem;padding:0 .35rem .5rem .35rem;min-width:0;font-size:.8125rem;line-height:1.3}
 .rattr .chip2{display:inline-flex;align-items:baseline;gap:.35rem;padding:.12rem .6rem;border-radius:999px;background:var(--surface-2);color:var(--ink);font-weight:650;font-variant-numeric:tabular-nums}
 .rattr .chip2 small{font-size:.6875rem;font-weight:500;color:var(--muted)}
 .rattr .chip2.floor{box-shadow:inset 0 0 0 1px var(--line-strong)}
@@ -758,9 +767,8 @@ body.rooms-page{min-height:100vh}
 .rghost{position:fixed;z-index:1000;pointer-events:none;opacity:.6;background:var(--surface-2);box-shadow:0 4px 14px rgb(0 0 0/.3);border-radius:var(--r-sm)}
 .rattr .cs.off{opacity:.45}
 .rattr .cs input.csnum{width:3.2rem;min-height:0;padding:.12rem .2rem;border:0;background:transparent;font:inherit;font-weight:650;text-align:center}
-.sw{display:inline-flex;align-items:center;gap:.45rem;font-weight:600;font-size:.9375rem;cursor:pointer;white-space:nowrap}
-.sw[hidden]{display:none}
-.sw input{width:2.4rem;height:1.35rem;accent-color:var(--accent);cursor:pointer}
+.switch[hidden]{display:none}
+.actionbar .switch{white-space:nowrap;flex:none}
 .params.cc-on .field.perglobal{opacity:.45}
 .params input[type=range]{width:min(16rem,70vw);accent-color:var(--accent)}
 .wetval{font-variant-numeric:tabular-nums;font-weight:650;margin-left:.4rem}
@@ -769,13 +777,13 @@ body.rooms-page{min-height:100vh}
 .rattr .typechip .ic{width:1rem;height:1rem}
 .rattr select.floorsel{width:auto;min-height:0;padding:.12rem .4rem;border:0;font:inherit;font-weight:650;cursor:pointer}
 .rattr .chip2.unsure{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line-strong);outline:0}
+.rattr .rbr{flex:0 0 100%;height:0}
 .rattr dl{display:flex;flex-wrap:wrap;gap:.2rem .85rem;min-width:0;flex-basis:100%;margin-top:.1rem}
 .rattr dl>div{display:flex;align-items:baseline;gap:.3rem}
 .rattr dt{color:var(--muted)}
 .rattr dd{font-weight:650;font-variant-numeric:tabular-nums;color:var(--ink)}
 .rattr .unsure dd{color:var(--muted);text-decoration:underline dashed;text-decoration-color:var(--line-strong);text-underline-offset:.2em}
-.attrnote{font-size:.8125rem}
-.rbtn{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:.6rem;flex:1 1 9rem;min-width:0;min-height:2.75rem;padding:.35rem .7rem;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color .12s}
+.rbtn{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:.6rem;flex:1 1 9rem;min-width:0;min-height:2.75rem;padding:.35rem .35rem;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color .12s}
 .rbtn:hover{background:var(--surface-2)}
 .rbtn[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
 .rbtn .rn{overflow-wrap:anywhere;font-weight:550}
@@ -802,7 +810,7 @@ body.rooms-page{min-height:100vh}
 
 @media (min-width:60rem){
   body.rooms-page{height:100vh;height:100dvh;overflow:hidden}
-  .editor{display:grid;grid-template-columns:minmax(0,1fr) 24rem;gap:1.25rem;height:calc(100vh - var(--hdr));height:calc(100dvh - var(--hdr));min-height:30rem;padding-bottom:1rem}
+  .editor{display:grid;grid-template-columns:minmax(0,1fr) 30rem;gap:1.25rem;height:calc(100vh - var(--hdr));height:calc(100dvh - var(--hdr));min-height:30rem;padding-bottom:1rem}
   .stage{position:static;padding:0;min-height:0}
   .stage-body{height:auto;flex:1;min-height:0}
   .panel{display:flex;flex-direction:column;overflow:hidden;min-height:0;padding:.25rem .25rem 1rem 0}
@@ -861,7 +869,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
     <div class="stage-msg" id="stageMsg"><h2>Karte wird geladen …</h2></div>
   </div>
   <div class="actionbar" id="actionbar" role="toolbar" aria-label="Raumaktionen" aria-describedby="hint">
-    <label class="sw" id="ccWrap" hidden title="Raumwerte statt der globalen Reinigungsparameter verwenden"><input type="checkbox" id="ccSw" role="switch"><span>Individuelle Reinigung</span></label>
+    <label class="switch" id="ccWrap" hidden title="Raumwerte statt der globalen Reinigungsparameter verwenden"><input type="checkbox" id="ccSw" role="switch"><span>Individuelle Reinigung</span></label>
     <button type="button" class="btn primary" id="clean" disabled>@@i:play@@Räume reinigen</button>
     <p class="hint abhint" id="hint"></p>
     <div class="grp">
@@ -890,7 +898,6 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
     </div>
     <ul class="roomlist" id="roomlist"></ul>
     <p class="hint" id="roomEmpty" hidden>Keine Räume erkannt.</p>
-    <p class="hint attrnote" id="attrNote" hidden>Blasse bzw. gestrichelt unterstrichene Werte sind noch nicht sicher zugeordnet.</p>
   </section>
 
   <section class="tabpanel" role="tabpanel" id="p-zones" aria-labelledby="t-zones" hidden>
@@ -1217,7 +1224,6 @@ let lastOrderSig='';
 function buildRooms(){
   gRooms.replaceChildren();listEl.replaceChildren();roomEls.clear();
   const gf=document.createDocumentFragment(),lf=document.createDocumentFragment();
-  let anyUnsure=false;
   const osig=orderSig();if(osig!==lastOrderSig){lastOrderSig=osig;orderOv.clear()}
   const ranks=orderRanks(data.rooms||[]);
   for(const r of visibleRooms()){
@@ -1262,10 +1268,12 @@ function buildRooms(){
       const gr=document.createElement('span');gr.className='rgrip';gr.textContent='⠿';gr.title='Ziehen, um die Reinigungsreihenfolge zu ändern';gr.setAttribute('role','img');gr.setAttribute('aria-label','Zum Umreihen ziehen');
       gr.onpointerdown=e=>startOrderDrag(e,li,r.id);
       const mk=(txt,lab,dir)=>{const b=document.createElement('button');b.type='button';b.className='btn sm quiet rmv';b.textContent=txt;b.setAttribute('aria-label','„'+name+'“ '+lab);b.title=lab;b.onclick=()=>moveRoom(r.id,dir);return b};
-      li.append(gr,mk('↑','in der Reihenfolge nach oben',-1),mk('↓','in der Reihenfolge nach unten',1));
-    }
-    li.append(btn,hid,ren);
-    const at=r.attrs||{},sets=(at.settings||[]).filter(x=>x.key!=='order'&&x.key!=='times');
+      const oc=document.createElement('div');oc.className='rord';
+      oc.append(gr,mk('↑','in der Reihenfolge nach oben',-1),mk('↓','in der Reihenfolge nach unten',1));
+      li.append(oc);
+    }else li.classList.add('noord');
+    {const hd=document.createElement('div');hd.className='rhead';hd.append(btn,hid,ren);li.append(hd)}
+    const at=r.attrs||{},sets=(at.settings||[]).filter(x=>x.key!=='order'&&x.key!=='times'&&x.key!=='f');
     const chipKeys=['mode','suction','water'],chips=[],rest=sets.filter(x=>!chipKeys.includes(x.key));
     {
       const d=document.createElement('div');d.className='rattr';
@@ -1273,19 +1281,19 @@ function buildRooms(){
         const c=document.createElement('span');c.className='chip2'+(sure?'':' unsure');if(label===null){c.classList.add('floor');c.title='Bodenbelag'}
         if(label){const k=document.createElement('small');k.textContent=label;c.append(k)}
         c.append(String(value));
-        if(!sure){c.title='Zuordnung noch nicht belegt';anyUnsure=true}
+        if(!sure){c.title='Zuordnung noch nicht belegt'}
         d.append(c);
       };
-      {const ts=typeSelect(r,name);d.append(ts);typeSel=ts.select;anyUnsure=true}
+      {const ts=typeSelect(r,name);d.append(ts);typeSel=ts.select}
       const fs=floorSelect(r,name);d.append(fs);floorSel=fs;
-      if(Array.isArray(at.cleanset))for(const k of ['times','mode','suction','wetness','route'])d.append(csControl(r,k,name));
+      if(Array.isArray(at.cleanset))for(const k of ['times','mode','suction','wetness','route']){d.append(csControl(r,k,name));if(k==='mode'){const br=document.createElement('span');br.className='rbr';br.setAttribute('aria-hidden','true');d.append(br)}}
       if(rest.length){
         const dl=document.createElement('dl');
         for(const x of rest){
           const w=document.createElement('div'),k=document.createElement('dt'),v=document.createElement('dd');
           k.textContent=x.label;v.textContent=x.value;
           if(x.parts)v.title='Bitfeld '+x.raw+': Wischroute '+x.parts.route+', Wasserstufe '+x.parts.water+', Effekt-Zustand '+x.parts.effect+' (Bedeutung der Zahlen nicht belegt)';
-          if(!x.sure){w.className='unsure';if(!w.title)w.title='Zuordnung noch nicht belegt';anyUnsure=true}
+          if(!x.sure){w.className='unsure';if(!w.title)w.title='Zuordnung noch nicht belegt'}
           w.append(k,v);dl.append(w);
         }
         d.append(dl);
@@ -1296,7 +1304,6 @@ function buildRooms(){
     roomEls.set(r.id,{r,g,t,btn,ren,li,dirG,flr:floorSel,typ:typeSel,typG,txt:null,on:false});
   }
   gRooms.append(gf);listEl.append(lf);mkSig='';
-  put($('attrNote'),'hidden',!anyUnsure);
   renderLists();applySort();fitLabels();applyFilter();
 }
 function renderLists(){
@@ -2230,11 +2237,6 @@ _DIAG_CSS = r"""
 .pbar select{width:auto;min-width:5.5rem;max-width:100%}
 .pbar .field select{min-height:2.125rem;padding-block:.25rem;font-size:.875rem}
 @media (pointer:coarse){.pbar .field select{min-height:2.75rem}}
-.switch{display:inline-flex;align-items:center;gap:.6rem;min-height:2.5rem;cursor:pointer;font-weight:600;font-size:.9375rem}
-.switch input{appearance:none;flex:none;width:2.5rem;height:1.5rem;margin:0;border-radius:99px;border:1px solid var(--line-strong);background:var(--surface-2);position:relative;cursor:pointer;transition:background-color .15s}
-.switch input::after{content:"";position:absolute;left:.15rem;top:.15rem;width:1rem;height:1rem;border-radius:50%;background:var(--ink);transition:transform .15s}
-.switch input:checked{background:var(--accent);border-color:var(--accent)}
-.switch input:checked::after{transform:translateX(1rem);background:var(--on-accent)}
 .tbl-wrap{border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);overflow:hidden}
 .tbl{width:100%;border-collapse:collapse;font-size:.875rem}
 .tbl th,.tbl td{padding:.45rem .7rem;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
