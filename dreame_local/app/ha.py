@@ -20,7 +20,7 @@ class HaBridge:
         self.port = int(cfg.get("mqtt_port", 1883))
         self.user = cfg.get("mqtt_username") or None
         self.password = cfg.get("mqtt_password") or None
-        self.base = f"dreame_local/{device.did}"
+        self.base = ""  # steht erst mit der Geraete-ID fest, siehe start()
         self.name = cfg.get("device_name") or "Dreame"
         self.discovery = cfg.get("discovery_prefix", "homeassistant")
         self.client: mqtt.Client | None = None
@@ -28,6 +28,17 @@ class HaBridge:
 
     # ------------------------------------------------------------------ setup
     def start(self) -> None:
+        """Verbindet, sobald die Geraete-ID bekannt ist.
+
+        Ohne ID entstuenden Entitaeten unter ``dreame_local/unknown``, die nach
+        dem naechsten Neustart verwaisen. ``publish_state`` holt den Start nach.
+        """
+        if self.client:
+            return
+        if self.dev.did in ("", "unknown"):
+            log.info("MQTT-Discovery wartet auf die Geraete-ID")
+            return
+        self.base = f"dreame_local/{self.dev.did}"
         try:
             self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"dreame_local_{self.dev.did}")
         except (AttributeError, TypeError):  # paho < 2
@@ -223,6 +234,7 @@ class HaBridge:
 
     # ------------------------------------------------------------------- state
     def publish_state(self) -> None:
+        self.start()
         if not (self.client and self.connected):
             return
         s = self.dev.snapshot()

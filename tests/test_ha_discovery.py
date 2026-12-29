@@ -47,5 +47,27 @@ class VacuumEntityTests(HaDiscoveryBase):
         self.assertLessEqual(set(HA_STATE.values()), HA_STATES)
 
 
+class UnknownDidTests(HaDiscoveryBase):
+    def test_waits_for_device_id(self):
+        br = self.bridge("unknown")
+        br.start()
+        br.publish_state()
+        self.client_cls.assert_not_called()
+
+        async def notify():
+            br.publish_state()
+
+        br.dev.listeners.append(notify)
+        br.dev.did = "456"  # wie on_connect in main.py
+        asyncio.run(br.dev.set_online(False))
+        asyncio.run(br.dev.set_online(False))
+        self.client_cls.assert_called_once()
+        self.assertEqual(self.client_cls.call_args.kwargs["client_id"], "dreame_local_456")
+        br._on_connect(br.client, None, None, 0)
+        topics = self.published()
+        self.assertIn("dreame_local/456/vacuum/state", topics)
+        self.assertFalse([t for t in topics if "unknown" in t])
+
+
 if __name__ == "__main__":
     unittest.main()
