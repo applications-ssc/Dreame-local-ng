@@ -43,7 +43,7 @@ class MapTabOrderTests(unittest.TestCase):
         ids = ["fastmap", "reload", "request", "mapSave", "backup", "mapRotBox", "mapMgmt"]
         pos = [SRC.index(f'id="{i}"') for i in ids]
         self.assertEqual(pos, sorted(pos))
-        self.assertIn('<label for="mapSel">Karte wechseln</label>', SRC)
+        self.assertIn('<select id="mapSel" aria-label="Karte wechseln">', SRC)
 
 
 if __name__ == "__main__":
