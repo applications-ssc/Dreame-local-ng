@@ -32,7 +32,7 @@ def check(root: Path, name: str, map_path: str = "") -> dict[str, Any]:
 
 
 def _path_bounds(map_path: str) -> dict[str, Any] | None:
-    """Grenzen der Fahrspur in mm (gleiche Koordinaten wie der Kartenkopf)."""
+    """Grenzen der Fahrspur in mm, wie der Roboter sie meldet (bei einer Kartierung x/y anders als im Kopf)."""
     pts = path_coords(map_path)
     if not pts:
         return None

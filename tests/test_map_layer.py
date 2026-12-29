@@ -275,6 +275,14 @@ class CleansetEditTests(Base):
         write_list(self.root, [24, 26], curr=24)
         self.assertEqual(self.web.maps.cleanset()["1"][0], 1)
 
+    def test_live_view_swaps_path_axes(self):
+        # Der Kopf der Live-Karte hat x und y gegenueber der Spur vertauscht (#90)
+        write_list(self.root, [24], curr=24)
+        (self.root / "0").write_text(frame(30))
+        self.dev.map_path = "S100,50"
+        self.assertEqual(self.web.maps.robot_view("saved")["path"], [[2.0, 1.0]])
+        self.assertEqual(self.web.maps.robot_view("live")["path"], [[1.0, 0.0]])
+
     def test_new_frame_takes_over(self):
         self.change({"1": {"suction": 3}})
         self.change({"2": {"times": 2}})

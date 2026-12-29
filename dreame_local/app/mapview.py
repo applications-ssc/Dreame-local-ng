@@ -388,7 +388,12 @@ def path_coords(raw_path: str) -> list[tuple[int, int]]:
     return pts
 
 
-def path_points(raw_path: str, origin, grid: int, height: int, limit: int = 4000) -> list:
-    """Pfadtext des Roboters (M/W/S absolut, L relativ) -> Bildpixel-Punkte (y von oben)."""
+def path_points(raw_path: str, origin, grid: int, height: int, limit: int = 4000, swap_xy: bool = False) -> list:
+    """Pfadtext des Roboters (M/W/S absolut, L relativ) -> Bildpixel-Punkte (y von oben).
+
+    ``swap_xy``: x und y des Pfads vertauschen. Bei Live-Frames einer laufenden Kartierung liegen
+    Position und Ursprung im Kartenkopf gegenueber den ``tr``-Koordinaten vertauscht vor.
+    """
     grid = grid or 50
-    return [list(_pt(x, y, origin, grid, height)) for x, y in path_coords(raw_path)[-limit:]]
+    points = path_coords(raw_path)[-limit:]
+    return [list(_pt(y, x, origin, grid, height) if swap_xy else _pt(x, y, origin, grid, height)) for x, y in points]
