@@ -2865,6 +2865,17 @@ class Web:
                 raw_b64 += "="
             raw = base64.b64decode(raw_b64, validate=False)
             result["decoded_len"] = len(raw)
+            # Grenzen der gesammelten Fahrspur in mm (gleiche Koordinaten wie der Kartenkopf)
+            pts = [(int(m.group(2)), int(m.group(3)), m.group(1)) for m in re.finditer(
+                r"([MWSLl])(-?\d+),(-?\d+)", getattr(self.dev, "map_path", "") or "")]
+            cur = (0, 0)
+            xs, ys = [], []
+            for kind, x, y in ((m[2], m[0], m[1]) for m in pts):
+                cur = (cur[0] + x, cur[1] + y) if kind == "L" else (x, y)
+                xs.append(cur[0]); ys.append(cur[1])
+            if xs:
+                result["path_mm"] = {"n": len(xs), "x": [min(xs), max(xs)], "y": [min(ys), max(ys)],
+                                     "first": [xs[0], ys[0]], "last": [xs[-1], ys[-1]]}
             result["magic"] = raw[:4].hex()
             try:
                 plain = zlib.decompress(raw)
@@ -2881,6 +2892,13 @@ class Web:
                 height = int.from_bytes(plain[21:23], "little")
                 result["width"] = width
                 result["height"] = height
+                # Kopf-Geometrie zur Fehlersuche (Position, Ladestation, Raster, Ursprung; mm/Grad)
+                result["header"] = {
+                    k: int.from_bytes(plain[o:o + 2], "little", signed=True)
+                    for k, o in (("robot_x", 5), ("robot_y", 7), ("robot_a", 9),
+                                 ("charger_x", 11), ("charger_y", 13), ("charger_a", 15),
+                                 ("grid", 17), ("left", 23), ("top", 25))
+                }
                 image_size = 27 + width * height
                 result["image_size"] = image_size
                 if len(plain) >= image_size:
@@ -2892,6 +2910,11 @@ class Web:
                         for key in ("curid", "completeFlag", "ris", "fsm", "multi_map_cnt"):
                             if key in meta:
                                 result[f"json_{key}"] = meta[key]
+                        # Kleine Skalare des JSON-Teils (Drehung, Winkel, Flags); Listen und Objekte bleiben aussen vor.
+                        result["json_scalars"] = {
+                            k: v for k, v in meta.items()
+                            if isinstance(v, (int, float, bool)) or (isinstance(v, str) and len(v) <= 40 and k != "tr")
+                        }
                     except Exception as exc:
                         result["json_error"] = str(exc)
                 result["ok"] = True
