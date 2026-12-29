@@ -2866,6 +2866,10 @@ class Web:
                         meta = json.loads(plain[image_size:].decode("utf-8"))
                         result["json_keys"] = sorted(meta.keys())
                         result["json_timestamp_ms"] = meta.get("timestamp_ms")
+                        # Werte, an denen sich Multi-Map-Zustand erkennen laesst (keine Geometrie).
+                        for key in ("curid", "completeFlag", "ris", "fsm", "multi_map_cnt"):
+                            if key in meta:
+                                result[f"json_{key}"] = meta[key]
                     except Exception as exc:
                         result["json_error"] = str(exc)
                 result["ok"] = True
