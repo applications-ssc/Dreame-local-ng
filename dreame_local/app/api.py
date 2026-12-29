@@ -461,13 +461,6 @@ class DreameApi:
         rid = data.get("id") or body.get("id")
         log.info("sendCommand %s %s", method, json.dumps(params)[:300] if params is not None else "")
         try:
-            if (
-                method == "action"
-                and isinstance(params, dict)
-                and str(params.get("siid")) == "2"
-                and str(params.get("aiid")) == "1"
-            ):
-                self.dev.clear_map_path()
             if _is_targeted_clean(method, params):
                 await self.dev.ensure_saved_map()
             result = await self.dev.send(str(method), params, timeout=15)

@@ -17,6 +17,7 @@ from device import (Device, ERROR_IMAGES, ERROR_IMAGE_DIR, WETNESS_MODELS, WETNE
                     list_archive, mode_values, upload_root)
 import backups
 import mapblob
+import mapcheck
 import obstacles
 import mapactions
 import roomattrs
@@ -2840,98 +2841,7 @@ class Web:
         """Prueft den zuletzt hochgeladenen Kartenblob (Format/Header)."""
         root = self.data_dir / "uploads"
         name = request.query.get("name") or str((self.dev.upload_root() / "9").relative_to(root))
-        target = root / name
-        if not target.is_file():
-            candidates = (
-                [p for p in root.rglob("*") if p.is_file() and not p.name.startswith("__")]
-                if root.exists()
-                else []
-            )
-            if not candidates:
-                return web.json_response({"ok": False, "error": "keine Uploads vorhanden"})
-            target = max(candidates, key=lambda p: p.stat().st_mtime)
-            name = str(target.relative_to(root))
-
-        result: dict[str, Any] = {
-            "ok": False,
-            "name": name,
-            "size": target.stat().st_size,
-        }
-        try:
-            data = target.read_bytes()
-            text = data.decode("utf-8", "replace").strip()
-            result["text_len"] = len(text)
-            result["head"] = text[:60]
-            key = None
-            if "," in text:
-                text, key = text.split(",", 1)
-                result["embedded_key"] = True
-            raw_b64 = text.replace("_", "/").replace("-", "+")
-            while len(raw_b64) % 4:
-                raw_b64 += "="
-            raw = base64.b64decode(raw_b64, validate=False)
-            result["decoded_len"] = len(raw)
-            # Grenzen der gesammelten Fahrspur in mm (gleiche Koordinaten wie der Kartenkopf)
-            pts = [(int(m.group(2)), int(m.group(3)), m.group(1)) for m in re.finditer(
-                r"([MWSLl])(-?\d+),(-?\d+)", getattr(self.dev, "map_path", "") or "")]
-            cur = (0, 0)
-            xs, ys = [], []
-            for kind, x, y in ((m[2], m[0], m[1]) for m in pts):
-                cur = (cur[0] + x, cur[1] + y) if kind == "L" else (x, y)
-                xs.append(cur[0]); ys.append(cur[1])
-            if xs:
-                result["path_mm"] = {"n": len(xs), "x": [min(xs), max(xs)], "y": [min(ys), max(ys)],
-                                     "first": [xs[0], ys[0]], "last": [xs[-1], ys[-1]]}
-            result["magic"] = raw[:4].hex()
-            try:
-                plain = zlib.decompress(raw)
-                result["zlib"] = True
-            except Exception:
-                plain = raw
-                result["zlib"] = False
-            result["plain_len"] = len(plain)
-            if result["zlib"] and len(plain) >= 27:
-                result["map_id"] = int.from_bytes(plain[0:2], "little")
-                result["frame_id"] = int.from_bytes(plain[2:4], "little")
-                result["frame_type"] = plain[4]
-                width = int.from_bytes(plain[19:21], "little")
-                height = int.from_bytes(plain[21:23], "little")
-                result["width"] = width
-                result["height"] = height
-                # Kopf-Geometrie zur Fehlersuche (Position, Ladestation, Raster, Ursprung; mm/Grad)
-                result["header"] = {
-                    k: int.from_bytes(plain[o:o + 2], "little", signed=True)
-                    for k, o in (("robot_x", 5), ("robot_y", 7), ("robot_a", 9),
-                                 ("charger_x", 11), ("charger_y", 13), ("charger_a", 15),
-                                 ("grid", 17), ("left", 23), ("top", 25))
-                }
-                image_size = 27 + width * height
-                result["image_size"] = image_size
-                if len(plain) >= image_size:
-                    try:
-                        meta = json.loads(plain[image_size:].decode("utf-8"))
-                        result["json_keys"] = sorted(meta.keys())
-                        result["json_timestamp_ms"] = meta.get("timestamp_ms")
-                        # Werte, an denen sich Multi-Map-Zustand erkennen laesst (keine Geometrie).
-                        for key in ("curid", "completeFlag", "ris", "fsm", "multi_map_cnt"):
-                            if key in meta:
-                                result[f"json_{key}"] = meta[key]
-                        # Kleine Skalare des JSON-Teils (Drehung, Winkel, Flags); Listen und Objekte bleiben aussen vor.
-                        result["json_scalars"] = {
-                            k: v for k, v in meta.items()
-                            if isinstance(v, (int, float, bool)) or (isinstance(v, str) and len(v) <= 40 and k != "tr")
-                        }
-                    except Exception as exc:
-                        result["json_error"] = str(exc)
-                result["ok"] = True
-            elif not result["zlib"]:
-                result["error"] = (
-                    "kein zlib-Header – Blob ist vermutlich verschlüsselt "
-                    "oder keine Karte (Magic %s)" % result["magic"]
-                )
-        except Exception as exc:
-            result["error"] = str(exc)
-        return web.json_response(result)
+        return web.json_response(await asyncio.to_thread(mapcheck.check, root, name, self.dev.map_path))
 
     # ---------------------------------------------------------- Raum-Editor
     _decode_map_text = staticmethod(mapblob.decode_map_text)
@@ -3519,7 +3429,6 @@ class Web:
                 self.dev.clear_map_path()
                 return web.json_response({"ok": True, "sent": False})
             if action == "fast_map":
-                self.dev.clear_map_path()
                 # START_CUSTOM mit Status 21 = Schnellkartierung
                 result = await self.dev.raw_action(4, 1, [{"piid": 1, "value": 21}])
                 events.add("fast_map", result=result)
@@ -3704,22 +3613,6 @@ class Web:
             log.warning("Raum-Aktion fehlgeschlagen: %s", exc)
             return web.json_response({"ok": False, "error": str(exc)})
 
-    @staticmethod
-    def _starts_mapping(method, params) -> bool:
-        """START_CUSTOM (siid 4 / aiid 1) mit Modus 2 (Clean & Map) oder 21 (Schnellkartierung).
-
-        Eine neue Kartierung beginnt mit einem neuen Koordinatensystem des Roboters; die alte
-        Spur passt dann nicht mehr zur Karte und wird verworfen.
-        """
-        if str(method) != "action" or not isinstance(params, dict):
-            return False
-        if str(params.get("siid")) != "4" or str(params.get("aiid")) != "1":
-            return False
-        for item in params.get("in") or []:
-            if isinstance(item, dict) and str(item.get("piid")) == "1" and str(item.get("value")) in ("2", "21"):
-                return True
-        return False
-
     async def command(self, request: web.Request) -> web.Response:
         body: dict[str, Any] = await request.json()
         try:
@@ -3727,10 +3620,7 @@ class Web:
                 action = str(body["action"])
                 res = await self.dev.action("charge" if action == "return_to_base" else action)
             elif "method" in body:
-                params = body.get("params")
-                if self._starts_mapping(body["method"], params):
-                    self.dev.clear_map_path()
-                res = await self.dev.send(str(body["method"]), params)
+                res = await self.dev.send(str(body["method"]), body.get("params"))
             elif "set" in body:
                 prop = str(body["set"])
                 value = body.get("value")

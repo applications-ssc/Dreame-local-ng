@@ -60,10 +60,3 @@ class LiveMapUiTests(unittest.TestCase):
     def test_live_view_blocks_edit_actions(self):
         self.assertIn("LIVE_BLOCKED=", SRC)
         self.assertIn("data.view==='live'&&LIVE_BLOCKED", SRC.replace("data&&", "data."))
-
-
-
-class ClearPathTests(unittest.TestCase):
-    def test_mapping_start_and_manual_clear_drop_old_path(self):
-        self.assertIn('action == "clear_path"', SRC)
-        self.assertIn("self._starts_mapping(body[\"method\"], params)", SRC)

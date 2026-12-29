@@ -378,13 +378,17 @@ def trim_path(path: str, limit: int = PATH_LIMIT, keep: int = PATH_KEEP) -> str:
     return ""
 
 
+def path_coords(raw_path: str) -> list[tuple[int, int]]:
+    """Alle Punkte der Fahrspur absolut in Kartenkoordinaten (mm)."""
+    pts: list[tuple[int, int]] = []
+    x = y = 0
+    for op, tx, ty in _PATH_TOKEN.findall(raw_path or ""):
+        x, y = (x + int(tx), y + int(ty)) if op == "L" else (int(tx), int(ty))
+        pts.append((x, y))
+    return pts
+
+
 def path_points(raw_path: str, origin, grid: int, height: int, limit: int = 4000) -> list:
     """Pfadtext des Roboters (M/W/S absolut, L relativ) -> Bildpixel-Punkte (y von oben)."""
     grid = grid or 50
-    pts: list = []
-    cur = (0, 0)
-    for mt in _PATH_TOKEN.finditer(raw_path or ""):
-        x, y = int(mt.group(2)), int(mt.group(3))
-        cur = (cur[0] + x, cur[1] + y) if mt.group(1) == "L" else (x, y)
-        pts.append(list(_pt(cur[0], cur[1], origin, grid, height)))
-    return pts[-limit:]
+    return [list(_pt(x, y, origin, grid, height)) for x, y in path_coords(raw_path)[-limit:]]

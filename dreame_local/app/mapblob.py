@@ -12,6 +12,8 @@ import zlib
 from typing import Any
 
 HEADER = 27
+_GEOMETRY = (("robot_x", 5), ("robot_y", 7), ("robot_a", 9), ("charger_x", 11), ("charger_y", 13),
+             ("charger_a", 15), ("grid", 17), ("left", 23), ("top", 25))
 
 
 def inflate(text: Any) -> bytes | None:
@@ -52,6 +54,15 @@ class MapFrame:
     def kind(self) -> str:
         """"I" (vollstaendig), "P" (Aenderung) oder die Zahl als Text."""
         return chr(self.raw[4]) if 32 <= self.raw[4] < 127 else str(self.raw[4])
+
+    @property
+    def frame_id(self) -> int:
+        return self._u16(2)
+
+    @property
+    def geometry(self) -> dict[str, int]:
+        """Position, Ladestation, Raster und Ursprung aus dem Kopf (mm bzw. Grad, vorzeichenbehaftet)."""
+        return {name: int.from_bytes(self.raw[at:at + 2], "little", signed=True) for name, at in _GEOMETRY}
 
     @property
     def width(self) -> int:

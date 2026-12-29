@@ -374,6 +374,22 @@ def _envelope(payload: bytes) -> tuple[dict[str, Any], dict[str, Any]]:
     return msg, data if isinstance(data, dict) else {}
 
 
+def starts_new_path(params: Any) -> bool:
+    """START (siid 2 / aiid 1) oder START_CUSTOM (4 / 1) mit Modus 2 (Clean & Map) bzw. 21 (Schnellkartierung).
+
+    Eine Kartierung beginnt mit einem neuen Koordinatensystem; die alte Spur passt dann nicht
+    mehr zur Karte. Gilt fuer jeden Weg zum Roboter: Web-UI, HA-Entitaeten und Tasshack-API.
+    """
+    if not isinstance(params, dict):
+        return False
+    target = (str(params.get("siid")), str(params.get("aiid")))
+    if target == ("2", "1"):
+        return True
+    return target == ("4", "1") and any(
+        isinstance(i, dict) and str(i.get("piid")) == "1" and str(i.get("value")) in ("2", "21")
+        for i in params.get("in") or [])
+
+
 class Device:
     def __init__(
         self,
@@ -725,6 +741,8 @@ class Device:
         try:
             if not await self._publish(self.ctrl_topic, json.dumps(body)):
                 raise RuntimeError("Roboter nicht verbunden")
+            if method == "action" and starts_new_path(params):
+                self.clear_map_path()
             return await asyncio.wait_for(fut, timeout)
         except asyncio.TimeoutError:
             raise TimeoutError(f"Keine Antwort auf {method}") from None
@@ -742,7 +760,7 @@ class Device:
             pass
 
     def clear_map_path(self) -> None:
-        """Neue Reinigung: alte gefahrene Spur verwerfen."""
+        """Gesammelte Spur verwerfen (neue Reinigung oder Kartierung, siehe ``starts_new_path``)."""
         self.map_path = ""
         try:
             (self.data_dir / "map_path.txt").unlink()
@@ -753,8 +771,6 @@ class Device:
         a = ACTIONS.get(str(name).upper())
         if not a:
             raise ValueError(f"Unbekannte Action {name}")
-        if str(name).upper() == "START":
-            self.clear_map_path()
         params: dict[str, Any] = {"did": self.did, "siid": a["siid"], "aiid": a["aiid"]}
         params["in"] = [] if piid is None else [{"piid": piid, "value": value}]
         return await self.send("action", params)
