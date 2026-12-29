@@ -193,7 +193,13 @@ ul{padding:0;list-style:none}
 .btn[aria-busy=true]{cursor:progress;opacity:.65}
 @media (pointer:coarse){:root{--field-h:2.75rem;--field-sm:2.75rem}.btn,.btn.sm{min-height:2.75rem}.icon-btn{width:2.75rem;height:2.75rem}.nav a{min-height:2.75rem}}
 .field{display:grid;gap:.3rem}
-.field .sw{color:var(--ink);font-weight:600;font-size:.9375rem}
+.field .switch{color:var(--ink);font-size:.9375rem}
+.switch{display:inline-flex;align-items:center;gap:.6rem;min-height:2.5rem;cursor:pointer;font-weight:600;font-size:.9375rem}
+.switch input{appearance:none;flex:none;width:2.5rem;height:1.5rem;margin:0;border-radius:99px;border:1px solid var(--line-strong);background:var(--surface-2);position:relative;cursor:pointer;transition:background-color .15s}
+.switch input::after{content:"";position:absolute;left:.15rem;top:.15rem;width:1rem;height:1rem;border-radius:50%;background:var(--ink);transition:transform .15s}
+.switch input:checked{background:var(--accent);border-color:var(--accent)}
+.switch input:checked::after{transform:translateX(1rem);background:var(--on-accent)}
+.switch input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .field label{font-size:.875rem;font-weight:600;color:var(--muted)}
 select,input[type=text],input[type=search]{width:100%;min-height:var(--field-h);padding:.45rem .75rem;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);font:inherit;caret-color:var(--accent)}
 select:disabled{opacity:.6}
@@ -507,7 +513,7 @@ _HOME_BODY = r"""<main class="wrap" id="main" tabindex="-1">
     <h2 id="h-par">Reinigungsparameter</h2>
     <div class="params" id="params">
       <div class="field" id="f-cc" hidden><label for="cc">Individuelle Reinigung</label>
-        <label class="sw"><input type="checkbox" id="cc" role="switch"><span id="ccText">Aus</span></label></div>
+        <label class="switch"><input type="checkbox" id="cc" role="switch"><span id="ccText">Aus</span></label></div>
       <div class="field" id="f-cg" hidden><label for="cg">CleanGenius</label>
         <select id="cg"><option value="off">Aus</option><option value="routine_cleaning">An</option><option value="deep_cleaning">An &amp; Gründliche Reinigung</option></select></div>
       <div class="field" id="f-cgmode" hidden><label for="cgmode">Modus (CleanGenius)</label>
@@ -758,9 +764,8 @@ body.rooms-page{min-height:100vh}
 .rghost{position:fixed;z-index:1000;pointer-events:none;opacity:.6;background:var(--surface-2);box-shadow:0 4px 14px rgb(0 0 0/.3);border-radius:var(--r-sm)}
 .rattr .cs.off{opacity:.45}
 .rattr .cs input.csnum{width:3.2rem;min-height:0;padding:.12rem .2rem;border:0;background:transparent;font:inherit;font-weight:650;text-align:center}
-.sw{display:inline-flex;align-items:center;gap:.45rem;font-weight:600;font-size:.9375rem;cursor:pointer;white-space:nowrap}
-.sw[hidden]{display:none}
-.sw input{width:2.4rem;height:1.35rem;accent-color:var(--accent);cursor:pointer}
+.switch[hidden]{display:none}
+.actionbar .switch{white-space:nowrap;flex:none}
 .params.cc-on .field.perglobal{opacity:.45}
 .params input[type=range]{width:min(16rem,70vw);accent-color:var(--accent)}
 .wetval{font-variant-numeric:tabular-nums;font-weight:650;margin-left:.4rem}
@@ -861,7 +866,7 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
     <div class="stage-msg" id="stageMsg"><h2>Karte wird geladen …</h2></div>
   </div>
   <div class="actionbar" id="actionbar" role="toolbar" aria-label="Raumaktionen" aria-describedby="hint">
-    <label class="sw" id="ccWrap" hidden title="Raumwerte statt der globalen Reinigungsparameter verwenden"><input type="checkbox" id="ccSw" role="switch"><span>Individuelle Reinigung</span></label>
+    <label class="switch" id="ccWrap" hidden title="Raumwerte statt der globalen Reinigungsparameter verwenden"><input type="checkbox" id="ccSw" role="switch"><span>Individuelle Reinigung</span></label>
     <button type="button" class="btn primary" id="clean" disabled>@@i:play@@Räume reinigen</button>
     <p class="hint abhint" id="hint"></p>
     <div class="grp">
@@ -2230,11 +2235,6 @@ _DIAG_CSS = r"""
 .pbar select{width:auto;min-width:5.5rem;max-width:100%}
 .pbar .field select{min-height:2.125rem;padding-block:.25rem;font-size:.875rem}
 @media (pointer:coarse){.pbar .field select{min-height:2.75rem}}
-.switch{display:inline-flex;align-items:center;gap:.6rem;min-height:2.5rem;cursor:pointer;font-weight:600;font-size:.9375rem}
-.switch input{appearance:none;flex:none;width:2.5rem;height:1.5rem;margin:0;border-radius:99px;border:1px solid var(--line-strong);background:var(--surface-2);position:relative;cursor:pointer;transition:background-color .15s}
-.switch input::after{content:"";position:absolute;left:.15rem;top:.15rem;width:1rem;height:1rem;border-radius:50%;background:var(--ink);transition:transform .15s}
-.switch input:checked{background:var(--accent);border-color:var(--accent)}
-.switch input:checked::after{transform:translateX(1rem);background:var(--on-accent)}
 .tbl-wrap{border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);overflow:hidden}
 .tbl{width:100%;border-collapse:collapse;font-size:.875rem}
 .tbl th,.tbl td{padding:.45rem .7rem;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
