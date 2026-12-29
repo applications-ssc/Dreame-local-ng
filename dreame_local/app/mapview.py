@@ -349,6 +349,52 @@ def robot_marker(robot: dict | None, origin, grid: int, height: int) -> dict | N
     return {"x": robot["x"], "y": robot["y"], "a": robot["a"], "px": px, "py": py}
 
 
+def path_fit(raw_path: str, pixels: bytes, width: int, height: int, origin, grid: int) -> list:
+    """Diagnose: wie viele Spurpunkte landen je Ausrichtung auf begehbaren Pixeln der Karte?
+
+    Pixel im Format der gespeicherten Karte (Raum 1..63 oder 101..199, 249 Boden). Gepruft werden alle
+    8 Kombinationen aus x/y-Tausch der Spur und Spiegelung von Spalte/Zeile. Nur zum Auswerten, ohne
+    Einfluss auf die Anzeige. Ergebnis nach Trefferquote absteigend sortiert.
+    """
+    import re
+    grid = grid or 50
+    cur = (0, 0)
+    pts: list = []
+    for mt in re.finditer(r"([MWSLl])(-?\d+),(-?\d+)", raw_path or ""):
+        x, y = int(mt.group(2)), int(mt.group(3))
+        cur = (cur[0] + x, cur[1] + y) if mt.group(1) == "L" else (x, y)
+        pts.append(cur)
+    if not pts or width <= 0 or height <= 0:
+        return []
+    walkable = bytearray(256)
+    for v in range(1, 64):
+        walkable[v] = 1
+    for v in range(101, 200):
+        walkable[v] = 1
+    for v in (249, 250, 251, 254):
+        walkable[v] = 1
+    out = []
+    for swap in (False, True):
+        for flip_x in (False, True):
+            for flip_y in (False, True):
+                inside = hits = 0
+                for x, y in pts:
+                    px, py = _pt(y, x, origin, grid, height) if swap else _pt(x, y, origin, grid, height)
+                    c, r = int(px), int(py)
+                    if flip_x:
+                        c = width - 1 - c
+                    if flip_y:
+                        r = height - 1 - r
+                    if 0 <= c < width and 0 <= r < height:
+                        inside += 1
+                        hits += walkable[pixels[r * width + c]]
+                out.append({"swap_xy": swap, "flip_x": flip_x, "flip_y": flip_y, "points": len(pts),
+                            "inside": inside, "on_floor": hits,
+                            "floor_ratio": round(hits / len(pts), 3)})
+    out.sort(key=lambda e: e["floor_ratio"], reverse=True)
+    return out
+
+
 def path_points(raw_path: str, origin, grid: int, height: int, limit: int = 4000, swap_xy: bool = False) -> list:
     """Pfadtext des Roboters (M/W/S absolut, L relativ) -> Bildpixel-Punkte (y von oben).
 
