@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 import events
+from fsutil import write_atomic
 
 log = logging.getLogger("device")
 
@@ -282,7 +283,9 @@ def archive_upload(
         n += 1
         dest = folder / f"{stamp}_{n:02d}.bin"
     folder.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source, dest)
+    part = dest.with_suffix(".part")
+    shutil.copy2(source, part)
+    part.replace(dest)
     dest.with_suffix(".sha256").write_text(digest)
     for old in sorted(folder.glob("*.bin"))[:-keep]:
         for f in (old, old.with_suffix(".sha256")):
@@ -357,6 +360,18 @@ POLL_PROPS = [
 ]
 
 
+def _envelope(payload: bytes) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Nachricht und ihr ``data``-Objekt; leere dicts, wenn die Form nicht passt."""
+    try:
+        msg = json.loads(payload)
+    except ValueError:
+        return {}, {}
+    if not isinstance(msg, dict):
+        return {}, {}
+    data = msg.get("data")
+    return msg, data if isinstance(data, dict) else {}
+
+
 class Device:
     def __init__(
         self,
@@ -392,6 +407,7 @@ class Device:
         self._mid = int(time.time()) % 100000
         self._id = 1000
         self._pending: dict[int, asyncio.Future] = {}
+        self._poll_task: asyncio.Task | None = None
         self.last_seen = 0.0
         self.listeners: list[Callable[[], Awaitable[None]]] = []
         self.firmware_log: dict[str, Any] = {}
@@ -424,12 +440,23 @@ class Device:
             self.last_seen = time.time()
         await self._notify()
         if online:
-            async def _delayed_poll() -> None:
-                await asyncio.sleep(4)
-                if self.online:
-                    await self.poll_all()
-            # Referenz halten, sonst darf der GC die laufende Aufgabe verwerfen.
-            self._poll_task = asyncio.create_task(_delayed_poll())
+            self._start_poll(delay=4)
+
+    def _start_poll(self, delay: float = 0) -> None:
+        """``poll_all`` als eigene Aufgabe; ersetzt eine noch laufende Abfrage.
+
+        Nie direkt aus ``on_message`` abwarten: Die Antworten kommen ueber
+        dieselbe Leseschleife, die dann bis zum Zeitlimit stillsteht.
+        """
+        async def _poll() -> None:
+            await asyncio.sleep(delay)
+            if self.online:
+                await self.poll_all()
+
+        if self._poll_task is not None:
+            self._poll_task.cancel()
+        # Referenz halten, sonst darf der GC die laufende Aufgabe verwerfen.
+        self._poll_task = asyncio.create_task(_poll(), name="poll")
 
     def save_identity(self) -> None:
         """did/uid/model/region in /data/device.json merken (kein Eintrag in der Compose-Datei noetig)."""
@@ -440,7 +467,7 @@ class Device:
             if load_identity(self.data_dir) == {k: v for k, v in data.items() if v}:
                 return
             self.data_dir.mkdir(parents=True, exist_ok=True)
-            (self.data_dir / IDENTITY_FILE).write_text(json.dumps(data))
+            write_atomic(self.data_dir / IDENTITY_FILE, json.dumps(data))
         except OSError as exc:
             log.warning("Geraete-Identitaet nicht speicherbar: %s", exc)
 
@@ -494,12 +521,11 @@ class Device:
             self.last_seen = time.time()
 
     async def _handle_pair(self, payload: bytes) -> None:
-        try:
-            data = json.loads(payload).get("data", {})
-        except Exception:
-            return
+        msg, data = _envelope(payload)
         if data.get("method") == "dev_start":
-            p = data.get("params", {})
+            p = data.get("params")
+            if not isinstance(p, dict):
+                p = {}
             self.ver = p.get("ver") or self.ver
             if p.get("uid"):
                 self.uid = str(p["uid"])
@@ -510,19 +536,12 @@ class Device:
             log.info("dev_start: ver=%s uid=%s model=%s domain=%s", p.get("ver"), p.get("uid"), p.get("model"), p.get("domain"))
             self.save_identity()
             # Die Cloud antwortet mit einem leeren Ergebnis.
-            try:
-                mid = json.loads(payload).get("id", 0)
-            except Exception:
-                mid = 0
-            await self._publish(self.result_topic, json.dumps({"id": mid}))
-            await self.poll_all()
+            await self._publish(self.result_topic, json.dumps({"id": msg.get("id", 0)}))
+            self._start_poll()
 
     async def _handle_status(self, payload: bytes) -> None:
         self.last_seen = time.time()
-        try:
-            data = json.loads(payload).get("data", {})
-        except Exception:
-            return
+        _, data = _envelope(payload)
         method = data.get("method")
         params = data.get("params")
         changed = False
@@ -556,20 +575,15 @@ class Device:
             await self._notify()
 
     async def _handle_recv(self, payload: bytes) -> None:
-        try:
-            msg = json.loads(payload)
-        except Exception:
-            return
+        msg, data = _envelope(payload)
+        result = data.get("result")
         rid = msg.get("id")
         if rid in self._pending:
             fut = self._pending.pop(rid)
             if not fut.done():
-                fut.set_result(msg.get("data", {}).get("result"))
-            res = msg.get("data", {}).get("result")
+                fut.set_result(result)
             # Antworten (code/out) mitschreiben, damit Fehler des Roboters im Eventlog sichtbar sind.
-            events.add("command_result", id=rid, result=events.payload(res))
-        data = msg.get("data", {})
-        result = data.get("result")
+            events.add("command_result", id=rid, result=events.payload(result))
         # get_properties liefert [{siid,piid,value,code}] -> direkt in den Zustand
         changed = False
         properties = []
@@ -601,11 +615,7 @@ class Device:
             log.debug("Ergebnis %s: %s", rid, result)
 
     async def _handle_query(self, payload: bytes) -> None:
-        try:
-            msg = json.loads(payload)
-        except Exception:
-            return
-        data = msg.get("data") or {}
+        msg, data = _envelope(payload)
         method = data.get("method")
         mid = msg.get("id", data.get("id", 0))
         params = data.get("params") or {}
@@ -709,14 +719,14 @@ class Device:
         self._pending[rid] = fut
         log.info("-> %s", method)
         events.add("command", method=method, id=rid, params=events.payload(params))
-        if not await self._publish(self.ctrl_topic, json.dumps(body)):
-            self._pending.pop(rid, None)
-            raise RuntimeError("Roboter nicht verbunden")
         try:
+            if not await self._publish(self.ctrl_topic, json.dumps(body)):
+                raise RuntimeError("Roboter nicht verbunden")
             return await asyncio.wait_for(fut, timeout)
         except asyncio.TimeoutError:
-            self._pending.pop(rid, None)
             raise TimeoutError(f"Keine Antwort auf {method}") from None
+        finally:
+            self._pending.pop(rid, None)  # auch bei Abbruch der Aufgabe
 
     def clear_map_path(self) -> None:
         """Neue Reinigung: alte gefahrene Spur verwerfen."""
