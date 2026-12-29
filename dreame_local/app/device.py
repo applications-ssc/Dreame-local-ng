@@ -14,6 +14,8 @@ from typing import Any, Awaitable, Callable
 
 import events
 from fsutil import write_atomic
+from mapstore import MapStore
+from mapview import trim_path
 
 log = logging.getLogger("device")
 
@@ -395,6 +397,7 @@ class Device:
         self.extra: dict[str, Any] = {}          # props wie ota_state
         self.info: dict[str, Any] = {}
         self.map_info: str | None = None
+        self.maps = MapStore(self.upload_root)
         self.map_path = ""                       # gesammelte tr-Pfadsegmente
         try:
             path_file = self.data_dir / "map_path.txt"
@@ -728,6 +731,16 @@ class Device:
         finally:
             self._pending.pop(rid, None)  # auch bei Abbruch der Aufgabe
 
+    def add_map_path(self, segment: Any) -> None:
+        """Pfadsegment (``tr``) eines Live-Frames an die gefahrene Spur anhaengen."""
+        if not isinstance(segment, str) or not segment or self.map_path.endswith(segment):
+            return
+        self.map_path = trim_path(self.map_path + segment)
+        try:
+            write_atomic(self.data_dir / "map_path.txt", self.map_path)
+        except OSError:
+            pass
+
     def clear_map_path(self) -> None:
         """Neue Reinigung: alte gefahrene Spur verwerfen."""
         self.map_path = ""
@@ -866,15 +879,11 @@ class Device:
 
     def saved_map_id(self) -> int | None:
         """ID der gespeicherten Karte aus der hochgeladenen Map-Liste (curr_id)."""
-        root = self.upload_root()
+        curr = self.maps.listing()[1]
+        if curr:
+            return curr
         try:
-            data = json.loads((root / "9").read_text())
-            if isinstance(data, dict) and data.get("curr_id"):
-                return int(data["curr_id"])
-        except Exception:
-            pass
-        try:
-            data = json.loads((root / "8").read_text())
+            data = json.loads((self.upload_root() / "8").read_text())
             if isinstance(data, list) and data and data[0].get("id"):
                 return int(data[0]["id"])
         except Exception:

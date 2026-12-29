@@ -25,10 +25,13 @@ def free_ports(n):
     return ports
 
 
-class ProcessTests(unittest.TestCase):
+class AppProcess(unittest.TestCase):
+    """Startet die ganze Anwendung mit freien Ports und eigenem Datenverzeichnis."""
+
     def start(self, busy=None):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        self.data_dir = tmp.name
         names = ("BROKER_PORT", "WEB_PORT", "UPLOAD_PORT", "UPLOAD_HTTP_PORT", "API_PORT")
         self.ports = dict(zip(names, free_ports(len(names)), strict=True))
         env = {k: v for k, v in os.environ.items() if k not in ("MQTT_HOST", "LAN_IP")}
@@ -43,6 +46,19 @@ class ProcessTests(unittest.TestCase):
         self.addCleanup(lambda: (proc.poll() is None and proc.kill(), proc.wait(), proc.stdout.close()))
         return proc
 
+    def wait_ready(self, proc):
+        deadline = time.monotonic() + 20
+        while True:
+            try:
+                socket.create_connection(("127.0.0.1", self.ports["WEB_PORT"]), 1).close()
+                return
+            except OSError:
+                self.assertIsNone(proc.poll())
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.05)
+
+
+class ProcessTests(AppProcess):
     def test_busy_port_is_reported_and_exits_with_1(self):
         procs = {name: self.start(busy=port) for name, port in (("broker", "BROKER_PORT"), ("web", "WEB_PORT"))}
         for name, proc in procs.items():
@@ -53,14 +69,7 @@ class ProcessTests(unittest.TestCase):
 
     def test_sigterm_exits_with_0(self):
         proc = self.start()
-        deadline = time.monotonic() + 20
-        while True:
-            try:
-                socket.create_connection(("127.0.0.1", self.ports["WEB_PORT"]), 1).close()
-                break
-            except OSError:
-                self.assertLess(time.monotonic(), deadline)
-                time.sleep(0.05)
+        self.wait_ready(proc)
         conn = socket.create_connection(("127.0.0.1", self.ports["BROKER_PORT"]))  # haengender Client
         self.addCleanup(conn.close)
         t = time.monotonic()

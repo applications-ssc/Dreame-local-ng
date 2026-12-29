@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import binascii
 import math
+import re
 import struct
 import zlib
 
@@ -319,13 +320,40 @@ def robot_marker(robot: dict | None, origin, grid: int, height: int) -> dict | N
     return {"x": robot["x"], "y": robot["y"], "a": robot["a"], "px": px, "py": py}
 
 
+_PATH_TOKEN = re.compile(r"([MWSLl])(-?\d+),(-?\d+)")
+PATH_LIMIT = 30000  # Zeichen
+PATH_KEEP = 24000  # nach dem Kuerzen; der Abstand vermeidet Kuerzen bei jedem Frame
+
+
+def trim_path(path: str, limit: int = PATH_LIMIT, keep: int = PATH_KEEP) -> str:
+    """Lange Fahrspur vorn kuerzen, ohne den Rest zu verschieben.
+
+    ``L`` ist relativ zum vorigen Punkt. Deshalb beginnt der Rest an einer Tokengrenze und
+    bekommt den letzten entfallenen Punkt als absoluten Startpunkt vorangestellt, mit dem
+    dort geltenden Typ (S saugen, W saugen und wischen, M wischen; Tasshack ``PathType``).
+    """
+    if len(path) <= limit:
+        return path
+    x = y = 0
+    kind = "S"
+    for token in _PATH_TOKEN.finditer(path):
+        op = token[1]
+        if token.start() >= len(path) - keep:
+            rest = path[token.start():]
+            return rest if op in "MWS" else f"{kind}{x},{y}{rest}"
+        tx, ty = int(token[2]), int(token[3])
+        x, y = (x + tx, y + ty) if op == "L" else (tx, ty)
+        if op in "MWS":
+            kind = op
+    return ""
+
+
 def path_points(raw_path: str, origin, grid: int, height: int, limit: int = 4000) -> list:
     """Pfadtext des Roboters (M/W/S absolut, L relativ) -> Bildpixel-Punkte (y von oben)."""
-    import re
     grid = grid or 50
     pts: list = []
     cur = (0, 0)
-    for mt in re.finditer(r"([MWSLl])(-?\d+),(-?\d+)", raw_path or ""):
+    for mt in _PATH_TOKEN.finditer(raw_path or ""):
         x, y = int(mt.group(2)), int(mt.group(3))
         cur = (cur[0] + x, cur[1] + y) if mt.group(1) == "L" else (x, y)
         pts.append(list(_pt(cur[0], cur[1], origin, grid, height)))

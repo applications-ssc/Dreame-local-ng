@@ -21,7 +21,9 @@ import obstacles
 import mapactions
 import roomattrs
 import shortcuts
+from cleanset import CleansetEdits
 from fsutil import write_atomic
+from mapstore import MapStore
 from mapview import floor_kinds, map_markers, path_points, render_png, robot_marker, room_bboxes
 
 log = logging.getLogger("web")
@@ -2729,6 +2731,10 @@ class Web:
         # Decodierte Karte nur neu berechnen, wenn sich die Dateien aendern.
         self._map_sig: tuple | None = None
         self._map_item: dict | None = None
+        self._maps = getattr(device, "maps", None) or MapStore(
+            lambda: upload_root(self.data_dir, device.uid, device.did))
+        self._cleanset_edits = CleansetEdits(self.data_dir)
+        self._cleanset_lock = asyncio.Lock()
         self._live_text: str = ""
         self._live_decoded = None
         self.app = web.Application(
@@ -2900,7 +2906,7 @@ class Web:
         sig_t = tuple(sig)
         if sig_t == self._map_sig and self._map_item is not None:
             return self._map_item
-        item = self._load_map_uncached(root)
+        item = self._load_map_uncached()
         self._map_sig, self._map_item = sig_t, item
         return item
 
@@ -2911,31 +2917,21 @@ class Web:
             self._live_text = text
         return self._live_decoded
 
-    def _load_map_uncached(self, root):
+    def _load_map_uncached(self):
         best = None
-        for name in ("9", "9.frame"):
-            path = root / name
-            try:
-                if not path.is_file():
-                    continue
-                decoded = self._decode_map_text(path.read_text(errors="replace"))
-                if not decoded:
-                    continue
-                raw, width, height, info = decoded
-                item = {
-                    "raw": raw, "width": width, "height": height, "info": info,
-                    "map_id": int.from_bytes(raw[0:2], "little"),
-                    "grid": int.from_bytes(raw[17:19], "little") or 50,
-                    "origin": info.get("origin") or [
-                        int.from_bytes(raw[23:25], "little", signed=True),
-                        int.from_bytes(raw[25:27], "little", signed=True),
-                    ],
-                    "name": name, "mtime": path.stat().st_mtime,
-                }
-                if best is None or item["mtime"] > best["mtime"]:
-                    best = item
-            except Exception:
-                continue
+        active = self._maps.active()
+        if active:
+            raw, width, height, info = active.decoded
+            best = {
+                "raw": raw, "width": width, "height": height, "info": info,
+                "map_id": active.map_id,
+                "grid": int.from_bytes(raw[17:19], "little") or 50,
+                "origin": info.get("origin") or [
+                    int.from_bytes(raw[23:25], "little", signed=True),
+                    int.from_bytes(raw[25:27], "little", signed=True),
+                ],
+                "name": active.source, "mtime": active.mtime,
+            }
         if best is None:
             live = self.dev.props.get("6.1")
             if isinstance(live, str) and live:
@@ -3082,8 +3078,22 @@ class Web:
         return {"type": type(value).__name__}
 
     def _cleanset(self):
-        """cleanset aus dem neuesten Live-/Protokoll-Frame; None, wenn keiner da ist."""
-        return self._frame_json().get("cleanset")
+        """cleanset aus dem neuesten Live-/Protokoll-Frame samt bestaetigten Aenderungen, die er noch
+        nicht enthaelt; None, wenn keiner da ist."""
+        frames = self._frames()
+        if not frames:
+            return None
+        slot, info = frames[0]
+        try:
+            stamp = (upload_root(self.data_dir, self.dev.uid, self.dev.did) / slot).stat().st_mtime
+        except OSError:
+            stamp = 0.0
+        return self._cleanset_edits.merge(info.get("cleanset"), self._cleanset_key(), stamp)
+
+    def _cleanset_key(self) -> str:
+        """Raum-IDs gelten nur innerhalb einer Karte."""
+        active = self._maps.active()
+        return f"{self.dev.did}/{active.map_id if active else 0}"
 
     def _room_list(self, m):
         raw, width, height = m["raw"], m["width"], m["height"]
@@ -3141,12 +3151,9 @@ class Web:
         return png
 
     def _saved_maps(self) -> dict:
-        try:
-            text = (self.dev.upload_root() / "9").read_text(errors="replace")
-        except OSError:
-            text = ""
-        ids, curr = mapactions.saved_maps(text)
-        return {"ids": ids, "current": curr, "items": mapactions.saved_map_infos(text)}
+        entries, curr = self._maps.listing()
+        items = mapactions.map_infos(entries)
+        return {"ids": [i["id"] for i in items], "current": curr, "items": items}
 
     async def rooms_page(self, request: web.Request) -> web.Response:
         return web.Response(text=ROOMS_PAGE, content_type="text/html")
@@ -3369,6 +3376,13 @@ class Web:
     async def room_action(self, request: web.Request) -> web.Response:
         body = await request.json()
         action = str(body.get("action") or "")
+        if action == "set_cleanset":
+            # Nacheinander: jede Nutzlast baut auf den bestaetigten Werten der vorigen auf.
+            async with self._cleanset_lock:
+                return await self._room_action(body, action)
+        return await self._room_action(body, action)
+
+    async def _room_action(self, body: dict[str, Any], action: str) -> web.Response:
         try:
             if action == "request_map":
                 frame = str(body.get("frame") or '{"frame_type":"I"}')
@@ -3553,6 +3567,8 @@ class Web:
                 return web.json_response({"ok": False, "error": rejected, "result": result})
             if action == "rename":
                 self._save_room_name(rid, name)
+            elif action == "set_cleanset":
+                self._cleanset_edits.remember(self._cleanset_key(), rooms)
             return web.json_response({"ok": True, "result": result})
         except Exception as exc:
             log.warning("Raum-Aktion fehlgeschlagen: %s", exc)

@@ -7,12 +7,10 @@ unveraendert weiter – inklusive Karten/Kartenkarten.
 from __future__ import annotations
 
 import asyncio
-import base64
 import json
 import logging
 import os
 import time
-import zlib
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -22,6 +20,7 @@ from aiohttp import web
 import events
 from apilog import ApiLog
 from device import Device, resolve_upload_alias, strip_tenant_prefix
+from mapblob import MapFrame
 from mapview import to_frame_map
 
 log = logging.getLogger("api")
@@ -255,34 +254,20 @@ class DreameApi:
         werden dessen Positions-Updates verworfen.
         """
         try:
-            text = blob.replace("_", "/").replace("-", "+")
-            raw = bytearray(zlib.decompress(base64.b64decode(text + "=" * (-len(text) % 4))))
-            width = int.from_bytes(raw[19:21], "little")
-            height = int.from_bytes(raw[21:23], "little")
-            image_end = 27 + width * height
-            info = json.loads(bytes(raw[image_end:]).decode("utf8"))
-
-            live_blob = self.dev.props.get("6.1")
-            if isinstance(live_blob, str) and live_blob:
-                lt = live_blob.replace("_", "/").replace("-", "+")
-                lraw = zlib.decompress(base64.b64decode(lt + "=" * (-len(lt) % 4)))
-                if len(lraw) >= 27:
-                    # Map-ID der gespeicherten Karte (24) beibehalten, aber
-                    # die Frame-ID des aktuellen Live-Frames setzen. Der
-                    # Broker schreibt die folgenden P-Frames ebenfalls auf
-                    # Map 24 um, sodass frame_id+1 jeweils passt.
-                    raw[2:4] = lraw[2:4]            # frame_id = live frame
-                    raw[5:7] = lraw[5:7]            # robot x
-                    raw[7:9] = lraw[7:9]            # robot y
-                    raw[9:11] = lraw[9:11]         # signed 16-bit robot angle
-                    lw = int.from_bytes(lraw[19:21], "little")
-                    lh = int.from_bytes(lraw[21:23], "little")
-                    try:
-                        linfo = json.loads(bytes(lraw[27 + lw * lh:]).decode("utf8"))
-                        if linfo.get("timestamp_ms"):
-                            info["timestamp_ms"] = linfo["timestamp_ms"]
-                    except Exception:
-                        pass
+            frame = MapFrame.parse(blob)
+            info = frame.info if frame else None
+            if frame is None or info is None:
+                return blob
+            live = MapFrame.parse(self.dev.props.get("6.1"))
+            if live:
+                # Map-ID der gespeicherten Karte beibehalten, aber Frame-ID und
+                # Position des aktuellen Live-Frames setzen. Der Broker schreibt
+                # die folgenden P-Frames ebenfalls auf diese Karte um, sodass
+                # frame_id+1 jeweils passt.
+                frame.follow(live)
+                stamp = (live.info or {}).get("timestamp_ms")
+                if stamp:
+                    info["timestamp_ms"] = stamp
 
             info["rpur"] = 1
             # Die Integration erlaubt Raum-/Kartenaktionen nur bei
@@ -298,13 +283,11 @@ class DreameApi:
             # werden: Raumpixel = segment_id << 2, Wand = 255, Boden = 248,
             # Unbekannt = 244.
             info["fsm"] = 1
-            if len(raw) >= image_end:
-                data = to_frame_map(bytes(raw[27:image_end]))
-                raw[27:image_end] = data
+            frame.pixels = to_frame_map(frame.pixels)
             if getattr(self.dev, "map_path", ""):
                 info["tr"] = self.dev.map_path
-            raw = bytes(raw[:image_end]) + json.dumps(info, separators=(",", ":")).encode("utf8")
-            return base64.b64encode(zlib.compress(raw, 9)).decode("ascii")
+            frame.info = info
+            return frame.encode()
         except Exception:
             return blob
 
@@ -314,27 +297,11 @@ class DreameApi:
         Der Roboter stellt im Docked-Zustand keine Live-Karte bereit. Die
         Integration braucht aber einen I-Frame, damit Kamera und Karten-Card
         verfuegbar werden. Wir nehmen deshalb die gespeicherte Karte
-        (Map-List 9 bzw. 9.frame), nicht den kleinen P-Frame, und markieren
+        (siehe ``MapStore.active``), nicht den kleinen P-Frame, und markieren
         sie als wiederhergestellte/aktuelle Karte.
         """
-        root = self.dev.upload_root()
-        frame = root / "9.frame"
-        try:
-            if frame.is_file() and frame.stat().st_size > 1000:
-                return self._as_current_map(frame.read_text().strip())
-        except OSError:
-            pass
-        list_file = root / "9"
-        try:
-            if list_file.is_file():
-                data = json.loads(list_file.read_text())
-                for entry in data.get("mapstr") or []:
-                    blob = entry.get("map")
-                    if isinstance(blob, str) and len(blob) > 1000:
-                        return self._as_current_map(blob)
-        except Exception:
-            pass
-        return ""
+        active = self.dev.maps.active()
+        return self._as_current_map(active.text) if active else ""
 
     async def props(self, request: web.Request) -> web.Response:
         body = await request.json()
