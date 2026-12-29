@@ -3483,7 +3483,12 @@ class Web:
                 result = await self.dev.raw_action(6, 1, [{"piid": 2, "value": frame}])
                 events.add("map_request", result=result)
                 return web.json_response({"ok": True, "result": result})
+            if action == "clear_path":
+                # Nur lokal: verwirft die gesammelte Fahrspur der Cloud, sendet nichts an den Roboter.
+                self.dev.clear_map_path()
+                return web.json_response({"ok": True, "sent": False})
             if action == "fast_map":
+                self.dev.clear_map_path()
                 # START_CUSTOM mit Status 21 = Schnellkartierung
                 result = await self.dev.raw_action(4, 1, [{"piid": 1, "value": 21}])
                 events.add("fast_map", result=result)
@@ -3666,6 +3671,22 @@ class Web:
             log.warning("Raum-Aktion fehlgeschlagen: %s", exc)
             return web.json_response({"ok": False, "error": str(exc)})
 
+    @staticmethod
+    def _starts_mapping(method, params) -> bool:
+        """START_CUSTOM (siid 4 / aiid 1) mit Modus 2 (Clean & Map) oder 21 (Schnellkartierung).
+
+        Eine neue Kartierung beginnt mit einem neuen Koordinatensystem des Roboters; die alte
+        Spur passt dann nicht mehr zur Karte und wird verworfen.
+        """
+        if str(method) != "action" or not isinstance(params, dict):
+            return False
+        if str(params.get("siid")) != "4" or str(params.get("aiid")) != "1":
+            return False
+        for item in params.get("in") or []:
+            if isinstance(item, dict) and str(item.get("piid")) == "1" and str(item.get("value")) in ("2", "21"):
+                return True
+        return False
+
     async def command(self, request: web.Request) -> web.Response:
         body: dict[str, Any] = await request.json()
         try:
@@ -3673,7 +3694,10 @@ class Web:
                 action = str(body["action"])
                 res = await self.dev.action("charge" if action == "return_to_base" else action)
             elif "method" in body:
-                res = await self.dev.send(str(body["method"]), body.get("params"))
+                params = body.get("params")
+                if self._starts_mapping(body["method"], params):
+                    self.dev.clear_map_path()
+                res = await self.dev.send(str(body["method"]), params)
             elif "set" in body:
                 prop = str(body["set"])
                 value = body.get("value")
