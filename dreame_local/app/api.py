@@ -6,6 +6,7 @@ unveraendert weiter – inklusive Karten/Kartenkarten.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -19,6 +20,7 @@ from urllib.parse import quote
 from aiohttp import web
 
 import events
+from apilog import ApiLog
 from device import Device, resolve_upload_alias, strip_tenant_prefix
 from mapview import to_frame_map
 
@@ -49,7 +51,7 @@ def _is_targeted_clean(method: Any, params: Any) -> bool:
 
 @web.middleware
 async def api_log_middleware(request: web.Request, handler):
-    """Schreibt jeden API-Aufruf nach /data/api.log (Diagnose)."""
+    """Schreibt jeden API-Aufruf nach /data/api.log (Diagnose, siehe apilog)."""
     body = ""
     try:
         body = await request.text()
@@ -61,21 +63,15 @@ async def api_log_middleware(request: web.Request, handler):
         events.add("api", method=request.method, path=request.path, query=events.payload(request.query_string),
                    body=masked, status=response.status)
         text = masked if isinstance(masked, str) else json.dumps(masked, ensure_ascii=False) if masked else ""
-        logfile = request.app["logfile"]
-        with open(logfile, "a") as f:
-            f.write(
-                json.dumps(
-                    {
-                        "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                        "method": request.method,
-                        "path": request.path,
-                        "body": text[:800],
-                        "status": response.status,
-                    },
-                    ensure_ascii=False,
-                )
-                + "\n"
-            )
+        request.app["api_log"].write(
+            {
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                "method": request.method,
+                "path": request.path,
+                "body": text[:800],
+                "status": response.status,
+            }
+        )
     except Exception:
         pass
     return response
@@ -100,7 +96,7 @@ class DreameApi:
         self.public_host = public_host
         self.mac = mac
         self.app = web.Application(client_max_size=64 * 1024 * 1024, middlewares=[api_log_middleware])
-        self.app["logfile"] = str(data_dir / "api.log")
+        self.log = self.app["api_log"] = ApiLog(data_dir)
         self.app.add_routes(
             [
                 web.get("/files/{name:.*}", self.file),
@@ -131,6 +127,7 @@ class DreameApi:
     async def start(self) -> None:
         import ssl
 
+        self._log_task = asyncio.create_task(self.log.run(), name="api-log")
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.load_cert_chain(self.cert, self.key)
         runner = web.AppRunner(self.app)
