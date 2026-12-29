@@ -16,7 +16,7 @@ from fsutil import write_atomic
 import mapactions
 import mapblob
 from mapstore import MapStore
-from mapview import (floor_kinds, from_frame_map, map_markers, path_fit, path_points, render_png, robot_marker,
+from mapview import (floor_kinds, from_frame_map, map_markers, path_fit, path_points, path_shift, render_png, robot_marker,
                      room_bboxes)
 import obstacles
 import roomattrs
@@ -381,9 +381,7 @@ class MapModel:
         live = self.dev.props.get("6.1")
         robot = robot_marker(mapblob.frame_robot(live) if isinstance(live, str) else None, origin, grid, height)
         raw_path = getattr(self.dev, "map_path", "")
-        is_live = bool(m.get("live"))
-        path = path_points(raw_path, origin, grid, height, swap_xy=is_live, width=m["width"], flip_x=is_live) \
-            if isinstance(raw_path, str) else []
+        path = path_points(raw_path, origin, grid, height, rotated=bool(m.get("live"))) if isinstance(raw_path, str) else []
         return robot, path
 
     def robot_view(self, view: str | None) -> dict[str, Any]:
@@ -401,8 +399,10 @@ class MapModel:
         if not m:
             return NO_MAP
         w, h = m["width"], m["height"]
-        fit = path_fit(self.dev.map_path, m["raw"][27:27 + w * h], w, h, m["origin"], m["grid"])
-        return {"ok": True, "view": view, **{k: m[k] for k in ("map_id", "width", "height", "origin", "grid")}, "fit": fit}
+        pixels = m["raw"][27:27 + w * h]
+        fit = path_fit(self.dev.map_path, pixels, w, h, m["origin"], m["grid"])
+        shift = path_shift(self._robot_and_path(m)[1], pixels, w, h)
+        return {"ok": True, "view": view, **{k: m[k] for k in ("map_id", "width", "height", "origin", "grid")}, "shift": shift, "fit": fit}
 
     def room_names_view(self) -> list[dict[str, Any]]:
         m = self.load()

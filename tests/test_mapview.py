@@ -10,7 +10,7 @@ import unittest
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "app"))
-from mapview import ROOM_PALETTE, from_frame_map, path_fit, path_points, render_png, room_bboxes, to_frame_map
+from mapview import ROOM_PALETTE, from_frame_map, path_fit, path_points, path_shift, render_png, room_bboxes, to_frame_map
 
 
 def ref_rows(img, width, height):
@@ -143,14 +143,21 @@ class LivePathSwapTest(unittest.TestCase):
     def inside(self, pts):
         return all(0 <= x <= self.W and 0 <= y <= self.H for x, y in pts)
 
-    def test_swap_puts_path_inside_frame(self):
+    def test_rotation_puts_path_inside_frame(self):
         raw = "M3402,-4831 M-17081,2863 M-18085,5523 M6346,-4831"
-        self.assertTrue(self.inside(path_points(raw, self.ORIGIN, self.GRID, self.H, swap_xy=True)))
+        self.assertTrue(self.inside(path_points(raw, self.ORIGIN, self.GRID, self.H, rotated=True)))
         self.assertFalse(self.inside(path_points(raw, self.ORIGIN, self.GRID, self.H)))
 
-    def test_swap_is_transpose_with_relative_segments(self):
-        a = path_points("M100,200 L10,20", (0, 0), 50, 100, swap_xy=True)
-        self.assertEqual(a, [[4.0, 99 - 2.0], [4.4, 99 - 2.2]])
+    def test_rotation_with_relative_segments(self):
+        a = path_points("M100,-200 L10,20", (0, 0), 50, 100, rotated=True)
+        self.assertEqual(a, [[4.0, 99 - 2.0], [3.6, 99 - 2.2]])
+
+    def test_rotation_is_13_px_left_of_mirrored_image(self):
+        # Spiegeln an der Bildbreite (#92) zeichnete die Spur dieser Karte 13 px weiter rechts.
+        x = path_points("M0,1000", self.ORIGIN, self.GRID, self.H, rotated=True)[0][0]
+        mirrored = self.W - 1 - (1000 - self.ORIGIN[0]) / self.GRID
+        self.assertAlmostEqual(mirrored - x, 13)
+
 
 class PathFitTest(unittest.TestCase):
     W, H = 8, 4
@@ -183,15 +190,20 @@ class PathFitTest(unittest.TestCase):
     def test_empty_path(self):
         self.assertEqual(path_fit("", bytes(4), 2, 2, (0, 0), 50), [])
 
-class LivePathMirrorTest(unittest.TestCase):
-    def test_flip_x_mirrors_columns_only(self):
-        plain = path_points("M100,200", (0, 0), 50, 100, swap_xy=True)
-        flipped = path_points("M100,200", (0, 0), 50, 100, swap_xy=True, width=10, flip_x=True)
-        self.assertEqual(plain, [[4.0, 97.0]])
-        self.assertEqual(flipped, [[10 - 1 - 4.0, 97.0]])
 
-    def test_flip_x_needs_width(self):
-        self.assertEqual(path_points("M100,200", (0, 0), 50, 100, flip_x=True), path_points("M100,200", (0, 0), 50, 100))
+class PathShiftTest(unittest.TestCase):
+    def test_finds_offset_in_display_direction(self):
+        w, h = 30, 20
+        pixels = bytearray(w * h)
+        pts = path_points("M250,250 L50,0 L50,0 L0,50 L0,50 L0,50", (0, 0), 50, h)
+        for x, y in pts:  # begehbar ist nur die Spur, 4 Spalten weiter links und 3 Zeilen weiter unten
+            pixels[(h - 1 - int(y) - 3) * w + int(x) - 4] = 1
+        out = path_shift(pts, bytes(pixels), w, h, reach=6)
+        self.assertEqual(out[0], {"dx": -4, "dy": 3, "floor_ratio": 1.0})
+        self.assertEqual((out[-1]["dx"], out[-1]["dy"]), (0, 0))
+
+    def test_empty(self):
+        self.assertEqual(path_shift([], b"", 0, 0), [])
 
 
 if __name__ == "__main__":
