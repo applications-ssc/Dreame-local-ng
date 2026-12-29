@@ -35,8 +35,8 @@ class RoomParamTests(unittest.TestCase):
         self.assertIn('<div class="brand">Dreame Local NG', SRC)
         main = (APP / "app" / "main.py").read_text(encoding="utf-8")
         cfg = (APP / "config.yaml").read_text(encoding="utf-8")
-        self.assertIn('VERSION = "0.11.3"', main)
-        self.assertIn('version: "0.11.3"', cfg)
+        self.assertIn('VERSION = "0.12.0"', main)
+        self.assertIn('version: "0.12.0"', cfg)
         self.assertTrue(cfg.startswith("name: Dreame Local NG"))
 
 
