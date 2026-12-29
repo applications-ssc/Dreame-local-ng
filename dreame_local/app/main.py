@@ -21,6 +21,7 @@ from aiohttp import web
 
 from api import DreameApi
 import events
+import mapactions
 from broker import MqttBroker
 import obstacles
 from device import DEFAULT_ARCHIVE_KEEP, Device, archive_upload, load_identity
@@ -344,9 +345,30 @@ async def amain() -> int:
         events.add("map_frame", live_map_id=live_id, frame=ftype, w=w, h=h,
                    saved_map_id=saved_map_id, action=action)
 
+    unsaved_cache: list = [None, False]  # [(mtime_ns, size), Karte ungespeichert?]
+
+    def _current_unsaved() -> bool:
+        """True, wenn ``curr_id`` in Slot 9 keinen Eintrag in der Kartenliste hat (neue, ungespeicherte Etage).
+
+        Dann gehoeren Live-Frames zu einer anderen Karte als der gespeicherten; Frame-ID umschreiben
+        oder durch die gespeicherte Karte ersetzen wuerde die neue Etage mit der alten ueberdecken.
+        """
+        try:
+            path = device.upload_root() / "9"
+            st = path.stat()
+            sig = (st.st_mtime_ns, st.st_size)
+            if unsaved_cache[0] != sig:
+                unsaved_cache[0] = sig
+                unsaved_cache[1] = not mapactions.current_is_saved(path.read_text(errors="replace"))
+        except OSError:
+            return False
+        return unsaved_cache[1]
+
     def map_transform(topic: str, payload: bytes) -> bytes:
         nonlocal saved_map_id
         if "/status/" not in topic:
+            return payload
+        if _current_unsaved():
             return payload
         if not saved_map_id:
             saved_map_id = _saved_map_id()
