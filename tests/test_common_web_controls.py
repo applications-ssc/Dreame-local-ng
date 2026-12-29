@@ -78,7 +78,7 @@ class CommonWebControlTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(payload["selects"][0][2], 2)
 
     def test_cleaning_time_label_is_minutes(self):
-        page = importlib.import_module("web").PAGE
+        page = importlib.import_module("webui").render("home")
         self.assertIn("s.cleaning_time+' min'", page)
         self.assertNotIn("s.cleaning_time+' s'", page)
 

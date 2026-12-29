@@ -1,17 +1,16 @@
 """pruneSelection der Raum-UI: Auswahl darf keine nicht mehr vorhandenen Raeume enthalten."""
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import unittest
 
-WEB = Path(__file__).resolve().parents[1] / "dreame_local" / "app" / "web.py"
+from ui_source import read
 
 
 @unittest.skipUnless(shutil.which("node"), "node nicht installiert")
 class PruneSelectionTests(unittest.TestCase):
     def run_js(self, body):
-        src = WEB.read_text()
+        src = read("static/js/rooms.js")
         func = re.search(r"function pruneSelection\(.*?\n", src).group(0)
         out = subprocess.run(["node", "-e", func + body], capture_output=True, text=True, check=True)
         return out.stdout.strip()
@@ -33,7 +32,7 @@ class PruneSelectionTests(unittest.TestCase):
         self.assertEqual(self.run_js("const s=new Set([1]);pruneSelection(s,undefined);console.log(s.size)"), "0")
 
     def test_render_and_post_use_it(self):
-        src = WEB.read_text()
+        src = read("static/js/rooms.js")
         # render() beschraenkt die Auswahl auf sichtbare Raeume (ausgeblendete nur bei eingeschaltetem Umschalter)
         self.assertIn("const vis=visibleRooms();", src)
         self.assertIn("pruneSelection(selected,vis);", src)

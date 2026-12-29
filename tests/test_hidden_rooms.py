@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "a
 import mapactions
 from mapview import hide_rooms, render_png
 
-SRC = (Path(__file__).resolve().parents[1] / "dreame_local" / "app" / "web.py").read_text()
+from ui_source import SRC
 INFO = {"seg_inf": {"1": {"nei_id": [2]}, "2": {"nei_id": [1, 3]}, "3": {"nei_id": [2]}, "4": {}}}
 
 

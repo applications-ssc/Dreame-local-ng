@@ -6,7 +6,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "app"))
 import mapactions
 
-SRC = (Path(__file__).resolve().parents[1] / "dreame_local" / "app" / "web.py").read_text(encoding="utf-8")
+from ui_source import SRC
 # Reihenfolge aus dem HA-Trace des Nutzers (Raum-ID: Position)
 INFO = {"cleanareaorder": [{str(i): n} for n, i in enumerate(
     [18, 14, 24, 19, 20, 13, 23, 11, 10, 9, 7, 1, 3, 2, 8, 25, 12], 1)]}

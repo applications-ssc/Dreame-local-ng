@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
-SRC = (Path(__file__).resolve().parents[1] / "dreame_local" / "app" / "web.py").read_text()
+from ui_source import SRC
 
 
 class RoomListOrderTests(unittest.TestCase):

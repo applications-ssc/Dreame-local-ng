@@ -1,9 +1,8 @@
 """Strukturregeln der Web-UI (ohne aiohttp, wie test_ui_selects per Quelltext gelesen)."""
-from pathlib import Path
 import re
 import unittest
 
-SRC = (Path(__file__).resolve().parents[1] / "dreame_local" / "app" / "web.py").read_text()
+from ui_source import SRC, read
 
 # ids, auf die Bedienung, Tests und Doku zugreifen: duerfen beim Umbau nicht verschwinden
 HOME_IDS = ["suction", "water", "mode"]
@@ -19,9 +18,7 @@ class UiStructureTests(unittest.TestCase):
         # nicht von Seiten-Skripten (sonst zeigen Seiten ohne eigenen Poll "Verbinde ...").
         calls = re.findall(r"\bsetConn\(", SRC)
         self.assertEqual(len(calls), 3)  # Definition + Erfolg + Fehler im gemeinsamen Poller
-        head, _, rest = SRC.partition("_SHELL = ")
-        self.assertEqual(len(re.findall(r"\bsetConn\(", head)), 3)
-        self.assertEqual(len(re.findall(r"\bsetConn\(", rest)), 0)
+        self.assertEqual(len(re.findall(r"\bsetConn\(", read("static/js/common.js"))), 3)
 
     def test_no_external_resources(self):
         # Keine CDN-Schriften/-Skripte: nur data:-, relative und Namespace-URLs.
@@ -63,8 +60,7 @@ class UiStructureTests(unittest.TestCase):
     def test_map_image_reloaded_only_on_version_change(self):
         self.assertRegex(SRC, r"if\(ver!==mapVer\)\{mapVer=ver;[^}]*img\.src=")
         # nur im Karten-Skript zaehlen; die Sicherungsseite hat eine eigene Vorschau mit img.src
-        rooms = SRC[SRC.index('_ROOMS_JS = r"""'):SRC.index("ROOMS_PAGE = _build_page")]
-        self.assertEqual(rooms.count("img.src="), 1)
+        self.assertEqual(read("static/js/rooms.js").count("img.src="), 1)
 
     def test_destructive_actions_use_confirmation_dialog(self):
         for call in ("title:'Räume zusammenführen?'", "title:'Raum teilen?'", "title:'Zonen an den Roboter senden?'",
@@ -91,7 +87,6 @@ class UiStructureTests(unittest.TestCase):
 
     def test_diagnostics_page(self):
         # Diagnose & Ereignisse liegt auf eigener Seite mit Navigation, Kopfbereich und drei Tabs.
-        self.assertIn('web.get("/diagnostics"', SRC)
         self.assertIn('href="diagnostics"', SRC)
         self.assertNotIn('id="diagBox"', SRC)
         tabs = re.findall(r'role="tab" id="t-(\w+)"', SRC)

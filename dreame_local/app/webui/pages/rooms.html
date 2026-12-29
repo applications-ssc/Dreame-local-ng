@@ -1,0 +1,116 @@
+<main class="editor" id="main" tabindex="-1">
+<h1 class="sr-only">Karte &amp; Räume</h1>
+<section class="stage" aria-label="Karte">
+  <div class="stage-bar">
+    <div class="stage-row">
+      <div class="mapname" id="mapName" role="group" aria-label="Aktive Karte" hidden>@@i:map@@<select id="mapSel" aria-label="Karte wechseln"></select></div>
+      <div class="mklegend" id="mklegend" role="group" aria-label="Anzeige auf der Karte" hidden>
+        <button type="button" class="btn sm quiet" data-mk="charger" aria-pressed="true">@@i:mk-bolt@@<span class="lb">Station</span></button>
+        <button type="button" class="btn sm quiet" data-mk="carpet" aria-pressed="true">@@i:mk-carpet@@<span class="lb">Teppiche</span></button>
+        <button type="button" class="btn sm quiet" data-mk="furn" aria-pressed="true">@@i:mk-furn@@<span class="lb">Möbel</span></button>
+        <button type="button" class="btn sm quiet" data-mk="obs" aria-pressed="true">@@i:mk-obs@@<span class="lb">Hindernisse</span></button>
+        <button type="button" class="btn sm quiet" data-mk="pt" aria-pressed="true">@@i:mk-target@@<span class="lb">Ziel</span></button>
+        <button type="button" class="btn sm quiet" data-mk="dir" aria-pressed="true">@@i:mk-dir@@<span class="lb">Bodenrichtung</span></button>
+      </div>
+    </div>
+    <div class="stage-row">
+      <p class="maphint" id="maphint" aria-live="polite">Karte wird geladen …</p>
+      <button type="button" class="btn sm" id="toolCancel" hidden>@@i:x@@Abbrechen</button>
+      <span class="chip" id="sync" role="status" hidden>Karte wird aktualisiert …</span>
+      <div class="zoom" role="group" aria-label="Zoom">
+        <button type="button" class="btn sm quiet" id="zoomOut" aria-label="Verkleinern">@@i:minus@@</button>
+        <button type="button" class="btn sm quiet" id="zoomReset" aria-label="Zoom zurücksetzen">1×</button>
+        <button type="button" class="btn sm quiet" id="zoomIn" aria-label="Vergrößern">@@i:plus@@</button>
+      </div>
+    </div>
+  </div>
+  <div class="stage-body">
+    <div class="viewport" id="viewport" hidden>
+      <div class="zoomer" id="zoomer">
+      <div class="rotbox" id="rotbox">
+        <img id="mapimg" alt="Karte der Wohnung" decoding="async" draggable="false">
+        <svg id="overlay" preserveAspectRatio="none" role="img" aria-label="Räume und Zonen auf der Karte" tabindex="-1">
+          <defs><pattern id="furnChk" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="4" height="4" style="fill:var(--ov-ink)" fill-opacity=".32"/><rect x="4" y="4" width="4" height="4" style="fill:var(--ov-ink)" fill-opacity=".32"/></pattern><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" style="stroke:var(--z-nogo)" stroke-width="2.4" stroke-opacity=".75"/></pattern><pattern id="hatchC" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="7" style="stroke:var(--ov-ink)" stroke-width="1.2" stroke-opacity=".55"/></pattern></defs>
+          <g id="gRooms"></g><g id="gZones"></g><polyline id="pathLine"/>
+          <g id="gMarkers"></g>
+          <g id="gRobot" style="display:none"><defs><radialGradient id="gConeFill" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="46"><stop offset="0.15" class="cone-s"/><stop offset="1" class="cone-s e"/></radialGradient></defs><path class="cone" d="M0 0L40 -23A46 46 0 0 1 40 23Z"/><circle class="pulse" r="11"/><circle r="9"/></g>
+          <g id="gDraft"></g>
+          <g id="gEdit"></g>
+        </svg>
+      </div>
+      </div>
+    </div>
+    <div class="stage-msg" id="stageMsg"><h2>Karte wird geladen …</h2></div>
+  </div>
+  <div class="actionbar" id="actionbar" role="toolbar" aria-label="Raumaktionen" aria-describedby="hint">
+    <label class="switch" id="ccWrap" hidden title="Raumwerte statt der globalen Reinigungsparameter verwenden"><input type="checkbox" id="ccSw" role="switch"><span>Individuelle Reinigung</span></label>
+    <button type="button" class="btn primary" id="clean" disabled>@@i:play@@Räume reinigen</button>
+    <p class="hint abhint" id="hint"></p>
+    <div class="grp">
+      <button type="button" class="btn" id="split" aria-pressed="false" disabled>@@i:split@@Teilen</button>
+      <button type="button" class="btn" id="merge" disabled>@@i:merge@@Zusammenführen</button>
+    </div>
+  </div>
+</section>
+
+<aside class="panel" aria-label="Werkzeuge">
+  <div class="alert warn" id="offlineAlert" hidden>@@i:alert@@<div><strong>Roboter nicht verbunden.</strong><br>Befehle erreichen ihn derzeit vermutlich nicht.</div></div>
+  <div class="tabs" role="tablist" aria-label="Bereiche">
+    <button type="button" role="tab" id="t-rooms" aria-controls="p-rooms" aria-selected="true">@@i:rooms@@Räume</button>
+    <button type="button" role="tab" id="t-zones" aria-controls="p-zones" aria-selected="false" tabindex="-1">@@i:zones@@Zonen</button>
+    <button type="button" role="tab" id="t-map" aria-controls="p-map" aria-selected="false" tabindex="-1">@@i:map@@Karte</button>
+  </div>
+
+  <section class="tabpanel" role="tabpanel" id="p-rooms" aria-labelledby="t-rooms">
+    <div class="listtop">
+    <div class="listhead"><h2>Räume <span class="muted" id="roomCount"></span></h2>
+      <button type="button" class="btn sm" id="showHidden" hidden></button><button type="button" class="btn sm" id="selAll">Alle</button><button type="button" class="btn sm" id="selNone">Keine</button></div>
+    <div class="sortbar" id="sortbar" hidden><label for="roomSort">Sortieren nach</label>
+      <select id="roomSort"><option value="order">Reinigungsreihenfolge</option><option value="name">Name</option><option value="times">Anzahl Reinigungen</option><option value="id">ID (#Nr)</option></select>
+      <button type="button" class="btn sm quiet" id="sortDir"></button></div>
+    <input type="search" id="roomFilter" placeholder="Raum suchen" aria-label="Räume filtern" autocomplete="off" hidden>
+    </div>
+    <ul class="roomlist" id="roomlist"></ul>
+    <p class="hint" id="roomEmpty" hidden>Keine Räume erkannt.</p>
+  </section>
+
+  <section class="tabpanel" role="tabpanel" id="p-zones" aria-labelledby="t-zones" hidden>
+    <div class="tools" role="group" aria-label="Zonenart">
+      <button type="button" class="btn tool" data-zone="nogo" aria-pressed="false"><span class="sw sw-nogo"></span>Sperrzone</button>
+      <button type="button" class="btn tool" data-zone="nomop" aria-pressed="false"><span class="sw sw-nomop"></span>Wisch-Verbot</button>
+      <button type="button" class="btn tool" data-zone="wall" aria-pressed="false"><span class="sw sw-wall"></span>Virtuelle Wand</button>
+      <button type="button" class="btn tool" data-zone="clean" aria-pressed="false"><span class="sw sw-clean"></span>Reinigungszone</button>
+    </div>
+    <p class="hint" id="zonehint" aria-live="polite"></p>
+    <div><div class="listhead"><h2>Zonen auf der Karte</h2></div>
+      <ul class="zonelist" id="zonelist"></ul><p class="hint" id="zoneEmpty">Keine Zonen.</p></div>
+    <div class="stack">
+      <button type="button" class="btn" id="zoneSave">Zonen speichern</button>
+      <button type="button" class="btn" id="zoneClean" disabled>Bereich reinigen</button>
+      <button type="button" class="btn quiet warn-text" id="zoneClear">@@i:trash@@Alle Zonen löschen</button>
+    </div>
+  </section>
+
+  <section class="tabpanel" role="tabpanel" id="p-map" aria-labelledby="t-map" hidden>
+    <div class="opt"><button type="button" class="btn" id="fastmap">Schnellkartierung</button>
+      <p>Der Roboter fährt los und erstellt die Karte neu.</p></div>
+    <div class="opt"><button type="button" class="btn" id="reload">@@i:refresh@@Aktualisieren</button>
+      <p>Lädt Karte und Zonen neu. Ungesendete Zonenänderungen gehen dabei verloren.</p></div>
+    <div class="opt"><button type="button" class="btn" id="request">@@i:map@@Karte anfordern</button>
+      <p>Der Roboter wird gebeten, die aktuelle Karte hochzuladen.</p></div>
+    <div class="opt"><button type="button" class="btn" id="mapSave">Aktuelle Karte speichern</button>
+      <p>Legt die Karte im Roboter als gespeicherte Karte ab.</p></div>
+    <div class="opt"><button type="button" class="btn" id="backup">Karte sichern</button>
+      <p>Der Roboter lädt eine Sicherung hierher hoch (Seite „Sicherungen“, nur Ansicht).</p></div>
+    <div class="opt" id="mapRotBox"><span id="mapRotLabel">Karte drehen auf (gegen den Uhrzeigersinn)</span>
+      <div class="rotbtns" role="group" aria-labelledby="mapRotLabel">
+        <button type="button" class="btn sm" data-rot="0"></button>
+        <button type="button" class="btn sm" data-rot="90"></button>
+        <button type="button" class="btn sm" data-rot="180"></button>
+        <button type="button" class="btn sm" data-rot="270"></button>
+      </div></div>
+    <div class="opt" id="mapMgmt">
+      <button type="button" class="btn" id="mapRename">Karte umbenennen</button></div>
+  </section>
+</aside>
+</main>

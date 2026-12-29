@@ -6,6 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "app"))
+from ui_source import SRC
 from device import DEFAULT_MODE_OPTIONS, MODEL_EXTRA_MODES, mode_options
 
 APP = Path(__file__).resolve().parents[1] / "dreame_local" / "app"
@@ -13,7 +14,7 @@ APP = Path(__file__).resolve().parents[1] / "dreame_local" / "app"
 
 class UiSelectTests(unittest.TestCase):
     def test_options_match_mapping(self):
-        html = (APP / "web.py").read_text()
+        html = SRC
         mapping = json.loads((APP / "mapping.json").read_text())
         for select, key in (("suction", "suction"), ("water", "water"), ("mode", "mode")):
             block = re.search(rf'<select id="{select}">(.*?)</select>', html, re.S).group(1)
@@ -24,7 +25,7 @@ class UiSelectTests(unittest.TestCase):
             self.assertEqual(options, expected, select)
 
     def test_options_have_german_labels(self):
-        html = (APP / "web.py").read_text()
+        html = SRC
         for select in ("suction", "water", "mode"):
             block = re.search(rf'<select id="{select}">(.*?)</select>', html, re.S).group(1)
             for value, label in re.findall(r'<option value="([^"]+)">([^<]+)</option>', block):
@@ -32,7 +33,7 @@ class UiSelectTests(unittest.TestCase):
                 self.assertNotIn("_", label)
 
     def test_state_labels_cover_mapping(self):
-        html = (APP / "web.py").read_text()
+        html = SRC
         block = re.search(r"state:\{(.*?)\}\n\};", html, re.S).group(1)
         labelled = set(re.findall(r"([A-Z_0-9]+):'", block))
         mapping = json.loads((APP / "mapping.json").read_text())

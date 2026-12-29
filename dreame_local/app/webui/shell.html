@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta http-equiv="cache-control" content="no-store">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>@@TITLE@@</title>
+<script>try{var t=localStorage.getItem('dl-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>
+<style>@@CSS@@</style></head><body class="@@BODYCLASS@@">
+@@SPRITE@@
+<a class="skip" href="#main">Zum Inhalt springen</a>
+<header class="top">
+  <div class="brand">Dreame Local NG <small id="ver"></small></div>
+  <nav class="nav" aria-label="Hauptnavigation">
+    <a href="./"@@CUR_HOME@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-dock"/></svg>Übersicht</a>
+    <a href="rooms"@@CUR_ROOMS@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-map"/></svg>Karte &amp; Räume</a>
+    <a href="shortcuts"@@CUR_SHORTCUTS@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-play"/></svg>Raumlisten</a>
+    <a href="backups"@@CUR_BACKUPS@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-map"/></svg>Sicherungen</a>
+    <a href="diagnostics"@@CUR_DIAGNOSTICS@@><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-info"/></svg>Diagnose</a>
+  </nav>
+  <span class="pill" id="conn" data-s="unknown" role="status"><span class="dot"></span><span id="connText">Verbinde …</span></span>
+  <span class="pill pill-info" id="battChip" hidden role="status"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-batt"/></svg><span id="battChipText">–</span></span>
+  <span class="pill pill-info" id="stateChip" hidden role="status"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-mk-bolt"/></svg><span id="stateChipText">–</span></span>
+  <button type="button" class="icon-btn" id="theme" aria-label="Darstellung wechseln"></button>
+</header>
+@@BODY@@
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<dialog id="dlg" aria-labelledby="dlgTitle" aria-describedby="dlgBody"><form method="dialog">
+  <h2 id="dlgTitle"></h2><div class="dlg-body" id="dlgBody"></div>
+  <div class="field" id="dlgField" hidden><label for="dlgInput" id="dlgLabel"></label><input id="dlgInput" type="text" maxlength="60" autocomplete="off"></div>
+  <div class="actions"><button type="button" class="btn" id="dlgCancel">Abbrechen</button><button type="submit" class="btn primary" id="dlgOk" value="ok">OK</button></div>
+</form></dialog>
+<noscript><p style="padding:1rem">Diese Oberfläche benötigt JavaScript.</p></noscript>
+<script>@@COMMON_JS@@
+@@PAGE_JS@@</script></body></html>

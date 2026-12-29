@@ -1,18 +1,17 @@
-"""Tests der Zeichen-Logik des Karteneditors (JS aus web.py, per Node ausgefuehrt)."""
+"""Tests der Zeichen-Logik des Karteneditors (JS aus rooms.js, per Node ausgefuehrt)."""
 import json
 import re
 import shutil
 import subprocess
 import unittest
-from pathlib import Path
 
-WEB = Path(__file__).resolve().parent.parent / "dreame_local" / "app" / "web.py"
+from ui_source import read
 
 
 def _zd_js() -> str:
-    src = WEB.read_text(encoding="utf-8")
+    src = read("static/js/rooms.js")
     m = re.search(r"/\*ZD-BEGIN\*/.*?/\*ZD-END\*/", src, re.S)
-    assert m, "ZD-Block fehlt in web.py"
+    assert m, "ZD-Block fehlt in rooms.js"
     return m.group(0)
 
 
@@ -149,7 +148,7 @@ class ZoneDrawTest(unittest.TestCase):
 class ZoneCleanDialogTests(unittest.TestCase):
     def test_dialog_uses_existing_helpers(self):
         # settings() gibt es seit 0.11.0 nicht mehr; der Aufruf brach den Klick ab
-        src = (Path(__file__).resolve().parents[1] / "dreame_local" / "app" / "web.py").read_text(encoding="utf-8")
+        src = read("static/js/rooms.js")
         self.assertNotIn("settings()", src)
         handler = src.split("$('zoneClean').onclick", 1)[1].split("\n};", 1)[0]
         self.assertIn("lbl('suction',robotState.suction)", handler)

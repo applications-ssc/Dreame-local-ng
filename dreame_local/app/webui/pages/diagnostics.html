@@ -1,0 +1,52 @@
+<main class="wrap" id="main" tabindex="-1">
+<div class="dhead">
+  <h1>Diagnose &amp; Ereignisse <small id="diagSum"></small></h1>
+  <div class="dtools" role="toolbar" aria-label="Steuerung und Diagnose">
+    <div class="grp" role="group" aria-label="Steuerung">
+      <button type="button" class="btn sm primary" data-cmd="start">@@i:play@@Start</button>
+      <button type="button" class="btn sm" data-cmd="pause">@@i:pause@@Pause</button>
+      <button type="button" class="btn sm" data-cmd="return_to_base">@@i:dock@@Zur Basis</button>
+      <button type="button" class="btn sm" data-cmd="stop">@@i:stop@@Stop</button>
+      <button type="button" class="btn sm" data-cmd="locate">@@i:locate@@Finden</button>
+    </div>
+    <div class="grp" role="group" aria-label="Diagnose">
+      <button type="button" class="btn sm" id="refresh">@@i:refresh@@Aktualisieren</button>
+      <button type="button" class="btn sm" id="mapreq">@@i:map@@Karte anfordern</button>
+      <button type="button" class="btn sm" id="mapcheck">Karte prüfen</button>
+    </div>
+  </div>
+  <div class="alert err" id="diagErr" hidden>@@i:alert@@<div>Diagnose nicht verfügbar.</div></div>
+  <pre id="mapcheckout" hidden></pre>
+  <section aria-labelledby="h-cl"><h2 id="h-cl">Verbundene Clients</h2><ul class="kv" id="dClients"></ul></section>
+</div>
+
+<div class="tabs" role="tablist" aria-label="Diagnosebereiche">
+  <button type="button" role="tab" id="t-props" aria-controls="p-props" aria-selected="true">Eigenschaften</button>
+  <button type="button" role="tab" id="t-events" aria-controls="p-events" aria-selected="false" tabindex="-1">Ereignisse</button>
+  <button type="button" role="tab" id="t-uploads" aria-controls="p-uploads" aria-selected="false" tabindex="-1">Letzte Uploads</button>
+</div>
+
+<section class="tabpanel" role="tabpanel" id="p-props" aria-labelledby="t-props">
+  <div class="pbar"><h2>Eigenschaften (Properties)</h2>
+    <label class="switch"><input type="checkbox" role="switch" id="rawToggle">Unformatiert anzeigen</label></div>
+  <div class="tbl-wrap" id="propWrap"><table class="tbl"><caption class="sr-only">Eigenschaften des Roboters</caption>
+    <thead><tr><th scope="col">Eigenschaft</th><th scope="col">Wert</th></tr></thead><tbody id="propBody"></tbody></table></div>
+  <pre id="log" hidden></pre>
+</section>
+
+<section class="tabpanel" role="tabpanel" id="p-events" aria-labelledby="t-events" hidden>
+  <div class="pbar"><h2>Ereignisse</h2>
+    <div class="field"><label class="switch"><input type="checkbox" role="switch" id="evAuto" checked>Automatisch aktualisieren</label>
+      <label for="evCount">Anzeigen</label>
+      <select id="evCount"><option>25</option><option>50</option><option>100</option><option>250</option></select>
+      <button type="button" class="btn sm quiet" id="evCopyAll" title="Liste kopieren" aria-label="Gesamte Liste kopieren">@@i:copy@@</button></div></div>
+  <ul class="events" id="dEvents" aria-live="off"></ul>
+</section>
+
+<section class="tabpanel" role="tabpanel" id="p-uploads" aria-labelledby="t-uploads" hidden>
+  <h2>Letzte Uploads</h2>
+  <div class="tbl-wrap" id="upWrap"><table class="tbl"><caption class="sr-only">Letzte Uploads</caption>
+    <thead><tr><th scope="col">Pfad</th><th scope="col" class="num">Größe</th><th scope="col">Datum &amp; Uhrzeit</th></tr></thead><tbody id="dUploads"></tbody></table></div>
+  <p class="empty" id="upEmpty" hidden>Keine Uploads vorhanden.</p>
+</section>
+</main>

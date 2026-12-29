@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 APP = Path(__file__).resolve().parent.parent / "dreame_local"
-SRC = (APP / "app" / "web.py").read_text(encoding="utf-8")
+from ui_source import SRC
 
 
 class RoomParamTests(unittest.TestCase):

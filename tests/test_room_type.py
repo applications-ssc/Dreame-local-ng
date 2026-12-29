@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "a
 import mapactions as ma
 import roomattrs
 
-SRC = (Path(__file__).resolve().parents[1] / "dreame_local" / "app" / "web.py").read_text()
+from ui_source import SRC
 B64 = base64.b64encode("Küche".encode()).decode()
 
 
@@ -43,7 +43,7 @@ class RoomTypeTests(unittest.TestCase):
 
     def test_icons_for_every_type_and_label_changes(self):
         for code in roomattrs.SEGMENT_TYPES:
-            self.assertIn('"rt-%d":' % code, SRC)
+            self.assertIn('id="i-rt-%d"' % code, SRC)
         self.assertEqual(roomattrs.SEGMENT_TYPES[6], "Badezimmer / WC")
         self.assertNotIn("'Typ · '", SRC)
         self.assertEqual(dict((k, l) for k, l, _ in roomattrs.CLEANSET_FIELDS)["water"], "Wischfeuchtigkeit")

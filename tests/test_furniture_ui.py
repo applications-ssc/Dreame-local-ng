@@ -1,8 +1,7 @@
 """Moebel: Tiefe liegt in Richtung des Winkels (rotate(a - 90)); Karomuster."""
-from pathlib import Path
 import unittest
 
-SRC = (Path(__file__).resolve().parents[1] / "dreame_local" / "app" / "web.py").read_text()
+from ui_source import SRC
 
 
 class FurnitureUiTests(unittest.TestCase):
