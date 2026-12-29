@@ -10,6 +10,7 @@ import base64
 import json
 import logging
 import os
+import re
 import ssl
 import sys
 import time
@@ -27,6 +28,10 @@ import obstacles
 from device import DEFAULT_ARCHIVE_KEEP, Device, archive_upload, load_identity
 from ha import HaBridge
 from web import Web
+
+# Obergrenze der gesammelten Fahrspur in Zeichen (frueher 30000, damit gingen bei langen Kartierungen
+# die ersten Teile verloren)
+MAP_PATH_MAX = 400000
 
 HERE = Path(__file__).resolve().parent
 OPTIONS = Path(os.environ.get("OPTIONS_FILE", "/data/options.json"))
@@ -400,8 +405,11 @@ async def amain() -> int:
                     tr = linfo.get("tr")
                     if isinstance(tr, str) and tr and not device.map_path.endswith(tr):
                         device.map_path += tr
-                        if len(device.map_path) > 30000:
-                            device.map_path = device.map_path[-30000:]
+                        if len(device.map_path) > MAP_PATH_MAX:
+                            # Am Segmentanfang (absolut: M/W/S) abschneiden; ein relatives L ohne Bezug waere falsch.
+                            tail = device.map_path[-MAP_PATH_MAX:]
+                            cut = re.search(r"[MWS]", tail)
+                            device.map_path = tail[cut.start():] if cut else tail
                         try:
                             (data_dir / "map_path.txt").write_text(device.map_path)
                         except OSError:

@@ -395,6 +395,45 @@ def path_fit(raw_path: str, pixels: bytes, width: int, height: int, origin, grid
     return out
 
 
+def path_shift(raw_path: str, pixels: bytes, width: int, height: int, origin, grid: int,
+               swap_xy: bool = True, flip_x: bool = True, reach: int = 24, sample: int = 600) -> list:
+    """Diagnose: beste Verschiebung (dx, dy in Bildpixeln) der Spur gegenueber der Karte.
+
+    Ausrichtung wie ``path_points`` (``swap_xy``, ``flip_x``, Zeilen von oben). Zaehlt je Verschiebung die
+    Spurpunkte auf begehbaren Pixeln; liefert die besten fuenf. Nur zum Auswerten.
+    """
+    import re
+    grid = grid or 50
+    cur = (0, 0)
+    pts: list = []
+    for mt in re.finditer(r"([MWSLl])(-?\d+),(-?\d+)", raw_path or ""):
+        x, y = int(mt.group(2)), int(mt.group(3))
+        cur = (cur[0] + x, cur[1] + y) if mt.group(1) == "L" else (x, y)
+        pts.append(cur)
+    if not pts or width <= 0 or height <= 0:
+        return []
+    step = max(1, len(pts) // sample)
+    pts = pts[::step]
+    walkable = bytearray(256)
+    for v in list(range(1, 64)) + list(range(101, 200)) + [249, 250, 251, 254]:
+        walkable[v] = 1
+    base = []
+    for x, y in pts:
+        px, py = _pt(y, x, origin, grid, height) if swap_xy else _pt(x, y, origin, grid, height)
+        base.append((int(width - 1 - px if flip_x else px), int(py)))
+    out = []
+    for dy in range(-reach, reach + 1):
+        for dx in range(-reach, reach + 1):
+            hits = 0
+            for c, r in base:
+                c2, r2 = c + dx, r + dy
+                if 0 <= c2 < width and 0 <= r2 < height:
+                    hits += walkable[pixels[(height - 1 - r2) * width + c2]]
+            out.append({"dx": dx, "dy": dy, "floor_ratio": round(hits / len(base), 3)})
+    out.sort(key=lambda e: e["floor_ratio"], reverse=True)
+    return out[:5]
+
+
 def path_points(raw_path: str, origin, grid: int, height: int, limit: int = 4000, swap_xy: bool = False,
                 width: int = 0, flip_x: bool = False) -> list:
     """Pfadtext des Roboters (M/W/S absolut, L relativ) -> Bildpixel-Punkte (y von oben).
@@ -413,4 +452,11 @@ def path_points(raw_path: str, origin, grid: int, height: int, limit: int = 4000
         cur = (cur[0] + x, cur[1] + y) if mt.group(1) == "L" else (x, y)
         px, py = _pt(cur[1], cur[0], origin, grid, height) if swap_xy else _pt(cur[0], cur[1], origin, grid, height)
         pts.append([width - 1 - px if flip_x and width else px, py])
-    return pts[-limit:]
+    if len(pts) > limit:
+        # gleichmaessig ausduennen statt den Anfang abzuschneiden; letzter Punkt bleibt erhalten
+        step = -(-len(pts) // limit)
+        last = pts[-1]
+        pts = pts[::step]
+        if pts[-1] != last:
+            pts.append(last)
+    return pts

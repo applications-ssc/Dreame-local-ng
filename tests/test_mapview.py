@@ -9,7 +9,7 @@ import unittest
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "app"))
-from mapview import ROOM_PALETTE, from_frame_map, path_fit, path_points, render_png, room_bboxes, to_frame_map
+from mapview import ROOM_PALETTE, from_frame_map, path_fit, path_points, path_shift, render_png, room_bboxes, to_frame_map
 
 
 def ref_bboxes(img, width, height):
@@ -176,6 +176,25 @@ class LivePathMirrorTest(unittest.TestCase):
 
     def test_flip_x_needs_width(self):
         self.assertEqual(path_points("M100,200", (0, 0), 50, 100, flip_x=True), path_points("M100,200", (0, 0), 50, 100))
+
+class PathThinningAndShiftTest(unittest.TestCase):
+    def test_thinning_keeps_start_and_end(self):
+        raw = "".join(f"M{i * 50},0" for i in range(100))
+        pts = path_points(raw, (0, 0), 50, 10, limit=10)
+        self.assertLessEqual(len(pts), 11)
+        self.assertEqual(pts[0][0], 0.0)
+        self.assertEqual(pts[-1][0], 99.0)
+
+    def test_shift_finds_offset(self):
+        w, h = 20, 10
+        pix = bytearray(w * h)
+        for r in range(h):
+            for c in range(5, 9):
+                pix[(h - 1 - r) * w + c] = 1  # Boden in den Spalten 5..8
+        raw = "M0,100 M0,150 M0,200 M0,250"  # ohne Tausch: Spalte 0
+        best = path_shift(raw, bytes(pix), w, h, (0, 0), 50, swap_xy=False, flip_x=False, reach=8)[0]
+        self.assertEqual(best["floor_ratio"], 1.0)
+        self.assertTrue(5 <= best["dx"] <= 8)
 
 
 if __name__ == "__main__":

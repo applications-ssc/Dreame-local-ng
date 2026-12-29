@@ -23,7 +23,7 @@ import obstacles
 import mapactions
 import roomattrs
 import shortcuts
-from mapview import floor_kinds, from_frame_map, map_markers, path_fit, path_points, render_png, robot_marker, room_bboxes
+from mapview import floor_kinds, from_frame_map, map_markers, path_fit, path_points, path_shift, render_png, robot_marker, room_bboxes
 
 log = logging.getLogger("web")
 
@@ -3299,9 +3299,15 @@ class Web:
         fit = await asyncio.to_thread(
             path_fit, raw_path, m["raw"][27:27 + m["width"] * m["height"]], m["width"], m["height"],
             m["origin"], m["grid"] or 50)
-        return web.json_response({
+        result = {
             "ok": True, "view": view, "map_id": m["map_id"], "width": m["width"], "height": m["height"],
-            "origin": m["origin"], "grid": m["grid"], "fit": fit})
+            "origin": m["origin"], "grid": m["grid"], "path_chars": len(raw_path), "fit": fit}
+        if request.query.get("shift"):
+            # Verschiebung der Spur (Bildpixel) fuer die Ausrichtung der Live-Ansicht: Tausch und Spiegelung der Spalte
+            result["shift"] = await asyncio.to_thread(
+                path_shift, raw_path, m["raw"][27:27 + m["width"] * m["height"]], m["width"], m["height"],
+                m["origin"], m["grid"] or 50, view == "live", view == "live")
+        return web.json_response(result)
 
     async def robot_data(self, request: web.Request) -> web.Response:
         """Leichtgewichtig fuer schnelles Nachfuehren der Roboterposition waehrend der Reinigung."""
