@@ -57,8 +57,10 @@ async def api_log_middleware(request: web.Request, handler):
         pass
     response = await handler(request)
     try:
+        masked = events.payload(body)  # ohne Passwort/Token, auch in der Datei
         events.add("api", method=request.method, path=request.path, query=events.payload(request.query_string),
-                   body=events.payload(body), status=response.status)
+                   body=masked, status=response.status)
+        text = masked if isinstance(masked, str) else json.dumps(masked, ensure_ascii=False) if masked else ""
         logfile = request.app["logfile"]
         with open(logfile, "a") as f:
             f.write(
@@ -67,7 +69,7 @@ async def api_log_middleware(request: web.Request, handler):
                         "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
                         "method": request.method,
                         "path": request.path,
-                        "body": body[:800],
+                        "body": text[:800],
                         "status": response.status,
                     },
                     ensure_ascii=False,
