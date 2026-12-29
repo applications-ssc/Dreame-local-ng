@@ -2871,6 +2871,17 @@ class Web:
                 raw_b64 += "="
             raw = base64.b64decode(raw_b64, validate=False)
             result["decoded_len"] = len(raw)
+            # Grenzen der gesammelten Fahrspur in mm (gleiche Koordinaten wie der Kartenkopf)
+            pts = [(int(m.group(2)), int(m.group(3)), m.group(1)) for m in re.finditer(
+                r"([MWSLl])(-?\d+),(-?\d+)", getattr(self.dev, "map_path", "") or "")]
+            cur = (0, 0)
+            xs, ys = [], []
+            for kind, x, y in ((m[2], m[0], m[1]) for m in pts):
+                cur = (cur[0] + x, cur[1] + y) if kind == "L" else (x, y)
+                xs.append(cur[0]); ys.append(cur[1])
+            if xs:
+                result["path_mm"] = {"n": len(xs), "x": [min(xs), max(xs)], "y": [min(ys), max(ys)],
+                                     "first": [xs[0], ys[0]], "last": [xs[-1], ys[-1]]}
             result["magic"] = raw[:4].hex()
             try:
                 plain = zlib.decompress(raw)
@@ -2887,6 +2898,13 @@ class Web:
                 height = int.from_bytes(plain[21:23], "little")
                 result["width"] = width
                 result["height"] = height
+                # Kopf-Geometrie zur Fehlersuche (Position, Ladestation, Raster, Ursprung; mm/Grad)
+                result["header"] = {
+                    k: int.from_bytes(plain[o:o + 2], "little", signed=True)
+                    for k, o in (("robot_x", 5), ("robot_y", 7), ("robot_a", 9),
+                                 ("charger_x", 11), ("charger_y", 13), ("charger_a", 15),
+                                 ("grid", 17), ("left", 23), ("top", 25))
+                }
                 image_size = 27 + width * height
                 result["image_size"] = image_size
                 if len(plain) >= image_size:
@@ -2898,6 +2916,11 @@ class Web:
                         for key in ("curid", "completeFlag", "ris", "fsm", "multi_map_cnt"):
                             if key in meta:
                                 result[f"json_{key}"] = meta[key]
+                        # Kleine Skalare des JSON-Teils (Drehung, Winkel, Flags); Listen und Objekte bleiben aussen vor.
+                        result["json_scalars"] = {
+                            k: v for k, v in meta.items()
+                            if isinstance(v, (int, float, bool)) or (isinstance(v, str) and len(v) <= 40 and k != "tr")
+                        }
                     except Exception as exc:
                         result["json_error"] = str(exc)
                 result["ok"] = True
@@ -3491,7 +3514,12 @@ class Web:
                 result = await self.dev.raw_action(6, 1, [{"piid": 2, "value": frame}])
                 events.add("map_request", result=result)
                 return web.json_response({"ok": True, "result": result})
+            if action == "clear_path":
+                # Nur lokal: verwirft die gesammelte Fahrspur der Cloud, sendet nichts an den Roboter.
+                self.dev.clear_map_path()
+                return web.json_response({"ok": True, "sent": False})
             if action == "fast_map":
+                self.dev.clear_map_path()
                 # START_CUSTOM mit Status 21 = Schnellkartierung
                 result = await self.dev.raw_action(4, 1, [{"piid": 1, "value": 21}])
                 events.add("fast_map", result=result)
@@ -3676,6 +3704,22 @@ class Web:
             log.warning("Raum-Aktion fehlgeschlagen: %s", exc)
             return web.json_response({"ok": False, "error": str(exc)})
 
+    @staticmethod
+    def _starts_mapping(method, params) -> bool:
+        """START_CUSTOM (siid 4 / aiid 1) mit Modus 2 (Clean & Map) oder 21 (Schnellkartierung).
+
+        Eine neue Kartierung beginnt mit einem neuen Koordinatensystem des Roboters; die alte
+        Spur passt dann nicht mehr zur Karte und wird verworfen.
+        """
+        if str(method) != "action" or not isinstance(params, dict):
+            return False
+        if str(params.get("siid")) != "4" or str(params.get("aiid")) != "1":
+            return False
+        for item in params.get("in") or []:
+            if isinstance(item, dict) and str(item.get("piid")) == "1" and str(item.get("value")) in ("2", "21"):
+                return True
+        return False
+
     async def command(self, request: web.Request) -> web.Response:
         body: dict[str, Any] = await request.json()
         try:
@@ -3683,7 +3727,10 @@ class Web:
                 action = str(body["action"])
                 res = await self.dev.action("charge" if action == "return_to_base" else action)
             elif "method" in body:
-                res = await self.dev.send(str(body["method"]), body.get("params"))
+                params = body.get("params")
+                if self._starts_mapping(body["method"], params):
+                    self.dev.clear_map_path()
+                res = await self.dev.send(str(body["method"]), params)
             elif "set" in body:
                 prop = str(body["set"])
                 value = body.get("value")
