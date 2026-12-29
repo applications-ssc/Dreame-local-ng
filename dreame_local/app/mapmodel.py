@@ -16,7 +16,8 @@ from fsutil import write_atomic
 import mapactions
 import mapblob
 from mapstore import MapStore
-from mapview import floor_kinds, from_frame_map, map_markers, path_points, render_png, robot_marker, room_bboxes
+from mapview import (floor_kinds, from_frame_map, map_markers, path_fit, path_points, render_png, robot_marker,
+                     room_bboxes)
 import obstacles
 import roomattrs
 
@@ -390,6 +391,16 @@ class MapModel:
             return NO_MAP
         robot, path = self._robot_and_path(m)
         return {"ok": True, "map_id": m["map_id"], "robot": robot, "path": path}
+
+    def path_fit_view(self, view: str | None) -> dict[str, Any]:
+        """Diagnose: Trefferquote der gesammelten Fahrspur auf der Karte je Ausrichtung (nur lesend)."""
+        view = "saved" if view == "saved" else "live"
+        m = self.load(view)
+        if not m:
+            return NO_MAP
+        w, h = m["width"], m["height"]
+        fit = path_fit(self.dev.map_path, m["raw"][27:27 + w * h], w, h, m["origin"], m["grid"])
+        return {"ok": True, "view": view, **{k: m[k] for k in ("map_id", "width", "height", "origin", "grid")}, "fit": fit}
 
     def room_names_view(self) -> list[dict[str, Any]]:
         m = self.load()

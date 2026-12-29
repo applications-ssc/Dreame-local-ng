@@ -283,6 +283,14 @@ class CleansetEditTests(Base):
         self.assertEqual(self.web.maps.robot_view("saved")["path"], [[2.0, 1.0]])
         self.assertEqual(self.web.maps.robot_view("live")["path"], [[1.0, 0.0]])
 
+    def test_path_fit_view(self):
+        self.assertFalse(self.web.maps.path_fit_view("live")["ok"])
+        write_list(self.root, [24], curr=24)
+        self.dev.map_path = "S10,10L50,0"
+        out = self.web.maps.path_fit_view("saved")
+        self.assertEqual((out["ok"], out["view"], out["map_id"], out["width"], len(out["fit"])), (True, "saved", 24, 4, 8))
+        self.assertEqual(out["fit"][0]["floor_ratio"], 1.0)
+
     def test_new_frame_takes_over(self):
         self.change({"1": {"suction": 3}})
         self.change({"2": {"times": 2}})

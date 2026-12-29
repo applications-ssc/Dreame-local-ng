@@ -79,6 +79,7 @@ class Web:
                 web.get("/api/backup_image", self.backup_image),
                 web.get("/api/rooms", self.rooms_data),
                 web.get("/api/robot", self.robot_data),
+                web.get("/api/pathfit", self.pathfit),
                 web.get("/api/map.png", self.map_png),
                 web.get("/api/error_image/{code:\\d+}", self.error_image),
                 web.post("/api/rooms/action", self.room_action),
@@ -164,6 +165,9 @@ class Web:
 
     async def robot_data(self, request: web.Request) -> web.Response:
         return web.json_response(await asyncio.to_thread(self.maps.robot_view, request.query.get("view")))
+
+    async def pathfit(self, request: web.Request) -> web.Response:
+        return web.json_response(await asyncio.to_thread(self.maps.path_fit_view, request.query.get("view")))
 
     async def map_png(self, request: web.Request) -> web.Response:
         q = request.query

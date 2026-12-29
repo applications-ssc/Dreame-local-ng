@@ -388,6 +388,38 @@ def path_coords(raw_path: str) -> list[tuple[int, int]]:
     return pts
 
 
+_WALKABLE = bytes(1 if 0 < v < 64 or 100 < v < 200 or v in (249, 250, 251, 254) else 0 for v in range(256))
+
+
+def path_fit(raw_path: str, pixels: bytes, width: int, height: int, origin, grid: int) -> list[dict]:
+    """Diagnose: wie viele Spurpunkte landen je Ausrichtung auf begehbaren Pixeln der Karte?
+
+    ``pixels`` im Format der gespeicherten Karte (Raum 1..63 oder 101..199, 249 Boden), Zeile 0 unten
+    wie im Frame. Geprueft werden alle 8 Kombinationen aus x/y-Tausch der Spur und Spiegelung
+    gegenueber der angezeigten Karte (``flip_x`` links/rechts, ``flip_y`` oben/unten). Nur zum
+    Auswerten, ohne Einfluss auf die Anzeige. Ergebnis nach Trefferquote absteigend.
+    """
+    pts = path_coords(raw_path)
+    if not pts or width <= 0 or height <= 0:
+        return []
+    grid = grid or 50
+    out = []
+    for swap in (False, True):
+        cells = [(((y if swap else x) - origin[0]) // grid, ((x if swap else y) - origin[1]) // grid) for x, y in pts]
+        for flip_x in (False, True):
+            for flip_y in (False, True):
+                inside = hits = 0
+                for col, row in cells:
+                    col = width - 1 - col if flip_x else col
+                    row = height - 1 - row if flip_y else row
+                    if 0 <= col < width and 0 <= row < height:
+                        inside += 1
+                        hits += _WALKABLE[pixels[row * width + col]]
+                out.append({"swap_xy": swap, "flip_x": flip_x, "flip_y": flip_y, "points": len(pts),
+                            "inside": inside, "on_floor": hits, "floor_ratio": round(hits / len(pts), 3)})
+    return sorted(out, key=lambda e: e["floor_ratio"], reverse=True)
+
+
 def path_points(raw_path: str, origin, grid: int, height: int, limit: int = 4000, swap_xy: bool = False) -> list:
     """Pfadtext des Roboters (M/W/S absolut, L relativ) -> Bildpixel-Punkte (y von oben).
 

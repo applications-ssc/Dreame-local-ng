@@ -1,5 +1,6 @@
 """mapview: gleiche Ergebnisse wie die frueheren Pixel-Schleifen, nur schnell."""
 import binascii
+import math
 from pathlib import Path
 import random
 import struct
@@ -9,7 +10,12 @@ import unittest
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "app"))
-from mapview import ROOM_PALETTE, from_frame_map, path_points, render_png, room_bboxes, to_frame_map
+from mapview import ROOM_PALETTE, from_frame_map, path_fit, path_points, render_png, room_bboxes, to_frame_map
+
+
+def ref_rows(img, width, height):
+    """Zeilen in Anzeigereihenfolge (oben zuerst), wie render_png sie schreibt."""
+    return [img[(height - 1 - y) * width:(height - y) * width] for y in range(height)]
 
 
 def ref_bboxes(img, width, height):
@@ -145,6 +151,37 @@ class LivePathSwapTest(unittest.TestCase):
     def test_swap_is_transpose_with_relative_segments(self):
         a = path_points("M100,200 L10,20", (0, 0), 50, 100, swap_xy=True)
         self.assertEqual(a, [[4.0, 99 - 2.0], [4.4, 99 - 2.2]])
+
+class PathFitTest(unittest.TestCase):
+    W, H = 8, 4
+    # Zeile 0 ist unten: Boden in den Spalten 0-3 der beiden unteren Zeilen
+    PIXELS = bytes([1, 1, 1, 1, 0, 0, 0, 0] * 2 + [0] * 16)
+
+    def fit(self, raw):
+        return {(e["swap_xy"], e["flip_x"], e["flip_y"]): e
+                for e in path_fit(raw, self.PIXELS, self.W, self.H, (0, 0), 50)}
+
+    def test_unflipped_means_as_displayed(self):
+        # Dieselben Punkte, die path_points in die Anzeige zeichnet, muessen im PNG auf Raumfarbe liegen.
+        raw = "M10,10 L50,0 L50,50"
+        fit = self.fit(raw)
+        self.assertEqual(fit[False, False, False]["on_floor"], 3)
+        self.assertEqual(fit[False, True, False]["on_floor"], 0)
+        self.assertEqual(fit[False, False, True]["on_floor"], 0)
+        rows = [bytes(r) for r in ref_rows(self.PIXELS, self.W, self.H)]
+        for x, y in path_points(raw, (0, 0), 50, self.H):
+            self.assertEqual(rows[math.ceil(y)][int(x)], 1)
+
+    def test_best_orientation_comes_first(self):
+        fit = path_fit("M310,10 M360,60", self.PIXELS, self.W, self.H, (0, 0), 50)
+        self.assertEqual((fit[0]["swap_xy"], fit[0]["flip_x"], fit[0]["flip_y"], fit[0]["floor_ratio"]), (False, True, False, 1.0))
+
+    def test_points_outside_do_not_count(self):
+        e = self.fit("M-10,10 M10,-10 M10,10")[False, False, False]
+        self.assertEqual((e["points"], e["inside"], e["on_floor"]), (3, 1, 1))
+
+    def test_empty_path(self):
+        self.assertEqual(path_fit("", bytes(4), 2, 2, (0, 0), 50), [])
 
 
 if __name__ == "__main__":
