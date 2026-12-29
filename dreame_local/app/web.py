@@ -21,6 +21,7 @@ import obstacles
 import mapactions
 import roomattrs
 import shortcuts
+from fsutil import write_atomic
 from mapview import floor_kinds, map_markers, path_points, render_png, robot_marker, room_bboxes
 
 log = logging.getLogger("web")
@@ -248,7 +249,16 @@ BASE_CSS = BASE_CSS.replace("@@DARK@@", _DARK_VARS)
 
 COMMON_JS = r"""
 const $=id=>document.getElementById(id);
-async function j(url,opt){const r=await fetch(url,opt);const t=await r.text();try{return JSON.parse(t)}catch(e){throw new Error(r.ok?t.slice(0,200):'HTTP '+r.status)}}
+// Mit Zeitlimit, sonst bleibt poll() bei einer haengenden Anfrage fuer immer stehen. Befehle warten
+// serverseitig bis zu 30 s auf den Roboter, deshalb dort mehr Zeit.
+async function j(url,opt){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),opt&&opt.method==='POST'?60000:15000);
+  let r,s;
+  try{r=await fetch(url,{...opt,signal:c.signal});s=await r.text()}
+  catch(e){throw c.signal.aborted?new Error('Zeitüberschreitung, der Server antwortet nicht'):e}
+  finally{clearTimeout(t)}
+  try{return JSON.parse(s)}catch(e){throw new Error(r.ok?s.slice(0,200):'HTTP '+r.status)}
+}
 const setText=(el,t)=>{if(el.textContent!==t)el.textContent=t};
 // Nur schreiben, wenn sich etwas aendert: kein DOM-Rauschen bei jedem Poll.
 const put=(el,k,v)=>{if(el[k]!==v)el[k]=v};
@@ -2470,7 +2480,7 @@ _BACKUPS_JS = r"""
 (async function(){
   const list=document.getElementById('list');
   let items=[];
-  try{items=await (await fetch('api/backups')).json()}catch(e){list.textContent='Sicherungen nicht verfügbar.';return}
+  try{items=await j('api/backups')}catch(e){list.textContent='Sicherungen nicht verfügbar.';return}
   if(!items.length){list.textContent='Keine Sicherungen im Archiv gefunden.';return}
   list.textContent='';
   items.forEach(function(b){
@@ -2948,7 +2958,7 @@ class Web:
         names = self._room_names()
         names[str(room_id)] = name
         try:
-            (self.data_dir / "room_names.json").write_text(json.dumps(names, ensure_ascii=False))
+            write_atomic(self.data_dir / "room_names.json", json.dumps(names, ensure_ascii=False))
         except OSError:
             pass
 
@@ -3215,7 +3225,7 @@ class Web:
     def _sc_save_snapshot(self, items: list[dict]) -> None:
         """Kopie fuer die Anzeige ohne Roboter; die Wahrheit bleibt der Roboter."""
         try:
-            self._sc_snapshot_path().write_text(json.dumps(items, ensure_ascii=False))
+            write_atomic(self._sc_snapshot_path(), json.dumps(items, ensure_ascii=False))
         except OSError as exc:
             log.warning("Raumlisten-Kopie nicht gespeichert: %s", exc)
 

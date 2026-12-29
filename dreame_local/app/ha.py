@@ -55,11 +55,14 @@ class HaBridge:
 
     def stop(self) -> None:
         if self.client:
-            self.client.loop_stop()
             try:
+                # Nach einem sauberen DISCONNECT sendet der HA-Broker das Testament nicht.
+                if self.client.is_connected():
+                    self.client.publish(f"{self.base}/availability", "offline", retain=True).wait_for_publish(1)
                 self.client.disconnect()
             except Exception:
-                pass
+                log.debug("MQTT-Abmeldung fehlgeschlagen", exc_info=True)
+            self.client.loop_stop()
 
     # --------------------------------------------------------------- callbacks
     def _on_connect(self, client, userdata, flags, rc, props=None):

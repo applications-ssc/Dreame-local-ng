@@ -69,5 +69,18 @@ class UnknownDidTests(HaDiscoveryBase):
         self.assertFalse([t for t in topics if "unknown" in t])
 
 
+class StopTests(HaDiscoveryBase):
+    def test_reports_offline_before_disconnect(self):
+        br = self.bridge()
+        br.start()
+        client = self.client_cls.return_value
+        client.reset_mock()
+        br.stop()
+        names = [c[0] for c in client.mock_calls]
+        self.assertEqual(client.publish.call_args.args, ("dreame_local/123/availability", "offline"))
+        self.assertLess(names.index("publish"), names.index("disconnect"))
+        client.loop_stop.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()

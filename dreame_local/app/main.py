@@ -10,6 +10,7 @@ import base64
 import json
 import logging
 import os
+import signal
 import ssl
 import sys
 import time
@@ -23,6 +24,7 @@ from api import DreameApi
 import events
 from broker import MqttBroker
 import obstacles
+from fsutil import write_atomic
 from device import DEFAULT_ARCHIVE_KEEP, Device, archive_upload, load_identity
 from ha import HaBridge
 from web import Web
@@ -214,6 +216,36 @@ async def upload_server(
     await _selftest()
 
 
+async def _supervise(tasks: list[asyncio.Task], log: logging.Logger) -> int:
+    """Wartet auf SIGTERM/SIGINT (Exitcode 0) oder den ersten Ausfall eines Dienstes (1).
+
+    Ohne eigenen Handler ignoriert Python als Prozess 1 im Container SIGTERM.
+    """
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            loop.add_signal_handler(sig, stop.set)
+        except NotImplementedError:  # Windows
+            pass
+    stopping = asyncio.create_task(stop.wait(), name="stop")
+    pending = {stopping, *tasks}
+    while not stopping.done():
+        done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+        failed = False
+        for task in done - {stopping}:
+            exc = task.exception()
+            if exc:
+                log.critical("Dienst '%s' ausgefallen, beende: %s", task.get_name(), exc,
+                             exc_info=None if isinstance(exc, OSError) else exc)
+                failed = True
+        if failed:
+            stopping.cancel()
+            return 1
+    log.info("Signal empfangen, beende")
+    return 0
+
+
 async def amain() -> int:
     opts = load_options()
     level = getattr(logging, str(opts.get("log_level", "info")).upper(), logging.INFO)
@@ -381,7 +413,7 @@ async def amain() -> int:
                         if len(device.map_path) > 30000:
                             device.map_path = device.map_path[-30000:]
                         try:
-                            (data_dir / "map_path.txt").write_text(device.map_path)
+                            write_atomic(data_dir / "map_path.txt", device.map_path)
                         except OSError:
                             pass
                 except Exception:
@@ -508,13 +540,14 @@ async def amain() -> int:
         did == "unknown",
     )
     try:
-        await asyncio.gather(*tasks, return_exceptions=True)
-    except asyncio.CancelledError:  # pragma: no cover
-        pass
+        return await _supervise(tasks, log)
     finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         if ha:
             ha.stop()
-    return 0
+        log.info("Beendet")
 
 
 if __name__ == "__main__":
