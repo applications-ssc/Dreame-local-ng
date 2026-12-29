@@ -1,4 +1,11 @@
-let last={},diagData=null,diagSig='',propSig='';
+import {checkMap,getDiagnostics} from './lib/api.js';
+import {evBody,groupEvents,groupLines} from './lib/events.js';
+import {lbl} from './lib/labels.js';
+import {robot} from './lib/state.js';
+import {pollState} from './shell.js';
+import {$,ICON,initTabs,poll,sendCmd,toast} from './ui.js';
+
+let diagData=null,diagSig='',propSig='';
 const PROP_DE={STATE:'Status',ERROR:'Fehlercode',BATTERY_LEVEL:'Akkustand',CHARGING_STATUS:'Ladestatus',STATUS:'Betriebsstatus',CLEANING_TIME:'Reinigungszeit',
   CLEANED_AREA:'Gereinigte Fläche',SUCTION_LEVEL:'Saugstärke',WATER_VOLUME:'Wischfeuchtigkeit',WETNESS_LEVEL:'Feuchtigkeitsstufe',CLEANING_MODE:'Reinigungsmodus',
   TASK_STATUS:'Auftragsstatus',CHILD_LOCK:'Kindersicherung',CARPET_BOOST:'Teppichverstärkung',CARPET_SENSITIVITY:'Teppich-Empfindlichkeit',
@@ -19,7 +26,7 @@ function propVal(k,v,s){
   return t}
 const cell=(tag,text,cls,scope)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;if(scope)e.scope=scope;return e};
 function valText(v){return v==null||v===''?'–':typeof v==='object'?JSON.stringify(v):String(v)}
-function applyState(s,failed){
+function applyState(s){
   if(!s)return;
   $('ver').textContent=s.version?'v'+s.version:'';
   const props=s.props||{},sig=JSON.stringify(props);
@@ -28,42 +35,11 @@ function applyState(s,failed){
     const tr=document.createElement('tr');tr.append(cell('th',nice(k),'','row'),cell('td',propVal(k,v,s)));return tr}));
   $('log').textContent=JSON.stringify(props,null,1);
 }
-async function tick(){
-  try{const s=await j('api/state?t='+Date.now());if(s.state===undefined)throw new Error('ungültige Antwort');last=s;applyState(s,false)}
-  catch(e){applyState(last.state!==undefined?last:null,true)}
-}
 function fillList(ul,items){ul.replaceChildren(...items)}
 function li(text,cls){const e=document.createElement('li');e.textContent=text;if(cls)e.className=cls;return e}
 function sizeText(n){return n>=1048576?(n/1048576).toFixed(1)+' MB':(n/1024).toFixed(1)+' KB'}
 const WHEN=new Intl.DateTimeFormat('de-DE',{dateStyle:'short',timeStyle:'medium'});
-// Zeichenketten, die gueltiges JSON (Objekt/Array) enthalten, rekursiv als Objekt darstellen (nur Anzeige).
-function deepParse(v,d){
-  d=d||0;
-  if(d>8)return v;
-  if(typeof v==='string'){
-    const t=v.trim(),c=t.charAt(0);
-    if((c==='{'||c==='[')&&/[}\]]$/.test(t)){try{return deepParse(JSON.parse(t),d+1)}catch(e){}}
-    return v;
-  }
-  if(Array.isArray(v))return v.map(x=>deepParse(x,d+1));
-  if(v&&typeof v==='object'){const o={};for(const k in v)o[k]=deepParse(v[k],d+1);return o}
-  return v;
-}
-function evBody(rest){return JSON.stringify(deepParse(rest))}
-function evLine(e){const {ts,kind,...rest}=e;return ts+' '+kind+' '+evBody(rest)}
-// command_result unter das zugehoerige command (gleiche id) gruppieren; ohne passendes command in der Anzeige bleibt es eigenstaendig.
-function groupEvents(ev){
-  const cmds=new Map();
-  for(const e of ev)if(e.kind==='command'&&e.id!=null&&!cmds.has(e.id))cmds.set(e.id,{e,res:[]});
-  const out=[];
-  for(const e of ev){
-    if(e.kind==='command_result'&&cmds.has(e.id)){cmds.get(e.id).res.push(e);continue}
-    out.push(e.kind==='command'&&cmds.has(e.id)&&cmds.get(e.id).e===e?cmds.get(e.id):{e,res:[]});
-  }
-  for(const g of out)g.res.reverse();
-  return out;
-}
-const groupLines=g=>[evLine(g.e),...g.res.map(r=>'  └> '+evLine(r))].join('\n');
+
 async function copyText(text,label){
   let ok=false;
   try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);ok=true}}catch(e){}
@@ -101,7 +77,7 @@ function renderEvents(){
 async function diag(force){
   if(force!==true&&!$('evAuto').checked)return;
   try{
-    const d=await j('api/diagnostics');
+    const d=await getDiagnostics();
     $('diagErr').hidden=true;
     const sig=JSON.stringify(d);
     if(sig===diagSig)return;diagSig=sig;diagData=d;
@@ -123,21 +99,23 @@ try{if(localStorage.getItem('dl-evauto')==='0')$('evAuto').checked=false}catch(e
 $('evAuto').onchange=()=>{try{localStorage.setItem('dl-evauto',$('evAuto').checked?'1':'0')}catch(e){}if($('evAuto').checked)diag(true)};
 $('evCopyAll').onclick=()=>{const ev=shownEvents();if(!ev.length){toast('Keine Ereignisse zum Kopieren',null,'err');return}copyText(groupEvents(ev).map(groupLines).join('\n'),'Liste')};
 $('evCount').onchange=()=>{try{localStorage.setItem('dl-evcount',$('evCount').value)}catch(e){}renderEvents()};
-const send=(body,label,btn)=>sendCmd(body,label,btn,()=>{tick();diag()});
+const send=(body,label,btn)=>sendCmd(body,label,btn,()=>{robot.refresh();diag()});
 document.querySelectorAll('button[data-cmd]').forEach(b=>b.onclick=()=>send({action:b.dataset.cmd},b.textContent.trim(),b));
 $('mapreq').onclick=async()=>{
   const btn=$('mapreq');btn.disabled=true;
   try{
-    const s=last.did!==undefined?last:await j('api/state');
+    if(!robot.data)await robot.refresh();
+    if(!robot.data)throw new Error('Add-on nicht erreichbar');
     const frame=JSON.stringify({req_type:1,frame_type:'I',force_type:1,time:Date.now()});
-    await send({method:'action',params:{did:String(s.did),siid:6,aiid:1,in:[{piid:2,value:frame}]}},'Karte anfordern');
+    await send({method:'action',params:{did:String(robot.data.did),siid:6,aiid:1,in:[{piid:2,value:frame}]}},'Karte anfordern');
   }catch(e){toast('Karte anfordern fehlgeschlagen.',e.message,'err')}
   btn.disabled=false;setTimeout(diag,1000);
 };
 $('mapcheck').onclick=async()=>{
   const out=$('mapcheckout');out.hidden=false;out.textContent='Prüfe …';
-  try{const r=await j('api/mapcheck');out.textContent=(r.ok?'Kartenblob gültig.\n':'Kartenblob nicht gültig: '+(r.error||'unbekannt')+'\n')+JSON.stringify(r,null,2)}
+  try{const r=await checkMap();out.textContent=(r.ok?'Kartenblob gültig.\n':'Kartenblob nicht gültig: '+(r.error||'unbekannt')+'\n')+JSON.stringify(r,null,2)}
   catch(e){out.textContent='Kartenprüfung fehlgeschlagen: '+e.message}
 };
-$('refresh').onclick=()=>{tick();diag(true)};
-poll(tick,3000);poll(diag,5000);
+$('refresh').onclick=()=>{robot.refresh();diag(true)};
+robot.subscribe(applyState);
+pollState(3000);poll(diag,5000);

@@ -2,7 +2,8 @@
 import re
 import unittest
 
-from ui_source import SRC, read
+from ui_source import SCRIPTS, SRC, read
+import webui
 
 # ids, auf die Bedienung, Tests und Doku zugreifen: duerfen beim Umbau nicht verschwinden
 HOME_IDS = ["suction", "water", "mode"]
@@ -13,12 +14,34 @@ ROOMS_IDS = ["mapimg", "overlay", "roomlist", "merge", "clean", "reload", "reque
 
 
 class UiStructureTests(unittest.TestCase):
+    def test_imports_match_exports(self):
+        # Ohne Build-Schritt faellt ein falscher Name sonst erst im Browser auf.
+        exports = {p: set(re.findall(r"^export (?:async )?(?:const|let|function) ([\w$]+)", p.read_text(encoding="utf-8"), re.M))
+                   for p in SCRIPTS}
+        for path in SCRIPTS:
+            for names, ref in re.findall(r"^import {([^}]+)} from '([^']+)';", path.read_text(encoding="utf-8"), re.M):
+                target = (path.parent / ref).resolve()
+                self.assertIn(target, exports, (path.name, ref))
+                self.assertEqual({n.strip() for n in names.split(",")} - exports[target], set(), (path.name, ref))
+
+    def test_server_access_only_through_api_module(self):
+        users = [p.name for p in SCRIPTS if re.search(r"\bfetch\(|['\"`]api/", p.read_text(encoding="utf-8"))]
+        self.assertEqual(users, ["api.js"])
+
+    def test_dark_values_are_the_same_in_both_rules(self):
+        # Einmal fuer das Betriebssystem, einmal fuer die eigene Wahl.
+        blocks = re.findall(r"(?::root:not\(\[data-theme=light\]\)|:root\[data-theme=dark\])\{([^}]+)\}", read("static/css/base.css"))
+        self.assertEqual(len(blocks), 2)
+        self.assertEqual(blocks[0], blocks[1])
+
     def test_conn_indicator_single_source(self):
-        # Der Online-Indikator wird nur vom gemeinsamen Poller in COMMON_JS gespeist,
-        # nicht von Seiten-Skripten (sonst zeigen Seiten ohne eigenen Poll "Verbinde ...").
+        # Der Online-Indikator haengt nur am gemeinsamen Status in shell.js, nicht an Seiten-Skripten;
+        # jede Seite startet dafuer genau eine Statusabfrage (sonst bliebe "Verbinde ..." stehen).
         calls = re.findall(r"\bsetConn\(", SRC)
-        self.assertEqual(len(calls), 3)  # Definition + Erfolg + Fehler im gemeinsamen Poller
-        self.assertEqual(len(re.findall(r"\bsetConn\(", read("static/js/common.js"))), 3)
+        self.assertEqual(len(calls), 2)  # Definition und Anmeldung
+        self.assertEqual(len(re.findall(r"\bsetConn\(", read("static/js/shell.js"))), 2)
+        for page in webui.PAGES:
+            self.assertEqual(read(f"static/js/{page}.js").count("pollState("), 1, page)
 
     def test_no_external_resources(self):
         # Keine CDN-Schriften/-Skripte: nur data:-, relative und Namespace-URLs.
@@ -28,7 +51,7 @@ class UiStructureTests(unittest.TestCase):
 
     def test_urls_are_relative(self):
         # Reverse-Proxy/Ingress: fetch('api/...') statt fetch('/api/...'), keine absoluten Seitenlinks.
-        self.assertEqual(re.findall(r"""(?:j|fetch)\(\s*['"`]/""", SRC), [])
+        self.assertEqual(re.findall(r"""(?:request|fresh|send|fetch)\(\s*['"`]/""", SRC), [])
         self.assertEqual(re.findall(r"""(?:href|src|action)=["']/(?!/)""", SRC), [])
         for endpoint in ("api/state", "api/diagnostics", "api/mapcheck", "api/command", "api/rooms", "api/rooms/action", "api/map.png"):
             self.assertIn(f"'{endpoint}", SRC)

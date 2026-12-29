@@ -1,9 +1,4 @@
 """Room list: no drag-and-drop reordering and no "own order" sort (source check, no aiohttp)."""
-from pathlib import Path
-import re
-import shutil
-import subprocess
-import tempfile
 import unittest
 
 from ui_source import SRC
@@ -23,18 +18,6 @@ class RoomListOrderTests(unittest.TestCase):
 
     def test_stored_manual_sort_falls_back(self):
         self.assertIn("v!=='manual'?v:'order'", SRC)
-
-    def test_page_script_parses(self):
-        node = shutil.which("node")
-        if not node:
-            self.skipTest("node missing")
-        big = max(re.findall(r"<script>(.*?)</script>", SRC, re.S), key=len)
-        big = re.sub(r"@@[^@]*@@", "", big)
-        with tempfile.TemporaryDirectory() as d:
-            f = Path(d) / "page.js"
-            f.write_text(big)
-            r = subprocess.run([node, "--check", str(f)], capture_output=True, text=True)
-            self.assertEqual(r.returncode, 0, r.stderr)
 
 
 if __name__ == "__main__":

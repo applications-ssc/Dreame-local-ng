@@ -56,6 +56,5 @@ jobs:
       - name: ESLint (JavaScript der Web-UI)
         if: ${{ !cancelled() }}
         run: |
-          python tools/lint/extract_js.py
           npm --prefix tools/lint ci --no-audit --no-fund
           npm --prefix tools/lint run lint

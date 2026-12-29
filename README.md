@@ -320,7 +320,6 @@ Ohne `MQTT_HOST` startet nur Broker + Web-UI (Port 8099), ohne Discovery.
 pip install -r dreame_local/requirements.txt -r requirements-dev.txt
 python -m unittest discover -s tests
 ruff check .
-python tools/lint/extract_js.py          # JavaScript aus web.py nach tools/lint/build/
 npm --prefix tools/lint ci && npm --prefix tools/lint run lint
 ```
 

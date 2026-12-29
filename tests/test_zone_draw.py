@@ -1,22 +1,12 @@
-"""Tests der Zeichen-Logik des Karteneditors (JS aus rooms.js, per Node ausgefuehrt)."""
-import json
-import re
-import shutil
-import subprocess
+"""Tests der Zeichen-Logik des Karteneditors (static/js/lib/zonedraw.js, per Node ausgefuehrt)."""
 import unittest
 
-from ui_source import read
+from ui_source import read, run_module
 
-
-def _zd_js() -> str:
-    src = read("static/js/rooms.js")
-    m = re.search(r"/\*ZD-BEGIN\*/.*?/\*ZD-END\*/", src, re.S)
-    assert m, "ZD-Block fehlt in rooms.js"
-    return m.group(0)
 
 
 HARNESS = r"""
-%s
+import {zdCreate,zdDefaultEnd,zdHandles,zdMoveHandle} from "./lib/zonedraw.js";
 function mk(){
   const list=[];let edit=null;
   const env={minLen:2,
@@ -82,17 +72,13 @@ out.handles=zdHandles([1,2,5,8],true).map(h=>h.id+':'+h.x+','+h.y);
 out.hw=zdHandles([1,2,5,8],false).length;
 out.mv=[zdMoveHandle([1,2,5,8],'c3',9,9),zdMoveHandle([1,2,5,8],'c4',9,9),zdMoveHandle([1,2,5,8],'p1',0,0)];
 out.defEdge=[zdDefaultEnd('nogo',[190,190],20,200,200),zdDefaultEnd('wall',[190,10],20,200,200)];
-console.log(JSON.stringify(out));
 """
 
 
-@unittest.skipUnless(shutil.which("node"), "Node fehlt")
 class ZoneDrawTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        r = subprocess.run(["node", "-e", HARNESS % _zd_js()], capture_output=True, text=True, timeout=30)
-        assert r.returncode == 0, r.stderr
-        cls.o = json.loads(r.stdout)
+        cls.o = run_module(HARNESS)
 
     def test_drag_creates_rect(self):
         o = self.o["drag"]

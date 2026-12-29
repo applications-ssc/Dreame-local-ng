@@ -132,10 +132,6 @@ class WebSourceTests(unittest.TestCase):
                        'href="shortcuts"@@CUR_SHORTCUTS@@'):
             self.assertIn(needle, SRC)
 
-    def test_page_uses_relative_urls(self):
-        self.assertIn("j('api/shortcuts')", SRC)
-        self.assertIn("j('api/shortcuts/action'", SRC)
-
     def test_only_documented_commands(self):
         for cmd in ("GET_COMMANDS", "GET_COMMAND_BY_ID", "EDIT_COMMAND"):
             self.assertIn(f'"{cmd}"', SRC)

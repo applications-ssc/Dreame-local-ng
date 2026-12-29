@@ -54,8 +54,8 @@ class LiveMapUiTests(unittest.TestCase):
     def test_live_option_and_view_param(self):
         self.assertIn("o.value='live'", SRC)
         self.assertIn("Live Karte", SRC)
-        self.assertIn("'&view='+viewPref", SRC)
-        self.assertIn("api/map.png?v='+encodeURIComponent(ver)+'&view='+d.view", SRC)
+        self.assertIn("getRooms(viewPref)", SRC)
+        self.assertIn("mapImageUrl(ver,d.view,showHidden)", SRC)
 
     def test_live_view_blocks_edit_actions(self):
         self.assertIn("LIVE_BLOCKED=", SRC)

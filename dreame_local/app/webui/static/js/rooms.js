@@ -1,31 +1,28 @@
-const palette=['#4c78a8','#f58518','#54a24b','#b279a2','#72b7b2','#e45756','#9d755d','#bab0ac'];
+import {command,getRobot,getRooms,mapImageUrl,roomAction} from './lib/api.js';
+import {lbl,plural,wetLabel} from './lib/labels.js';
+import {OBS_ICONS,ZONE_NAMES,clusterObstacles,mapToPx,obsKind,obsName,obsTitle,pxToMap} from './lib/map.js';
+import {CS_META,CS_MODES,CS_ROUTES,FLOORS,FLOOR_UNVERIFIED,LIVE_BLOCKED,SORT_DEF,adjacent,canOrder,floorValue,mapTitle,orderRanks,orderValue,orderedIds,pruneSelection,roomValue,sortRooms} from './lib/rooms.js';
+import {robot} from './lib/state.js';
+import {zdCreate,zdDefaultEnd,zdHandles,zdMoveHandle} from './lib/zonedraw.js';
+import {pollState} from './shell.js';
+import {$,ICON,ask,attr,initTabs,poll,put,setText,toast} from './ui.js';
+
 let viewPref=(()=>{try{return localStorage.getItem('mapView')||'auto'}catch(e){return 'auto'}})();
 const setViewPref=v=>{viewPref=v;try{localStorage.setItem('mapView',v)}catch(e){}};
 let mapVer='',data=null,selected=new Set(),splitMode=false,splitPts=[],splitRoom=null;
 let zones={line:[],rect:[],mop:[]},cleanZones=[],zoneMode=null,editRef=null,zoneExtra={},zonesDirty=false;
 let roomsSig='',zsig='',pathSig='',zkey='',dimKey='',inflight=false,pending=null,holdZones=0,zoomF=1,rotA=0,U=1,UL=1,cursor=null,kbdMode=false,mouse=null,robotState={},loadFailed=false,imgFailed=false;
 const ZOOMS=[1,1.5,2,3,4,6,8],ZMAX=8;
-const ZONE_NAMES={nogo:'Sperrzone',nomop:'Wisch-Verbot',wall:'Virtuelle Wand',clean:'Reinigungszone'};
 const rotbox=$('rotbox'),img=$('mapimg'),overlay=$('overlay'),viewport=$('viewport'),zoomer=$('zoomer'),listEl=$('roomlist'),hint=$('hint');
 const gRooms=$('gRooms'),gZones=$('gZones'),gRobot=$('gRobot'),gMarkers=$('gMarkers'),gDraft=$('gDraft'),gEdit=$('gEdit'),pathLine=$('pathLine'),hatch=$('hatch'),furnChk=$('furnChk');
 const roomEls=new Map();
 const NS='http://www.w3.org/2000/svg';
 const svg=(tag,a)=>{const n=document.createElementNS(NS,tag);for(const k in a)n.setAttribute(k,a[k]);return n};
-const plural=(n,one,many)=>n+' '+(n===1?one:many);
 
-function colorFor(id){return palette[(Number(id)-1+palette.length)%palette.length]}
-function toPx(x,y){return [(x-data.origin[0])/data.grid,data.height-1-(y-data.origin[1])/data.grid]}
-function toMap(px,py){return [Math.round(data.origin[0]+px*data.grid),Math.round(data.origin[1]+(data.height-1-py)*data.grid)]}
+const toPx=(x,y)=>mapToPx(data,x,y),toMap=(px,py)=>pxToMap(data,px,py);
 let showHidden=(()=>{try{return localStorage.getItem('showHiddenRooms')==='1'}catch(e){return false}})();
 // Ausgeblendete Raeume (delsr) werden nicht gezeichnet und nicht gelistet, ausser der Umschalter ist an.
 function visibleRooms(){return ((data&&data.rooms)||[]).filter(r=>showHidden||!r.hidden)}
-// Nachbarschaft laut seg_inf.nei_id: true/false, null = keine Daten (dann keine Warnung)
-function adjacent(a,b){
-  const ra=((data&&data.rooms)||[]).find(r=>r.id===a),rb=((data&&data.rooms)||[]).find(r=>r.id===b);
-  const na=ra&&ra.nei,nb=rb&&rb.nei;
-  if(!na&&!nb)return null;
-  return (na||[]).includes(b)||(nb||[]).includes(a);
-}
 function roomName(id){const r=((data&&data.rooms)||[]).find(x=>x.id===id);return (r&&r.name)||('Raum '+id)}
 function svgPt(ev){const p=overlay.createSVGPoint();p.x=ev.clientX;p.y=ev.clientY;const q=p.matrixTransform(overlay.getScreenCTM().inverse());return [Math.max(0,Math.min(data.width,q.x)),Math.max(0,Math.min(data.height,q.y))]}
 
@@ -57,7 +54,7 @@ function syncZones(){
 }
 async function load(force){
   try{
-    const d=await j('api/rooms?t='+Date.now()+'&view='+viewPref);
+    const d=await getRooms(viewPref);
     loadFailed=false;
     if(!d.ok){data=null;roomsSig='';setStage('nomap',d.error);renderLists();return}
     data=d;
@@ -68,7 +65,7 @@ async function load(force){
     fillMaps(d.maps);
     const hid=(d.rooms||[]).filter(r=>r.hidden).map(r=>r.id).join('.');
     const ver=d.view+'-'+d.map_id+'-'+d.mtime+'-'+d.width+'x'+d.height+'-h'+hid+(showHidden?'a':'');
-    if(ver!==mapVer){mapVer=ver;imgFailed=false;img.src='api/map.png?v='+encodeURIComponent(ver)+'&view='+d.view+(showHidden?'&hidden=1':'')}
+    if(ver!==mapVer){mapVer=ver;imgFailed=false;img.src=mapImageUrl(ver,d.view,showHidden)}
     const mn=$('mapName'),nm=d.view==='live'?'Live Karte (#'+d.map_id+', '+d.width+' x '+d.height+'), nur Ansicht':mapTitle(d.map_id,d.map_name,d.width,d.height);mn.title=nm;mn.hidden=false;
     const dk=d.width+'x'+d.height;
     rotA=[90,180,270].includes(d.map_angle)?d.map_angle:0;
@@ -86,8 +83,6 @@ img.addEventListener('load',()=>img.classList.add('ready'));
 img.addEventListener('error',()=>{imgFailed=true;setStage('error','Das Kartenbild konnte nicht geladen werden.')});
 
 // ---- Darstellung
-// Auswahl auf existierende Raeume beschraenken (z. B. nach Zusammenfuehren/Teilen).
-function pruneSelection(sel,rooms){const ids=new Set((rooms||[]).map(r=>r.id));for(const id of [...sel]) if(!ids.has(id)) sel.delete(id)}
 function render(){
   if(!data) return;
   const vis=visibleRooms();
@@ -114,20 +109,8 @@ function render(){
 // Die Position aus cleanareaorder (das schreibt die Oberflaeche beim Umreihen, wie HA) hat Vorrang; bis die Karte neu
 // kommt, gilt die lokal gesetzte Position (orderOv).
 const orderOv=new Map();
-function orderKey(r){
-  if(orderOv.has(r.id))return orderOv.get(r.id);
-  const a=r.attrs||{},o=(a.settings||[]).find(x=>x.key==='order');
-  const v=typeof a.order_map==='number'?a.order_map:(o&&o.value!=null?o.value:null);
-  return typeof v==='number'?v:null;
-}
-const canOrder=r=>typeof (r.attrs||{}).order_map==='number';
+const orderKey=r=>orderOv.has(r.id)?orderOv.get(r.id):orderValue(r);
 const orderSig=()=>JSON.stringify(((data&&data.rooms)||[]).map(r=>[r.id,(r.attrs||{}).order_map]));
-function timesOf(r){const t=((r.attrs||{}).settings||[]).find(x=>x.key==='times');return t&&typeof t.value==='number'?t.value:null}
-function orderRanks(rooms){
-  const k=rooms.map(r=>[orderKey(r),r.id]).filter(x=>x[0]!=null).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
-  return new Map(k.map((x,i)=>[x[1],i+1]));
-}
-const SORT_DEF={order:'asc',name:'asc',times:'desc',id:'asc'};
 let sortDirs=(()=>{try{return JSON.parse(localStorage.getItem('roomSortDirs')||'{}')||{}}catch(e){return {}}})();
 function sortDir(){const d=sortDirs[sortKey];return d==='asc'||d==='desc'?d:(SORT_DEF[sortKey]||'asc')}
 let sortKey=(()=>{try{const v=localStorage.getItem('roomSort');return v&&v!=='manual'?v:'order'}catch(e){return 'order'}})();
@@ -135,20 +118,12 @@ function applySort(){
   const rooms=visibleRooms();
   put($('sortbar'),'hidden',rooms.length<2);
   const sel=$('roomSort');if(sel.value!==sortKey)sel.value=sortKey;
-  const cmpNum=(a,b,desc)=>a==null?(b==null?0:1):b==null?-1:(desc?b-a:a-b);
-  const nm=r=>(r.name||'Raum '+r.id);
-  const desc=sortDir()==='desc',sg=desc?-1:1;
-  const cmp={
-    order:(a,b)=>cmpNum(orderKey(a),orderKey(b),desc),
-    name:(a,b)=>sg*nm(a).localeCompare(nm(b),'de',{numeric:true,sensitivity:'base'}),
-    times:(a,b)=>cmpNum(timesOf(a),timesOf(b),desc),
-    id:(a,b)=>sg*(a.id-b.id),
-  }[sortKey]||(()=>0);
+  const desc=sortDir()==='desc';
   const bt=$('sortDir');
   bt.innerHTML=ICON(desc?'sort-desc':'sort-asc');
   const lab=(desc?'Absteigend':'Aufsteigend')+' sortiert, Richtung umkehren';
   bt.setAttribute('aria-label',lab);bt.title=lab;
-  const sorted=[...rooms].sort((a,b)=>cmp(a,b)||cmpNum(orderKey(a),orderKey(b))||a.id-b.id);
+  const sorted=sortRooms(rooms,sortKey,desc,orderKey);
   listEl.append(...sorted.map(r=>roomEls.get(r.id)&&roomEls.get(r.id).li).filter(Boolean));
   listEl.classList.toggle('can-order',sortKey==='order'&&!desc);
 }
@@ -156,45 +131,18 @@ $('showHidden').onclick=()=>{showHidden=!showHidden;try{localStorage.setItem('sh
 $('sortDir').onclick=()=>{sortDirs[sortKey]=sortDir()==='asc'?'desc':'asc';try{localStorage.setItem('roomSortDirs',JSON.stringify(sortDirs))}catch(e){}applySort()};
 $('roomSort').onchange=()=>{sortKey=$('roomSort').value;try{localStorage.setItem('roomSort',sortKey)}catch(e){}applySort()};
 // Bodenart direkt am Raum: Auswahl im Chip; nach einer Aenderung kommt der Bestaetigungsdialog.
-// Werte (material,direction) wie mapactions.build_map_payload('set_floor'): Holz horizontal/vertikal, Fliese.
-const FLOORS=[['0,0','Kein Material'],['1,0','Holz · horizontal'],['1,1','Holz · vertikal'],['2,0','Fliese'],['5,0','Mittel- bis Hochflorteppich'],['6,0','Kurzflorteppich'],['7,0','Teppich']];
-const FLOOR_UNVERIFIED=new Set([0,5,6,7]); // Nutzlast nach Tasshack, am MOVA noch nicht geprüft
-function floorValue(a){
-  if(a.floor_code===2)return '2,0';
-  if([0,5,6,7].includes(a.floor_code))return a.floor_code+',0';
-  if(a.floor_code===1)return /^vert/.test(a.direction||'')?'1,1':'1,0';
-  return '';
-}
 // Individuelle Reinigung: Wiederholungen, Modus, Saugkraft und Feuchtigkeit je Raum. Die Werte liegen am Roboter
 // (Frame-cleanset, Tasshack set_custom_cleaning); eine Aenderung geht per set_cleanset als {"customeClean":[...]} an ihn.
 // Ohne Individuelle Reinigung sind die Felder ausgegraut und die globalen Parameter der Uebersicht gelten.
-const CS_MODES={0:'Saugen',1:'Wischen',2:'Wischen und Saugen'};
-const wetBand=v=>v<=5?'Fast trocken':v>=27?'Nass':'Feucht';
 const csPick=new Map(),csSig=new Map();
 const cgOn=()=>!!robotState.cleangenius&&robotState.cleangenius!=='off';
 const ccOn=()=>robotState.customized_cleaning===true&&!cgOn();
-const CS_ROUTES={1:'Standard',2:'Intensiv',3:'Tief'};
-function csVal(r,k){
-  const p=csPick.get(r.id);if(p&&p[k]!=null)return p[k];
-  const a=r.attrs||{},c=a.cleanset;
-  if(k==='wetness')return a.wetness!=null?a.wetness:null;
-  if(k==='route')return a.route!=null?a.route:null;
-  if(!Array.isArray(c))return null;
-  const i={suction:0,times:2,mode:4}[k];
-  return typeof c[i]==='number'?c[i]:null;
-}
+const csVal=(r,k)=>roomValue(r,k,csPick.get(r.id));
 async function csSend(r,k,v,label){
   const ok=await post({action:'set_cleanset',rooms:{[r.id]:{[k]:v}}},label);
   if(ok){const p=csPick.get(r.id)||{};p[k]=v;csPick.set(r.id,p)}
   return ok;
 }
-const CS_META={
-  times:['Wiederholungen','Wiederholungen der Reinigung'],
-  mode:['Modus','Modus (Saugen, Wischen oder beides)'],
-  suction:['Saugkraft','Saugkraft 0 bis 3 (0 Leise, 1 Standard, 2 Max, 3 Turbo)'],
-  wetness:['Feuchtigkeit','Feuchtigkeit 1 bis 32 (1–5 fast trocken, 6–26 feucht, 27–32 nass)'],
-  route:['Route','Route (Standard, Intensiv, Tief); nur im Modus Wischen']
-};
 function csControl(r,k,name){
   const wrap=document.createElement('span');wrap.className='chip2 floor parsel cs';
   const ic=document.createElement('span');ic.className='tic';
@@ -215,7 +163,7 @@ function csControl(r,k,name){
     const raw=el.value;if(raw==='')return;
     let v=Number(raw);
     if(k==='wetness')v=Math.max(1,Math.min(32,Math.round(v)));
-    el.title=k==='wetness'?wetBand(v):'';
+    el.title=k==='wetness'?wetLabel(v):'';
     const ok=await csSend(r,k,v,CS_META[k][0]+' von „'+name+'“');
     if(!ok)fillCs(el,r);
     else if(k==='mode')syncParams();
@@ -226,7 +174,7 @@ function fillCs(el,r){
   const k=el.dataset.cs,v=csVal(r,k);
   if(v==null){if(el.tagName==='SELECT')el.selectedIndex=-1;else el.value='';}
   else el.value=v;
-  if(k==='wetness')el.title=v!=null?wetBand(v):'';
+  if(k==='wetness')el.title=v!=null?wetLabel(v):'';
   const off=!ccOn()||(k==='route'&&csVal(r,'mode')!==1);
   el.disabled=off;
   el.closest('.cs').classList.toggle('off',off);
@@ -282,9 +230,9 @@ function buildRooms(){
   gRooms.replaceChildren();listEl.replaceChildren();roomEls.clear();
   const gf=document.createDocumentFragment(),lf=document.createDocumentFragment();
   const osig=orderSig();if(osig!==lastOrderSig){lastOrderSig=osig;orderOv.clear()}
-  const ranks=orderRanks(data.rooms||[]);
+  const ranks=orderRanks(data.rooms||[],orderKey);
   for(const r of visibleRooms()){
-    const color=r.color||colorFor(r.id),b=r.bbox,name=r.name||('Raum '+r.id);
+    const color=r.color,b=r.bbox,name=r.name||('Raum '+r.id);
     const g=svg('g',{class:'room','data-id':r.id});
     const rect=svg('rect',{x:b[0],y:b[1],width:Math.max(1,b[2]-b[0]),height:Math.max(1,b[3]-b[1])});
     rect.style.setProperty('--c',color);
@@ -431,25 +379,6 @@ function drawPath(){
   if(sig===pathSig)return;pathSig=sig;
   pathLine.setAttribute('points',p.map(a=>a[0].toFixed(1)+','+a[1].toFixed(1)).join(' '));
 }
-const OBS_NAMES={base:'Basis',scale:'Waage',power_strip:'Steckerleiste',wire:'Kabel',toy:'Spielzeug',shoes:'Schuhe',sock:'Socke',permanent_stain:'Permanenter Fleck',trash_can:'Mülleimer',fabric:'Textilien',thread:'Kabel, Schnur, ...',stain:'Flüssige Flecken',fluid_stain:'Fleck',dried_stain:'Eingetrocknete Flecken',large_particle:'Große Partikel',pet:'Haustier',pet_supplies:'Haustierartikel',cleaning_tool:'Reinigungswerkzeuge',pen:'Stifte',obstacle:'Hindernis',fixed_furniture:'Festhaltende Möbel',unknown:'Hindernis'};
-const OBS_ICONS=new Set(Object.keys(OBS_NAMES).filter(k=>k!=='unknown'));
-const obsKind=o=>o.type!=='unknown'&&OBS_NAMES[o.type]?OBS_NAMES[o.type]:OBS_NAMES.unknown+' (Typ '+o.code+')';
-const obsTitle=o=>o.type!=='unknown'&&OBS_NAMES[o.type]?OBS_NAMES[o.type]:OBS_NAMES.unknown;
-const obsName=o=>obsKind(o)+(o.possibility?' ('+o.possibility+' %)':'');
-// Nahe beieinander liegende Hindernisse (Abstand < 18 Bildschirm-Pixel) zu einem Marker zusammenfassen;
-// beim Hineinzoomen trennen sie sich wieder.
-function clusterObstacles(list,R){
-  const n=list.length,par=list.map((_,i)=>i),find=i=>{while(par[i]!==i){par[i]=par[par[i]];i=par[i]}return i};
-  for(let i=0;i<n;i++)for(let k=i+1;k<n;k++){
-    if(Math.hypot(list[i].px-list[k].px,list[i].py-list[k].py)<R)par[find(i)]=find(k);
-  }
-  const groups=new Map();
-  list.forEach((o,i)=>{const r=find(i);(groups.get(r)||groups.set(r,[]).get(r)).push(o)});
-  return [...groups.values()].map(g=>{
-    g.sort((a,b)=>(b.possibility||0)-(a.possibility||0));
-    return {top:g[0],items:g,px:g.reduce((a,o)=>a+o.px,0)/g.length,py:g.reduce((a,o)=>a+o.py,0)/g.length};
-  });
-}
 let mkSig='';
 function drawMarkers(){
   const m=data&&data.markers;
@@ -555,7 +484,7 @@ function drawRobot(){
 const robotActive=()=>!!robotState&&(robotState.ha_state==='cleaning'||robotState.ha_state==='returning');
 poll(async()=>{
   if(!data||!robotActive())return;
-  const r=await j('api/robot?t='+Date.now()+'&view='+data.view);
+  const r=await getRobot(data.view);
   if(!r.ok||r.map_id!==data.map_id)return;
   data.robot=r.robot;data.path=r.path;drawPath();drawRobot();
 },()=>robotActive()?1500:5000,true);
@@ -685,91 +614,6 @@ function applyFilter(){
 $('roomFilter').oninput=applyFilter;
 $('selAll').onclick=()=>{for(const [id,e] of roomEls)if(!e.li.hidden&&!e.r.hidden)selected.add(id);applySelection()};
 $('selNone').onclick=()=>{selected.clear();if(splitMode)setTool(null);applySelection()};
-
-/*ZD-BEGIN*/
-// Zeichen-Steuerung fuer Zonen und Waende (reine Logik, ohne DOM). Koordinaten in SVG-Pixeln (px),
-// Bildschirmpunkte (scr) nur fuer Schwellen und Doppelklick. env liefert die Anbindung an die Listen.
-const ZD_DRAG_PX=6,ZD_DBL_MS=400,ZD_DBL_PX=14;
-function zdCreate(env){
-  const s={kind:null,phase:'idle',ref:null,a:null,downScr:null,last:null};
-  const dist=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
-  function startPending(a){s.a=a;s.ref=env.create(s.kind,a,env.defaultEnd(s.kind,a));s.phase='armed';env.edit(s.ref)}
-  function dropPending(){if(s.ref!=null)env.drop(s.ref);s.ref=null}
-  function commit(pt,t,scr){
-    if(dist(s.a,pt)<env.minLen){pt=env.defaultEnd(s.kind,s.a)}
-    env.move(s.ref,s.a,pt);env.edit(s.ref);
-    s.last={t,scr,ref:s.ref};
-    if(s.kind==='wall'){startPending(pt)}else{s.ref=null;s.phase='idle'}
-    env.changed();
-  }
-  return {
-    state:s,
-    reset(){s.phase='idle';s.ref=null;s.last=null},
-    setTool(kind){this.cancel();s.kind=kind;s.last=null},
-    // Zeichnen beenden: ein unfertiges Wandsegment wird verworfen, ein Rechteck mit Standardgroesse bleibt
-    cancel(){
-      const wall=s.kind==='wall',pend=s.phase==='drag'||wall&&(s.phase==='armed'||s.phase==='armedDown');
-      if(pend){dropPending();if(wall&&s.last)env.edit(s.last.ref)}
-      s.phase='idle';s.ref=null;s.last=null;env.changed();
-    },
-    // Rechtsklick/Escape beim Wandzeichnen: nur das laufende, unfertige Segment verwerfen, fertige bleiben.
-    // Liefert true, wenn etwas verworfen wurde (Flaechen behalten ihre Standardgroesse).
-    cancelPending(){
-      if(s.kind!=='wall'||!(s.phase==='drag'||s.phase==='armed'||s.phase==='armedDown'))return false;
-      dropPending();
-      if(s.last)env.edit(s.last.ref);
-      s.phase='idle';s.ref=null;s.last=null;env.changed();
-      return true;
-    },
-    // Geste abbrechen (z. B. zweiter Finger): bereits gesetzte Elemente bleiben
-    abort(){
-      if(s.phase==='down')s.phase='idle';
-      else if(s.phase==='drag'){dropPending();s.phase='idle'}
-      else if(s.phase==='armedDown')s.phase='armed';
-      env.changed();
-    },
-    down(pt,scr,t){
-      if(!s.kind)return;
-      if(s.phase==='armed'){
-        const l=s.last;
-        if(s.kind==='wall'&&l&&t-l.t<ZD_DBL_MS&&dist(scr,l.scr)<ZD_DBL_PX){
-          dropPending();env.edit(l.ref);s.phase='idle';s.last=null;env.changed();return;
-        }
-        s.phase='armedDown';s.downScr=scr;return;
-      }
-      s.phase='down';s.a=pt;s.downScr=scr;
-    },
-    move(pt,scr){
-      if(s.phase==='down'&&dist(scr,s.downScr)>ZD_DRAG_PX){
-        s.ref=env.create(s.kind,s.a,pt);s.phase='drag';env.edit(s.ref);env.changed();
-      }else if(s.phase==='drag'||s.phase==='armed'||s.phase==='armedDown'){env.move(s.ref,s.a,pt);env.changed()}
-    },
-    up(pt,scr,t){
-      if(s.phase==='down'){startPending(s.a);env.changed()}
-      else if(s.phase==='drag'||s.phase==='armedDown')commit(pt,t,scr);
-    }
-  };
-}
-// Griffe eines Elements [x1,y1,x2,y2] in Kartenkoordinaten; Rechteck: vier Ecken, Wand: zwei Enden
-function zdHandles(arr,isRect){
-  const h=[{id:'p1',x:arr[0],y:arr[1]},{id:'p2',x:arr[2],y:arr[3]}];
-  if(isRect)h.push({id:'c3',x:arr[0],y:arr[3]},{id:'c4',x:arr[2],y:arr[1]});
-  return h;
-}
-function zdMoveHandle(arr,id,x,y){
-  const r=arr.slice(0,4);
-  if(id==='p1'){r[0]=x;r[1]=y}else if(id==='p2'){r[2]=x;r[3]=y}
-  else if(id==='c3'){r[0]=x;r[3]=y}else if(id==='c4'){r[2]=x;r[1]=y}
-  return r;
-}
-// Standardende bei einfachem Klick: size Pixel nach rechts (Wand) bzw. rechts unten (Flaeche), am Rand gespiegelt
-function zdDefaultEnd(kind,a,size,w,h){
-  const dx=a[0]+size<=w?size:-size;
-  if(kind==='wall')return [a[0]+dx,a[1]];
-  const dy=a[1]+size<=h?size:-size;
-  return [a[0]+dx,a[1]+dy];
-}
-/*ZD-END*/
 
 // ---- Zonen zeichnen und bearbeiten (Anbindung der Zeichen-Steuerung an die Listen)
 const ZLIST={nogo:()=>zones.rect,nomop:()=>zones.mop,wall:()=>zones.line,clean:()=>cleanZones};
@@ -1056,15 +900,13 @@ function checkPending(){
     toast('Noch keine neue Karte vom Roboter.','„Karte anfordern“ fragt sie erneut ab.','warn');
   }
 }
-const LIVE_BLOCKED=['clean','merge','split','rename','hide_room','set_room_type','set_floor','zones','rotate_map','rename_map'];
 async function post(body,label){
   if(data&&data.view==='live'&&LIVE_BLOCKED.includes(body.action)){
     toast(label+': nicht in der Live Karte.','Die Live Karte ist nur eine Ansicht. Wähle zum Bearbeiten die gespeicherte Karte.','warn');return false;
   }
   inflight=true;applySelection();applyZoneUI();syncRotLock();
   try{
-    const r=await j('api/rooms/action',POST(body));
-    if(!r.ok)throw new Error(r.error||'unbekannt');
+    await roomAction(body);
     if(body.action==='merge'||body.action==='split'){selected.clear();splitMode=false;splitPts=[]}
     if(['merge','split','rename','hide_room','select_map','save_map','rename_map','rotate_map','set_floor','set_room_type','zones','request_map'].includes(body.action)){toast(label+': an den Roboter gesendet.','Die Karte aktualisiert sich, sobald er antwortet.');startPending()}
     else toast(label+': an den Roboter gesendet.');
@@ -1096,15 +938,13 @@ $('clean').onclick=async()=>{
 $('ccSw').onchange=async()=>{
   const sw=$('ccSw'),want=sw.checked;
   sw.disabled=true;
-  try{const r=await j('api/command',POST({set:'CUSTOMIZED_CLEANING',value:want}));if(r.ok===false)throw new Error(r.error||'Befehl abgelehnt');robotState.customized_cleaning=want;toast('Individuelle Reinigung '+(want?'ein':'aus')+'.','An den Roboter gesendet.')}
+  try{await command({set:'CUSTOMIZED_CLEANING',value:want});robotState.customized_cleaning=want;toast('Individuelle Reinigung '+(want?'ein':'aus')+'.','An den Roboter gesendet.')}
   catch(e){sw.checked=!want;toast('Individuelle Reinigung fehlgeschlagen.',e.message,'err')}
   finally{sw.disabled=false;syncParams()}
 };
 // Reinigungsreihenfolge: neue Reihenfolge als {"cleanareaorder":[{"<id>":1},...]} (am HA-Trace belegt, alle Raeume der Liste).
 // Raeume ohne Position in cleanareaorder lassen sich nicht ziehen.
-function fullOrder(){
-  return ((data&&data.rooms)||[]).filter(canOrder).sort((a,b)=>orderKey(a)-orderKey(b)||a.id-b.id).map(r=>r.id);
-}
+const fullOrder=()=>orderedIds((data&&data.rooms)||[],orderKey);
 async function applyOrder(ids,label){
   const ok=await post({action:'set_order',ids},label||'Reinigungsreihenfolge');
   if(ok){ids.forEach((id,i)=>orderOv.set(id,i+1));applySort();buildRooms()}
@@ -1164,7 +1004,7 @@ $('merge').onclick=async()=>{
   if(selected.size!==2)return;
   const ids=[...selected];
   const body=['„'+roomName(ids[0])+'“ (#'+ids[0]+') und „'+roomName(ids[1])+'“ (#'+ids[1]+') werden zu einem Raum.','Die Karte wird auf dem Roboter geändert und lässt sich nicht einfach zurücknehmen.'];
-  if(adjacent(ids[0],ids[1])===false)body.unshift('Warnung: Die Räume sind laut Karte nicht benachbart (nei_id). Der Roboter lehnt das vermutlich ab (Code 1). Dass Nachbarschaft nötig ist, ist eine Vermutung.');
+  if(adjacent(data.rooms,ids[0],ids[1])===false)body.unshift('Warnung: Die Räume sind laut Karte nicht benachbart (nei_id). Der Roboter lehnt das vermutlich ab (Code 1). Dass Nachbarschaft nötig ist, ist eine Vermutung.');
   const ok=await ask({title:'Räume zusammenführen?',body,confirm:'Zusammenführen',danger:true});
   if(ok)post({action:'merge',ids},'Zusammenführen');
 };
@@ -1195,8 +1035,6 @@ function markRot(){
   const it=mapItems.find(x=>x.id===selMap());
   for(const b of document.querySelectorAll('[data-rot]'))b.setAttribute('aria-pressed',it&&it.angle===Number(b.dataset.rot)?'true':'false');
 }
-// Kartentitel: "#<ID>: <Name> (<Breite> x <Hoehe>)"; Abmessungen nur, wo bekannt (geladene Karte).
-function mapTitle(id,name,w,h){return '#'+id+': '+(name||'ohne Namen')+(w&&h?' ('+w+' x '+h+')':'')}
 function fillMaps(m){
   const sel=$('mapSel'),prev=sel.value;sel.replaceChildren();
   mapItems=(m&&m.items)||[];
@@ -1216,9 +1054,8 @@ function fillMaps(m){
   if(!sel.options.length){const o=document.createElement('option');o.value='';o.textContent='keine Kartenliste';sel.append(o)}
   else if(data&&data.view==='live')sel.value='live';
   else{const want=(!sel.disabled&&m&&m.current)||prev;if(want&&want!=='live'&&[...sel.options].some(o=>o.value==want))sel.value=want}
-  mapShown=selMapNow();markRot();
+  mapShown=selMap();markRot();
 }
-const selMapNow=()=>Number($('mapSel').value)||null;
 const selMap=()=>Number($('mapSel').value)||null;
 $('mapSave').onclick=async()=>{
   if(await ask({title:'Aktuelle Karte speichern?',body:['Der Roboter legt die aktuelle Karte als gespeicherte Karte an (je nach Firmware höchstens 1 bis 4).'],confirm:'Speichern'}))post({action:'save_map'},'Karte speichern');
@@ -1277,7 +1114,8 @@ initTabs();
 applySelection();applyZoneUI();
 load(true);
 const poller=poll(()=>load(false),()=>pending?2000:5000,true);
-poll(async()=>{
-  try{const s=await j('api/state?t='+Date.now());robotState=s;syncParams();setText($('ver'),s.version?'v'+s.version:'');put($('offlineAlert'),'hidden',!!s.online)}
-  catch(e){}
-},5000);
+robot.subscribe((s,failed)=>{
+  if(failed)return;
+  robotState=s;syncParams();setText($('ver'),s.version?'v'+s.version:'');put($('offlineAlert'),'hidden',!!s.online);
+});
+pollState(5000);

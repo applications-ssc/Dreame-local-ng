@@ -1,5 +1,9 @@
+import {lbl,wetLabel} from './lib/labels.js';
+import {robot} from './lib/state.js';
+import {pollState} from './shell.js';
+import {$,sendCmd} from './ui.js';
+
 const SUB_DE={cleaning:'Reinigung läuft',docked:'An der Basis',returning:'Unterwegs zur Basis',paused:'Reinigung pausiert',idle:'Bereit',error:'Eingriff nötig'};
-let last={};
 function fmt(v,u){return v!=null&&v!==''?v+u:'–'}
 function applyState(s,failed){
   $('home').classList.toggle('stale',!!failed);
@@ -63,13 +67,8 @@ function applyState(s,failed){
   if(s.cleangenius&&document.activeElement!==$('cg'))$('cg').value=s.cleangenius;
   if(s.cleangenius_mode&&document.activeElement!==$('cgmode'))$('cgmode').value=s.cleangenius_mode;
 }
-const wetLabel=v=>v<=5?'Fast trocken':v>=27?'Nass':'Feucht';
 function showWet(){const v=Number($('wet').value);$('wetOut').textContent=v+' · '+wetLabel(v);$('wet').title=wetLabel(v)+' ('+v+')'}
-async function tick(){
-  try{const s=await j('api/state?t='+Date.now());if(s.state===undefined)throw new Error('ungültige Antwort');last=s;applyState(s,false)}
-  catch(e){applyState(last.state!==undefined?last:null,true)}
-}
-const send=(body,label,btn)=>sendCmd(body,label,btn,tick);
+const send=(body,label,btn)=>sendCmd(body,label,btn,robot.refresh);
 document.querySelectorAll('button[data-cmd]').forEach(b=>b.onclick=()=>send({action:b.dataset.cmd},b.textContent.trim(),b));
 for(const [id,prop,label] of [['suction','SUCTION_LEVEL','Saugstärke'],['water','WATER_VOLUME','Wischfeuchtigkeit'],['mode','CLEANING_MODE','Modus'],['cg','CLEANGENIUS','CleanGenius'],['cgmode','CLEANGENIUS_MODE','CleanGenius-Modus']]){
   const el=$(id);
@@ -83,4 +82,5 @@ for(const [id,prop,label] of [['suction','SUCTION_LEVEL','Saugstärke'],['water'
 $('wet').oninput=showWet;
 $('wet').onchange=async()=>{const v=Number($('wet').value);$('wet').disabled=true;await send({set:'WETNESS_LEVEL',value:v},'Wischfeuchtigkeit '+v+' ('+wetLabel(v)+')');$('wet').disabled=false};
 $('cc').onchange=async()=>{const el=$('cc'),want=el.checked;el.disabled=true;await send({set:'CUSTOMIZED_CLEANING',value:want},'Individuelle Reinigung '+(want?'ein':'aus'));el.disabled=false};
-poll(tick,3000);
+robot.subscribe(applyState);
+pollState(3000);

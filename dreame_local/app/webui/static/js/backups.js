@@ -1,7 +1,9 @@
-(async function(){
-  const list=document.getElementById('list');
-  let items=[];
-  try{items=await j('api/backups')}catch(e){list.textContent='Sicherungen nicht verfügbar.';return}
+import {backupImageUrl,getBackups} from './lib/api.js';
+import {pollState} from './shell.js';
+import {$} from './ui.js';
+
+const list=$('list');
+function render(items){
   if(!items.length){list.textContent='Keine Sicherungen im Archiv gefunden.';return}
   list.textContent='';
   items.forEach(function(b){
@@ -13,7 +15,9 @@
     b.images.forEach(function(n){const o=document.createElement('option');o.value=n;o.textContent=n;sel.appendChild(o)});
     row.appendChild(sel);box.appendChild(row);
     const img=document.createElement('img');img.alt='Sicherungskarte '+b.time;img.loading='lazy';box.appendChild(img);
-    function show(){if(!sel.value){img.hidden=true;return}img.hidden=false;img.src='api/backup_image?'+new URLSearchParams({slot:b.slot,file:b.file,member:sel.value})}
+    function show(){if(!sel.value){img.hidden=true;return}img.hidden=false;img.src=backupImageUrl(b.slot,b.file,sel.value)}
     sel.onchange=show;show();list.appendChild(box);
   });
-})();
+}
+getBackups().then(render,()=>{list.textContent='Sicherungen nicht verfügbar.'});
+pollState(5000);

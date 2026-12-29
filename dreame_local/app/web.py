@@ -44,7 +44,10 @@ async def ingress_middleware(request: web.Request, handler):
 @web.middleware
 async def no_cache(request: web.Request, handler):
     response = await handler(request)
-    response.headers["Cache-Control"] = "no-store, max-age=0"
+    # Dateien der Oberflaeche darf der Browser behalten, muss aber jedes Mal nachfragen (ETag, 304):
+    # nach einem Update passen Seite und Module sofort zusammen.
+    static = request.path.startswith("/static/")
+    response.headers["Cache-Control"] = "no-cache" if static else "no-store, max-age=0"
     return response
 
 
@@ -79,6 +82,7 @@ class Web:
         )
         for page, (path, *_) in webui.PAGES.items():
             self.app.router.add_get(path, self._page_handler(webui.render(page)))
+        self.app.router.add_static("/static", webui.STATIC)
         self.app.add_routes(
             [
                 web.get("/api/state", self.state),

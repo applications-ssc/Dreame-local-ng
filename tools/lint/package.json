@@ -1,9 +1,9 @@
 {
   "name": "dreame-local-ng-lint",
   "private": true,
-  "description": "ESLint fuer das eingebettete JavaScript der Web-UI (nur Entwicklung/CI)",
+  "description": "ESLint fuer das JavaScript der Web-UI (nur Entwicklung/CI)",
   "scripts": {
-    "lint": "eslint --max-warnings 0 build"
+    "lint": "cd ../.. && eslint -c tools/lint/eslint.config.mjs --max-warnings 0 dreame_local/app/webui/static/js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
