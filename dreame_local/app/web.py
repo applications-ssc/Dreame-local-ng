@@ -23,7 +23,7 @@ import obstacles
 import mapactions
 import roomattrs
 import shortcuts
-from mapview import floor_kinds, map_markers, path_points, render_png, robot_marker, room_bboxes
+from mapview import floor_kinds, from_frame_map, map_markers, path_points, render_png, robot_marker, room_bboxes
 
 log = logging.getLogger("web")
 
@@ -943,6 +943,8 @@ _ROOMS_BODY = r"""<main class="editor" id="main" tabindex="-1">
 
 _ROOMS_JS = r"""
 const palette=['#4c78a8','#f58518','#54a24b','#b279a2','#72b7b2','#e45756','#9d755d','#bab0ac'];
+let viewPref=(()=>{try{return localStorage.getItem('mapView')||'auto'}catch(e){return 'auto'}})();
+const setViewPref=v=>{viewPref=v;try{localStorage.setItem('mapView',v)}catch(e){}};
 let mapVer='',data=null,selected=new Set(),splitMode=false,splitPts=[],splitRoom=null;
 let zones={line:[],rect:[],mop:[]},cleanZones=[],zoneMode=null,editRef=null,zoneExtra={},zonesDirty=false;
 let roomsSig='',zsig='',pathSig='',zkey='',dimKey='',inflight=false,pending=null,holdZones=0,zoomF=1,rotA=0,U=1,UL=1,cursor=null,kbdMode=false,mouse=null,robotState={},loadFailed=false,imgFailed=false;
@@ -999,7 +1001,7 @@ function syncZones(){
 }
 async function load(force){
   try{
-    const d=await j('api/rooms?t='+Date.now());
+    const d=await j('api/rooms?t='+Date.now()+'&view='+viewPref);
     loadFailed=false;
     if(!d.ok){data=null;roomsSig='';setStage('nomap',d.error);renderLists();return}
     data=d;
@@ -1009,9 +1011,9 @@ async function load(force){
     if(!imgFailed)setStage(null);
     fillMaps(d.maps);
     const hid=(d.rooms||[]).filter(r=>r.hidden).map(r=>r.id).join('.');
-    const ver=d.map_id+'-'+d.mtime+'-'+d.width+'x'+d.height+'-h'+hid+(showHidden?'a':'');
-    if(ver!==mapVer){mapVer=ver;imgFailed=false;img.src='api/map.png?v='+encodeURIComponent(ver)+(showHidden?'&hidden=1':'')}
-    const mn=$('mapName'),nm=mapTitle(d.map_id,d.map_name,d.width,d.height);mn.title=nm;mn.hidden=false;
+    const ver=d.view+'-'+d.map_id+'-'+d.mtime+'-'+d.width+'x'+d.height+'-h'+hid+(showHidden?'a':'');
+    if(ver!==mapVer){mapVer=ver;imgFailed=false;img.src='api/map.png?v='+encodeURIComponent(ver)+'&view='+d.view+(showHidden?'&hidden=1':'')}
+    const mn=$('mapName'),nm=d.view==='live'?'Live Karte (#'+d.map_id+', '+d.width+' x '+d.height+'), nur Ansicht':mapTitle(d.map_id,d.map_name,d.width,d.height);mn.title=nm;mn.hidden=false;
     const dk=d.width+'x'+d.height;
     rotA=[90,180,270].includes(d.map_angle)?d.map_angle:0;
     const dk2=dk+'@'+rotA;
@@ -1505,7 +1507,7 @@ function drawRobot(){
 const robotActive=()=>!!robotState&&(robotState.ha_state==='cleaning'||robotState.ha_state==='returning');
 poll(async()=>{
   if(!data||!robotActive())return;
-  const r=await j('api/robot?t='+Date.now());
+  const r=await j('api/robot?t='+Date.now()+'&view='+data.view);
   if(!r.ok||r.map_id!==data.map_id)return;
   data.robot=r.robot;data.path=r.path;drawPath();drawRobot();
 },()=>robotActive()?1500:5000,true);
@@ -2006,7 +2008,11 @@ function checkPending(){
     toast('Noch keine neue Karte vom Roboter.','„Karte anfordern“ fragt sie erneut ab.','warn');
   }
 }
+const LIVE_BLOCKED=['clean','merge','split','rename','hide_room','set_room_type','set_floor','zones','rotate_map','rename_map'];
 async function post(body,label){
+  if(data&&data.view==='live'&&LIVE_BLOCKED.includes(body.action)){
+    toast(label+': nicht in der Live Karte.','Die Live Karte ist nur eine Ansicht. Wähle zum Bearbeiten die gespeicherte Karte.','warn');return false;
+  }
   inflight=true;applySelection();applyZoneUI();syncRotLock();
   try{
     const r=await j('api/rooms/action',POST(body));
@@ -2153,8 +2159,15 @@ function fillMaps(m){
     o.textContent=mapTitle(id,it.name,cur?data.width:0,cur?data.height:0)+(id===m.current?' - aktiv':'');
     sel.append(o);
   }
+  const lv=data&&data.live;
+  if(lv&&lv.available){
+    const o=document.createElement('option');o.value='live';
+    o.textContent='Live Karte'+(lv.curid!=null?' (#'+lv.curid+')':'')+(lv.complete===0?' - Kartierung läuft/unvollständig':'');
+    sel.append(o);
+  }
   if(!sel.options.length){const o=document.createElement('option');o.value='';o.textContent='keine Kartenliste';sel.append(o)}
-  else{const want=(!sel.disabled&&m&&m.current)||prev;if(want&&[...sel.options].some(o=>o.value==want))sel.value=want}
+  else if(data&&data.view==='live')sel.value='live';
+  else{const want=(!sel.disabled&&m&&m.current)||prev;if(want&&want!=='live'&&[...sel.options].some(o=>o.value==want))sel.value=want}
   mapShown=selMapNow();markRot();
 }
 const selMapNow=()=>Number($('mapSel').value)||null;
@@ -2173,6 +2186,13 @@ const rotBtns=[...document.querySelectorAll('[data-rot]')];
 $('mapSel').onchange=async()=>{
   markRot();
   const id=selMap(),sel=$('mapSel');
+  if(sel.value==='live'){setViewPref('live');mapVer='';load(true);return}
+  if(data&&data.view==='live'){
+    // zurueck zur gespeicherten Karte: nur die Ansicht wechseln; ein Roboterbefehl ist nur noetig, wenn sie nicht aktiv ist
+    setViewPref('saved');
+    if(!id||id===(data.maps&&data.maps.current)){mapVer='';load(true);return}
+    mapVer='';await load(true);
+  }
   if(!id||id===mapShown)return;
   const before=mapShown;sel.disabled=true;
   const ok=await post({action:'select_map',map_id:id},'Karte wechseln');
@@ -2731,6 +2751,8 @@ class Web:
         self._map_item: dict | None = None
         self._live_text: str = ""
         self._live_decoded = None
+        self._live_view_sig: tuple | None = None
+        self._live_view_item: dict | None = None
         self.app = web.Application(
             client_max_size=512 * 1024 * 1024,
             middlewares=[ingress_middleware, no_cache],
@@ -2885,8 +2907,85 @@ class Web:
     # ---------------------------------------------------------- Raum-Editor
     _decode_map_text = staticmethod(mapblob.decode_map_text)
 
-    def _load_map(self):
+    def _load_live_view(self, root):
+        """Neuester Karten-Frame des Roboters aus Slot 0/1 (Live-Karte), auch wenn er nicht in Slot 9 steht.
+
+        Nach einer Kartierung auf einer neuen Etage ist die Karte nur hier zu finden, bis der Roboter
+        sie speichert. Nur I-Frames mit Pixelbereich; Slots 2 bis 6 (P-Frames) zaehlen nicht.
+        """
+        sig: list = [str(root)]
+        for name in ("0", "1"):
+            try:
+                st = (root / name).stat()
+                sig.append((name, st.st_mtime_ns, st.st_size))
+            except OSError:
+                sig.append((name, None))
+        sig_t = tuple(sig)
+        if sig_t == self._live_view_sig:
+            return self._live_view_item
+        best = None
+        for name in ("0", "1"):
+            path = root / name
+            try:
+                if not path.is_file():
+                    continue
+                decoded = self._decode_map_text(path.read_text(errors="replace"))
+                if not decoded:
+                    continue
+                raw, width, height, info = decoded
+                if width <= 0 or height <= 0 or raw[4] != ord("I"):
+                    continue
+                if info.get("fsm") == 1:
+                    # Live-Frames nutzen die frame_map-Kodierung (Raum = id << 2); auf das Format der
+                    # gespeicherten Karte zurueckrechnen, damit Bild und Raumboxen stimmen.
+                    end = 27 + width * height
+                    raw = bytes(raw[:27]) + from_frame_map(bytes(raw[27:end])) + bytes(raw[end:])
+                item = {
+                    "raw": raw, "width": width, "height": height, "info": info,
+                    "map_id": int.from_bytes(raw[0:2], "little"),
+                    "grid": int.from_bytes(raw[17:19], "little") or 50,
+                    "origin": info.get("origin") or [
+                        int.from_bytes(raw[23:25], "little", signed=True),
+                        int.from_bytes(raw[25:27], "little", signed=True),
+                    ],
+                    "name": "live:" + name, "mtime": path.stat().st_mtime, "live": True,
+                }
+                if best is None or item["mtime"] > best["mtime"]:
+                    best = item
+            except Exception:
+                continue
+        self._live_view_sig, self._live_view_item = sig_t, best
+        return best
+
+    def _live_summary(self) -> dict:
+        """Kurzinfo zur Live-Karte fuer die Kartenauswahl (ohne Kartendaten)."""
+        m = self._load_map("live")
+        if not m:
+            return {"available": False}
+        info = m.get("info") or {}
+        try:
+            curid = int(info.get("curid")) if info.get("curid") not in (None, "") else None
+        except (TypeError, ValueError):
+            curid = None
+        return {"available": True, "curid": curid, "map_id": m["map_id"],
+                "complete": info.get("completeFlag"), "width": m["width"], "height": m["height"]}
+
+    def _resolve_view(self, requested: str | None) -> str:
+        """``live`` oder ``saved``. ``auto``: Live-Karte nur, wenn die aktuelle Karte nicht in Slot 9 steht."""
+        if requested == "saved" or not self._load_map("live"):
+            return "saved"
+        if requested == "live":
+            return "live"
+        try:
+            text = (self.dev.upload_root() / "9").read_text(errors="replace")
+        except OSError:
+            return "saved"
+        return "saved" if mapactions.current_is_saved(text) else "live"
+
+    def _load_map(self, view: str = "saved"):
         root = upload_root(self.data_dir, self.dev.uid, self.dev.did)
+        if view == "live":
+            return self._load_live_view(root)
         sig: list = [str(root)]
         for name in ("9", "9.frame"):
             try:
@@ -3089,7 +3188,8 @@ class Web:
         raw, width, height = m["raw"], m["width"], m["height"]
         origin_x, origin_y = m["origin"][0], m["origin"][1]
         grid = m["grid"] or 50
-        names = self._room_names()
+        # Raumnamen gehoeren zur gespeicherten Karte; fuer die Live-Karte einer anderen Etage waeren sie falsch.
+        names = {} if m.get("live") else self._room_names()
         img = raw[27:27 + width * height]
         bboxes = m.get("_bboxes")
         if bboxes is None:
@@ -3165,14 +3265,16 @@ class Web:
 
     async def robot_data(self, request: web.Request) -> web.Response:
         """Leichtgewichtig fuer schnelles Nachfuehren der Roboterposition waehrend der Reinigung."""
-        m = await asyncio.to_thread(self._load_map)
+        view = await asyncio.to_thread(self._resolve_view, request.query.get("view"))
+        m = await asyncio.to_thread(self._load_map, view)
         if not m:
             return web.json_response({"ok": False, "error": "keine Kartendaten gefunden"})
         robot, path = self._robot_and_path(m)
         return web.json_response({"ok": True, "map_id": m["map_id"], "robot": robot, "path": path})
 
     async def rooms_data(self, request: web.Request) -> web.Response:
-        m = await asyncio.to_thread(self._load_map)
+        view = await asyncio.to_thread(self._resolve_view, request.query.get("view"))
+        m = await asyncio.to_thread(self._load_map, view)
         if not m:
             return web.json_response({"ok": False, "error": "keine Kartendaten gefunden"})
         origin_x, origin_y = m["origin"][0], m["origin"][1]
@@ -3185,9 +3287,12 @@ class Web:
             "height": m["height"],
             "origin": m["origin"],
             "grid": m["grid"],
-            "map_angle": next((x["angle"] for x in self._saved_maps()["items"] if x["id"] == m["map_id"]), None),
-            "map_name": next((x["name"] for x in self._saved_maps()["items"]
-                              if x["id"] == m["map_id"] and x["name"]), ""),
+            "view": view,
+            "live": await asyncio.to_thread(self._live_summary),
+            "map_angle": None if m.get("live") else next(
+                (x["angle"] for x in self._saved_maps()["items"] if x["id"] == m["map_id"]), None),
+            "map_name": "" if m.get("live") else next(
+                (x["name"] for x in self._saved_maps()["items"] if x["id"] == m["map_id"] and x["name"]), ""),
             "source": m["name"],
             "mtime": int(m["mtime"]),
             "rooms": self._room_list(m),
@@ -3353,7 +3458,8 @@ class Web:
         return web.Response(body=body, content_type="image/png")
 
     async def map_png(self, request: web.Request) -> web.Response:
-        m = await asyncio.to_thread(self._load_map)
+        view = await asyncio.to_thread(self._resolve_view, request.query.get("view"))
+        m = await asyncio.to_thread(self._load_map, view)
         if not m:
             raise web.HTTPNotFound()
         show_hidden = request.query.get("hidden") == "1"

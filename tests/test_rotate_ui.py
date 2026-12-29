@@ -48,3 +48,16 @@ class MapTabOrderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LiveMapUiTests(unittest.TestCase):
+    def test_live_option_and_view_param(self):
+        self.assertIn("o.value='live'", SRC)
+        self.assertIn("Live Karte", SRC)
+        self.assertIn("'&view='+viewPref", SRC)
+        self.assertIn("api/map.png?v='+encodeURIComponent(ver)+'&view='+d.view", SRC)
+
+    def test_live_view_blocks_edit_actions(self):
+        self.assertIn("LIVE_BLOCKED=", SRC)
+        self.assertIn("data.view==='live'&&LIVE_BLOCKED", SRC.replace("data&&", "data."))
+

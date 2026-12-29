@@ -391,6 +391,20 @@ def saved_maps(slot9_text: str) -> tuple[list[int], int | None]:
     return ids, curr
 
 
+def current_is_saved(slot9_text: str) -> bool:
+    """Steht die aktuelle Karte (``curr_id``) in der Liste der gespeicherten Karten?
+
+    Nach einer Kartierung auf einer neuen Etage meldet der Roboter eine ``curr_id``,
+    zu der es noch keinen ``mapstr``-Eintrag gibt (ungespeicherte Live-Karte).
+    Ohne lesbare Liste oder ohne ``curr_id`` gilt die Karte als gespeichert, damit sich
+    das bisherige Verhalten nicht aendert.
+    """
+    ids, curr = saved_maps(slot9_text)
+    if not ids or not curr:
+        return True
+    return curr in ids
+
+
 def saved_map_infos(slot9_text: str) -> list[dict]:
     """Je Karte der Liste: ``id`` (aus dem Frame), ``name`` und ``angle`` des mapstr-Eintrags.
 
