@@ -3283,7 +3283,7 @@ class Web:
         live = self.dev.props.get("6.1")
         robot = robot_marker(mapblob.frame_robot(live) if isinstance(live, str) else None, origin, grid, height)
         raw_path = getattr(self.dev, "map_path", "")
-        path = path_points(raw_path, origin, grid, height) if isinstance(raw_path, str) else []
+        path = path_points(raw_path, origin, grid, height, swap_xy=bool(m.get("live"))) if isinstance(raw_path, str) else []
         return robot, path
 
     async def robot_data(self, request: web.Request) -> web.Response:

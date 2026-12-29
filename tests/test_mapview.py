@@ -9,7 +9,7 @@ import unittest
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "app"))
-from mapview import ROOM_PALETTE, from_frame_map, render_png, room_bboxes, to_frame_map
+from mapview import ROOM_PALETTE, from_frame_map, path_points, render_png, room_bboxes, to_frame_map
 
 
 def ref_bboxes(img, width, height):
@@ -128,6 +128,23 @@ class FromFrameMapTest(unittest.TestCase):
     def test_roundtrip_for_rooms(self):
         rooms = bytes(range(1, 7))
         self.assertEqual(from_frame_map(to_frame_map(rooms)), rooms)
+
+class LivePathSwapTest(unittest.TestCase):
+    # Werte aus einer echten Live-Karte (Kartierung): Kopf left/top = (-5850, -21700), 248 x 566, Raster 50;
+    # die Spur (mm) reicht in x von -18085 bis 6346 und in y von -4831 bis 5523.
+    ORIGIN, GRID, W, H = (-5850, -21700), 50, 248, 566
+
+    def inside(self, pts):
+        return all(0 <= x <= self.W and 0 <= y <= self.H for x, y in pts)
+
+    def test_swap_puts_path_inside_frame(self):
+        raw = "M3402,-4831 M-17081,2863 M-18085,5523 M6346,-4831"
+        self.assertTrue(self.inside(path_points(raw, self.ORIGIN, self.GRID, self.H, swap_xy=True)))
+        self.assertFalse(self.inside(path_points(raw, self.ORIGIN, self.GRID, self.H)))
+
+    def test_swap_is_transpose_with_relative_segments(self):
+        a = path_points("M100,200 L10,20", (0, 0), 50, 100, swap_xy=True)
+        self.assertEqual(a, [[4.0, 99 - 2.0], [4.4, 99 - 2.2]])
 
 
 if __name__ == "__main__":
