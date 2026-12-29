@@ -420,12 +420,18 @@ def path_fit(raw_path: str, pixels: bytes, width: int, height: int, origin, grid
     return sorted(out, key=lambda e: e["floor_ratio"], reverse=True)
 
 
-def path_points(raw_path: str, origin, grid: int, height: int, limit: int = 4000, swap_xy: bool = False) -> list:
+def path_points(raw_path: str, origin, grid: int, height: int, limit: int = 4000, swap_xy: bool = False,
+                width: int = 0, flip_x: bool = False) -> list:
     """Pfadtext des Roboters (M/W/S absolut, L relativ) -> Bildpixel-Punkte (y von oben).
 
     ``swap_xy``: x und y des Pfads vertauschen. Bei Live-Frames einer laufenden Kartierung liegen
     Position und Ursprung im Kartenkopf gegenueber den ``tr``-Koordinaten vertauscht vor.
+    ``flip_x`` (mit ``width``): Spalte spiegeln (``width - 1 - x``). Gemessen mit ``api/pathfit`` an einer
+    Live-Karte: Tausch plus Spiegelung der Spalte trifft 92 % begehbare Pixel, nur der Tausch 68 %.
     """
     grid = grid or 50
-    points = path_coords(raw_path)[-limit:]
-    return [list(_pt(y, x, origin, grid, height) if swap_xy else _pt(x, y, origin, grid, height)) for x, y in points]
+    out = []
+    for x, y in path_coords(raw_path)[-limit:]:
+        px, py = _pt(y, x, origin, grid, height) if swap_xy else _pt(x, y, origin, grid, height)
+        out.append([width - 1 - px if flip_x and width else px, py])
+    return out

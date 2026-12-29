@@ -183,6 +183,16 @@ class PathFitTest(unittest.TestCase):
     def test_empty_path(self):
         self.assertEqual(path_fit("", bytes(4), 2, 2, (0, 0), 50), [])
 
+class LivePathMirrorTest(unittest.TestCase):
+    def test_flip_x_mirrors_columns_only(self):
+        plain = path_points("M100,200", (0, 0), 50, 100, swap_xy=True)
+        flipped = path_points("M100,200", (0, 0), 50, 100, swap_xy=True, width=10, flip_x=True)
+        self.assertEqual(plain, [[4.0, 97.0]])
+        self.assertEqual(flipped, [[10 - 1 - 4.0, 97.0]])
+
+    def test_flip_x_needs_width(self):
+        self.assertEqual(path_points("M100,200", (0, 0), 50, 100, flip_x=True), path_points("M100,200", (0, 0), 50, 100))
+
 
 if __name__ == "__main__":
     unittest.main()
