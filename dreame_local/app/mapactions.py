@@ -211,7 +211,7 @@ def build_map_payload(action: str, **args: Any) -> dict:
     if action == "merge":
         ids = _room_ids(args.get("ids") or [])
         if len(ids) != 2:
-            raise ValueError("genau zwei Raeume auswaehlen")
+            raise ValueError("genau zwei Räume auswählen")
         return {"msr": ids, "mapid": _map_id(args.get("map_id"))}
     if action == "split":
         line = [int(round(float(v))) for v in (args.get("line") or [])]
@@ -219,6 +219,22 @@ def build_map_payload(action: str, **args: Any) -> dict:
             raise ValueError("Teilungslinie fehlt")
         rid = _room_ids([args.get("id")])[0]
         return {"dsrid": line + [rid], "mapid": _map_id(args.get("map_id"))}
+    if action == "rename":
+        # nsr mit Typ und Index 0 wie bisher; der Name geht als Base64.
+        name = str(args.get("name") or "").strip()
+        if not name:
+            raise ValueError("leerer Raumname")
+        rid = _room_ids([args.get("id")])[0]
+        return {"nsr": {str(rid): {"name": base64.b64encode(name.encode("utf-8")).decode("ascii"), "type": 0, "index": 0}},
+                "mapid": _map_id(args.get("map_id"))}
+    if action == "zones":
+        def boxes(key: str) -> list[list[int]]:
+            return [[int(round(float(v))) for v in box[:4]] for box in (args.get(key) or [])]
+        vw = {"line": boxes("walls"), "rect": boxes("zones"), "mop": boxes("no_mops")}
+        extras = args.get("extras")
+        if isinstance(extras, dict):
+            vw.update({k: extras[k] for k in ("nocpt", "addcpt") if isinstance(extras.get(k), list)})
+        return {"vw": vw}
     raise ValueError(f"unbekannte Karten-Aktion: {action}")
 
 

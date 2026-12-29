@@ -19,7 +19,7 @@ SCRIPTS = sorted(WEBUI.glob("static/js/**/*.js"))
 STYLES = sorted(WEBUI.glob("static/css/*.css"))
 # Alles, was im Browser landet, dazu der Server-Teil (Routen, Aktionen).
 UI = "\n".join(p.read_text(encoding="utf-8") for p in [WEBUI / "shell.html", WEBUI / "icons.svg", *PAGES, *STYLES, *SCRIPTS])
-SERVER = (APP / "web.py").read_text(encoding="utf-8")
+SERVER = "\n".join((APP / name).read_text(encoding="utf-8") for name in ("web.py", "mapmodel.py", "robot_actions.py"))
 SRC = SERVER + UI
 
 

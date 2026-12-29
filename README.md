@@ -299,6 +299,7 @@ Mehr Hintergrund, Messungen und die Reverse-Engineering-Notizen:
 │   ├── requirements.txt
 │   └── app/                 # Broker, Protokoll, HA-Bridge, Web-UI, Mapping
 ├── docs/FINDINGS.md         # Reverse-Engineering-Notizen
+├── docs/WEB-UI.md           # Aufbau der Web-UI
 └── tools/                   # Forschungs-Skripte (Capture, eMudhra, MQTT-Observer)
 ```
 

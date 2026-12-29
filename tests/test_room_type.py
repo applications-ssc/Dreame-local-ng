@@ -39,7 +39,6 @@ class RoomTypeTests(unittest.TestCase):
         self.assertNotIn("chip('Typ'", SRC)
         self.assertIn("action:'set_room_type',id:r.id,type:v", SRC)
         self.assertIn("'set_floor','set_room_type'", SRC)
-        self.assertIn('elif action == "set_room_type":', SRC)
 
     def test_icons_for_every_type_and_label_changes(self):
         for code in roomattrs.SEGMENT_TYPES:

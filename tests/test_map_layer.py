@@ -83,7 +83,7 @@ class ActiveMapTests(Base):
     def everyone(self):
         api = DreameApi.__new__(DreameApi)
         api.dev = self.dev
-        return {self.dev.saved_map_id(), self.dev.maps.active().map_id, Web(self.dev, data_dir=self.data)._load_map()["map_id"],
+        return {self.dev.saved_map_id(), self.dev.maps.active().map_id, Web(self.dev, data_dir=self.data).maps.load()["map_id"],
                 MapFrame.parse(api._live_map_blob()).map_id}
 
     def test_current_map_need_not_be_first(self):
@@ -256,35 +256,35 @@ class CleansetEditTests(Base):
         self.assertFalse(self.change({"1": {"suction": 3}})["ok"])
         self.dev.send.side_effect = TimeoutError("x")
         self.assertFalse(self.change({"1": {"suction": 3}})["ok"])
-        self.assertEqual(self.web._cleanset(), FRAME_CS)
+        self.assertEqual(self.web.maps.cleanset(), FRAME_CS)
 
     def test_survives_restart_and_shows_in_ui(self):
         self.change({"1": {"suction": 3}})
         fresh = Web(self.dev, data_dir=self.data)
-        self.assertEqual(fresh._cleanset()["1"][0], 3)
+        self.assertEqual(fresh.maps.cleanset()["1"][0], 3)
 
     def test_other_map_is_not_affected(self):
         self.change({"1": {"suction": 3}})
         write_list(self.root, [24, 26, 27], curr=26)
-        self.assertEqual(self.web._cleanset()["1"][0], 1)
+        self.assertEqual(self.web.maps.cleanset()["1"][0], 1)
 
     def test_unsaved_floor_has_its_own_values(self):
         write_list(self.root, [24, 26, 27], curr=30)
         self.change({"1": {"suction": 3}})
-        self.assertEqual(self.web._cleanset()["1"][0], 3)
+        self.assertEqual(self.web.maps.cleanset()["1"][0], 3)
         write_list(self.root, [24, 26], curr=24)
-        self.assertEqual(self.web._cleanset()["1"][0], 1)
+        self.assertEqual(self.web.maps.cleanset()["1"][0], 1)
 
     def test_new_frame_takes_over(self):
         self.change({"1": {"suction": 3}})
         self.change({"2": {"times": 2}})
         # Frame mit der ersten, noch ohne die zweite Aenderung
         self.upload_frame({**FRAME_CS, "1": [3, 16, 1, 1, 2, 34]}, 2)
-        self.assertEqual((self.web._cleanset()["1"][0], self.web._cleanset()["2"][2]), (3, 2))
+        self.assertEqual((self.web.maps.cleanset()["1"][0], self.web.maps.cleanset()["2"][2]), (3, 2))
         self.assertEqual(json.loads((self.data / "cleanset_edits.json").read_text())["1/24"].keys(), {"2"})
         # deutlich spaeterer Frame ist massgeblich, z. B. nach einer Aenderung in der App
         self.upload_frame(FRAME_CS, GRACE + 5)
-        self.assertEqual(self.web._cleanset(), FRAME_CS)
+        self.assertEqual(self.web.maps.cleanset(), FRAME_CS)
         self.assertEqual(CleansetEdits(self.data)._edits, {})
 
 

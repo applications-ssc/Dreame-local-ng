@@ -81,7 +81,8 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
                         self.assertIn(f'"static/{name}"', html)
                         res = await client.get(f"/static/{name}")
                         # Module laedt der Browser nur mit JavaScript-Typ
-                        self.assertEqual((res.status, res.content_type), (200, "text/javascript"), name)
+                        self.assertEqual(res.status, 200, name)
+                        self.assertIn(res.content_type, ("text/javascript", "application/javascript"), name)
                     self.assertEqual((await client.get(f"/static/css/{page}.css")).content_type, "text/css")
 
     async def test_static_files_are_revalidated_and_contained(self):

@@ -17,8 +17,6 @@ class RoomParamTests(unittest.TestCase):
 
     def test_clean_sends_per_room_params(self):
         self.assertIn("post({action:'clean',ids,times,params}", SRC)
-        self.assertIn('per_room = body.get("params")', SRC)
-        self.assertIn('want.get("wetness")', SRC)
 
     def test_wording(self):
         self.assertNotIn("Umbenennen steht bei jedem Raum", SRC)

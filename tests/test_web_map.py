@@ -11,6 +11,7 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "app"))
 Web = importlib.import_module("web").Web
+decode_map_text = importlib.import_module("mapblob").decode_map_text
 
 
 def blob():
@@ -24,7 +25,7 @@ def blob():
 
 class WebMapTests(unittest.TestCase):
     def load_saved(self, root, uid="", did="synthetic-device"):
-        return Web(SimpleNamespace(uid=uid, did=did, props={}), data_dir=root)._load_map()
+        return Web(SimpleNamespace(uid=uid, did=did, props={}), data_dir=root).maps.load()
 
     def save_map(self, root, uid, did="synthetic-device"):
         path = root / "uploads" / "ali_dreame" / uid / did / "9"
@@ -57,33 +58,33 @@ class WebMapTests(unittest.TestCase):
             self.assertIsNone(self.load_saved(root, uid="known-account"))
 
     def test_existing_raw_frame(self):
-        decoded = Web._decode_map_text(blob())
+        decoded = decode_map_text(blob())
         self.assertEqual(decoded[1:3], (4, 3))
         self.assertEqual(decoded[0][27:39], bytes(range(12)))
 
     def test_map_list_wrapper_matches_raw_frame(self):
-        self.assertEqual(Web._decode_map_text(json.dumps({"mapstr": [{"map": blob()}]})),
-                         Web._decode_map_text(blob()))
+        self.assertEqual(decode_map_text(json.dumps({"mapstr": [{"map": blob()}]})),
+                         decode_map_text(blob()))
 
     def test_wrapper_skips_invalid_candidate(self):
         wrapped = {"mapstr": [None, {"map": "broken"}, {"map": blob()}]}
-        self.assertEqual(Web._decode_map_text(json.dumps(wrapped)), Web._decode_map_text(blob()))
+        self.assertEqual(decode_map_text(json.dumps(wrapped)), decode_map_text(blob()))
 
     def test_invalid_wrappers_fail_closed(self):
         for text in ("{", "{}", '{"mapstr":null}', '{"mapstr":"invalid"}',
                      '{"mapstr":[{"map":null}]}', '{"mapstr":[{"map":"{}"}]}'):
             with self.subTest(text=text):
-                self.assertIsNone(Web._decode_map_text(text))
+                self.assertIsNone(decode_map_text(text))
 
     def test_empty_and_truncated_frame_fail_closed(self):
         for text in ("", "not a frame", base64.b64encode(zlib.compress(b"short")).decode()):
             with self.subTest(text=text):
-                self.assertIsNone(Web._decode_map_text(text))
+                self.assertIsNone(decode_map_text(text))
 
     def test_existing_urlsafe_and_frame_suffix(self):
         for text in (blob().replace("/", "_").replace("+", "-").rstrip("="), blob() + ",synthetic"):
             with self.subTest(text=text):
-                self.assertEqual(Web._decode_map_text(text), Web._decode_map_text(blob()))
+                self.assertEqual(decode_map_text(text), decode_map_text(blob()))
 
 
 if __name__ == "__main__":

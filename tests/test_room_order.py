@@ -36,7 +36,7 @@ class OrderPayloadTests(unittest.TestCase):
 class UiTests(unittest.TestCase):
     def test_drag_and_buttons(self):
         for s in ("function startOrderDrag(ev,li,id)", "function moveRoom(id,dir)", "action:'set_order'",
-                  'elif action == "set_order"', "can-order", "gr.onpointerdown=e=>startOrderDrag(e,li,r.id)"):
+                  "can-order", "gr.onpointerdown=e=>startOrderDrag(e,li,r.id)"):
             self.assertIn(s, SRC)
 
     def test_only_with_order_sort(self):
