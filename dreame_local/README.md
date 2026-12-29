@@ -66,7 +66,7 @@ Never expose them to the internet.
 ```yaml
 device_did: ""                 # leer = automatisch
 device_uid: ""                 # leer = automatisch
-device_model: "dreame.vacuum.r2469a"
+device_model: ""               # leer = automatisch
 region: "eu"
 device_name: "Dreame"
 mac: ""                        # optional (für die Integration)

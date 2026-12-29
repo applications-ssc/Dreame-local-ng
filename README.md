@@ -84,7 +84,7 @@ Beides gleichzeitig geht, erzeugt aber doppelte Entitäten. Empfehlung:
    ```yaml
    device_did: ""                        # leer = automatisch beim Verbinden
    device_uid: ""                        # leer = automatisch (dev_start)
-   device_model: "dreame.vacuum.r2469a"
+   device_model: ""                      # leer = automatisch (dev_start)
    region: "eu"
    device_name: "Dreame"
    mqtt_host: ""                         # leer = keine Discovery-Duplikate (Modus B)
@@ -362,7 +362,7 @@ host. Do **not** expose any of these ports to the internet.
 ```yaml
 device_did: ""                        # empty = auto-detect on connect
 device_uid: ""                        # empty = auto-detect (dev_start)
-device_model: "dreame.vacuum.r2469a"
+device_model: ""                      # empty = auto-detect (dev_start)
 region: "eu"
 device_name: "Dreame"
 mqtt_host: ""                         # empty = no discovery duplicates (Mode B)

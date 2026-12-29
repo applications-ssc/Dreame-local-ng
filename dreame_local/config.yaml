@@ -26,7 +26,7 @@ ports_description:
 options:
   device_did: ""
   device_uid: ""
-  device_model: dreame.vacuum.r2469a
+  device_model: ""
   region: eu
   device_name: Dreame
   mqtt_host: ""
