@@ -151,9 +151,7 @@ class HaBridge:
                 "state_topic": f"{self.base}/vacuum/state",
                 "command_topic": f"{self.base}/vacuum/command",
                 "json_attributes_topic": f"{self.base}/vacuum/attributes",
-                "battery_level_topic": f"{self.base}/sensor/battery/state",
-                "battery_level_template": "{{ value }}",
-                "supported_features": ["start", "stop", "pause", "return_home", "locate", "battery"],
+                "supported_features": ["start", "stop", "pause", "return_home", "locate"],
                 "payload_start": "start",
                 "payload_stop": "stop",
                 "payload_pause": "pause",
@@ -232,7 +230,7 @@ class HaBridge:
         # Attribute kompakt halten (kein 371-Property-Dump im Recorder)
         attrs = {k: v for k, v in s.items() if k not in ("props",)}
         attrs["props"] = {k: v for k, v in s["props"].items() if v is not None}
-        c.publish(f"{self.base}/vacuum/state", s["ha_state"], retain=True)
+        c.publish(f"{self.base}/vacuum/state", json.dumps({"state": s["ha_state"]}), retain=True)
         c.publish(f"{self.base}/vacuum/attributes", json.dumps(attrs, ensure_ascii=False), retain=True)
         values = {
             "battery": s.get("battery"),
