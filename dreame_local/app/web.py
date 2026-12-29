@@ -2123,7 +2123,7 @@ $('zoneSave').onclick=async()=>{
 };
 $('zoneClean').onclick=async()=>{
   if(cleanZones.length===0)return;
-  const ok=await ask({title:plural(cleanZones.length,'Reinigungszone','Reinigungszonen')+' reinigen?',body:['Es gelten die aktuellen Einstellungen des Roboters: '+settings()+'.'],confirm:'Reinigung starten'});
+  const ok=await ask({title:plural(cleanZones.length,'Reinigungszone','Reinigungszonen')+' reinigen?',body:['Es gelten die Reinigungsparameter der Übersicht: Saugstärke '+lbl('suction',robotState.suction)+', Wischfeuchtigkeit '+lbl('water',robotState.water)+'.'],confirm:'Reinigung starten'});
   if(ok)post({action:'zone_clean',areas:cleanZones},'Zonenreinigung');
 };
 $('zoneClear').onclick=async()=>{

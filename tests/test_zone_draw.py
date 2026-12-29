@@ -146,5 +146,14 @@ class ZoneDrawTest(unittest.TestCase):
         self.assertEqual(self.o["defEdge"], [[170, 170], [170, 10]])
 
 
+class ZoneCleanDialogTests(unittest.TestCase):
+    def test_dialog_uses_existing_helpers(self):
+        # settings() gibt es seit 0.11.0 nicht mehr; der Aufruf brach den Klick ab
+        src = (Path(__file__).resolve().parents[1] / "dreame_local" / "app" / "web.py").read_text(encoding="utf-8")
+        self.assertNotIn("settings()", src)
+        handler = src.split("$('zoneClean').onclick", 1)[1].split("\n};", 1)[0]
+        self.assertIn("lbl('suction',robotState.suction)", handler)
+
+
 if __name__ == "__main__":
     unittest.main()
