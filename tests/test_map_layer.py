@@ -153,6 +153,9 @@ class MapChangeTests(test_process.AppProcess):
                 for f in (p, i):
                     self.assertEqual((f._u16(2), f._u16(5)), (9, 70))  # Frame-ID und Position vom Roboter
                 self.assertEqual((p.info, i.info["ris"], i.info["fsm"]), ({"tr": "L1,1"}, 2, 1))
+            # neue, ungespeicherte Etage: Frames bleiben, wie sie sind
+            write_list(root, [24, 26], curr=30, mtime=time.time() + 99)
+            self.assertEqual([(await forwarded(k)).map_id for k in "PI"], [5, 5])
             while Client.instances:
                 Client.instances.pop().w.transport.abort()
 
@@ -263,6 +266,13 @@ class CleansetEditTests(Base):
     def test_other_map_is_not_affected(self):
         self.change({"1": {"suction": 3}})
         write_list(self.root, [24, 26, 27], curr=26)
+        self.assertEqual(self.web._cleanset()["1"][0], 1)
+
+    def test_unsaved_floor_has_its_own_values(self):
+        write_list(self.root, [24, 26, 27], curr=30)
+        self.change({"1": {"suction": 3}})
+        self.assertEqual(self.web._cleanset()["1"][0], 3)
+        write_list(self.root, [24, 26], curr=24)
         self.assertEqual(self.web._cleanset()["1"][0], 1)
 
     def test_new_frame_takes_over(self):

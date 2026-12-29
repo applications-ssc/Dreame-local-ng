@@ -198,6 +198,36 @@ def to_frame_map(pixels: bytes) -> bytes:
     return pixels.translate(FRAME_MAP_TABLE)
 
 
+def _from_frame_map_table() -> bytes:
+    """Umkehrung von :data:`FRAME_MAP_TABLE` fuer Live-Frames mit ``fsm`` = 1.
+
+    frame_map-Kodierung: Raum = id << 2 (Bits 0 und 1 sind Zusatzmarken), 248 Boden,
+    244 unbekannt, 252 Wand. Ergebnis im Format der gespeicherten Karte
+    (Raum = id, 255 Wand, 249 Boden, 252 unbekannt), das :func:`render_png` kennt.
+    """
+    table = bytearray(256)
+    for v in range(256):
+        if v == 0:
+            table[v] = 0
+        elif v == 244:
+            table[v] = 252
+        elif v in (248, 249, 250, 251):
+            table[v] = 249
+        elif v in (252, 253, 254, 255):
+            table[v] = 255
+        else:
+            table[v] = v >> 2
+    return bytes(table)
+
+
+FROM_FRAME_MAP_TABLE = _from_frame_map_table()
+
+
+def from_frame_map(pixels: bytes) -> bytes:
+    """Pixel eines Live-Frames (``fsm`` = 1, Raum = id << 2) in die Kodierung der gespeicherten Karte umsetzen."""
+    return pixels.translate(FROM_FRAME_MAP_TABLE)
+
+
 # Hindernistypen laut Tasshack types.py (ObstacleType)
 # Namen/Codes: MOVA-Home-Plugin fuer mova.vacuum.r9540h (Modul ObstacleUtil, ObstacleType und
 # getObstacleNameByType) fuer 128, 129, 133, 137-139, 142, 158, 163, 169, 201-206, 209, 210,

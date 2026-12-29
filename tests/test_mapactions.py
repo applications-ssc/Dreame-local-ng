@@ -127,6 +127,15 @@ class SavedMapsTest(unittest.TestCase):
             self.assertEqual(ma.saved_maps(bad)[0], [])
         self.assertEqual(ma.saved_maps('{"curr_id":"x"}'), ([], None))
 
+    def test_current_is_saved(self):
+        listed = json.dumps({"curr_id": 15, "mapstr": [{"map": self.frame(15)}]})
+        unsaved = json.dumps({"curr_id": 42, "mapstr": [{"map": self.frame(15)}]})
+        self.assertTrue(ma.current_is_saved(listed))
+        self.assertFalse(ma.current_is_saved(unsaved))
+        # ohne lesbare Liste oder curr_id aendert sich nichts
+        for text in ("", "{", '{"curr_id":42}', json.dumps({"mapstr": [{"map": self.frame(15)}]})):
+            self.assertTrue(ma.current_is_saved(text))
+
 
 
 class FloorTest(unittest.TestCase):

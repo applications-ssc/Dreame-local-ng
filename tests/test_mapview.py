@@ -9,7 +9,7 @@ import unittest
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "app"))
-from mapview import ROOM_PALETTE, render_png, room_bboxes, to_frame_map
+from mapview import ROOM_PALETTE, from_frame_map, render_png, room_bboxes, to_frame_map
 
 
 def ref_bboxes(img, width, height):
@@ -116,6 +116,18 @@ class MapViewTests(unittest.TestCase):
         elapsed = time.perf_counter() - t
         self.assertGreaterEqual(len(boxes), 26)
         self.assertLess(elapsed, 5.0, f"zu langsam: {elapsed:.2f}s")
+
+class FromFrameMapTest(unittest.TestCase):
+    def test_rooms_wall_floor_unknown(self):
+        frame = bytes([0, 4, 8, 24, 244, 248, 252])
+        self.assertEqual(from_frame_map(frame), bytes([0, 1, 2, 6, 252, 249, 255]))
+
+    def test_room_flag_bits_are_ignored(self):
+        self.assertEqual(from_frame_map(bytes([5, 6, 7])), bytes([1, 1, 1]))
+
+    def test_roundtrip_for_rooms(self):
+        rooms = bytes(range(1, 7))
+        self.assertEqual(from_frame_map(to_frame_map(rooms)), rooms)
 
 
 if __name__ == "__main__":

@@ -40,6 +40,10 @@ class MapStore:
         """Eintraege der Kartenliste und ``curr_id`` (siehe ``mapblob.map_list``)."""
         return self._load()[1]
 
+    def current_is_saved(self) -> bool:
+        """False, wenn der Roboter auf einer neuen, noch nicht gespeicherten Etage arbeitet."""
+        return mapblob.current_is_listed(*self.listing())
+
     def active(self) -> ActiveMap | None:
         """Aktive gespeicherte Karte.
 

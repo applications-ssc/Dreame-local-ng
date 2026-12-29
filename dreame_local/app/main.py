@@ -355,6 +355,10 @@ async def amain() -> int:
     def map_transform(topic: str, payload: bytes) -> bytes:
         if "/status/" not in topic:
             return payload
+        if not device.maps.current_is_saved():
+            # Neue, ungespeicherte Etage: Live-Frames gehoeren zu einer anderen Karte als der
+            # gespeicherten. Umschreiben oder Ersetzen wuerde sie mit der alten ueberdecken.
+            return payload
         try:
             msg = json.loads(payload)
             data = msg.get("data") or {}

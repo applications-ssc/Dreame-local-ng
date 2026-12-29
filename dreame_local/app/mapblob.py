@@ -125,6 +125,12 @@ def map_list(slot9_text: Any) -> tuple[list[dict], int | None]:
     return entries, curr
 
 
+def current_is_listed(entries: list[dict], curr: int | None) -> bool:
+    """Siehe ``mapactions.current_is_saved``; ohne Liste oder ``curr_id`` True."""
+    ids = {e["id"] for e in entries if e["id"]}
+    return not ids or not curr or curr in ids
+
+
 def decode_map_text(text: str):
     text = text.strip()
     if not text:
