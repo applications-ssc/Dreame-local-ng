@@ -428,7 +428,8 @@ class Device:
                 await asyncio.sleep(4)
                 if self.online:
                     await self.poll_all()
-            asyncio.create_task(_delayed_poll())
+            # Referenz halten, sonst darf der GC die laufende Aufgabe verwerfen.
+            self._poll_task = asyncio.create_task(_delayed_poll())
 
     def save_identity(self) -> None:
         """did/uid/model/region in /data/device.json merken (kein Eintrag in der Compose-Datei noetig)."""
@@ -715,7 +716,7 @@ class Device:
             return await asyncio.wait_for(fut, timeout)
         except asyncio.TimeoutError:
             self._pending.pop(rid, None)
-            raise TimeoutError(f"Keine Antwort auf {method}")
+            raise TimeoutError(f"Keine Antwort auf {method}") from None
 
     def clear_map_path(self) -> None:
         """Neue Reinigung: alte gefahrene Spur verwerfen."""

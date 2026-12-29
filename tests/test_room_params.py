@@ -1,5 +1,4 @@
 """Raumliste: Modus, Saugstufe und Feuchtigkeit je Raum; Name und Version (Textpruefung am Quelltext)."""
-import re
 import unittest
 from pathlib import Path
 

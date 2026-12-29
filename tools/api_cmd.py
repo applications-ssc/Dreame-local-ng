@@ -103,7 +103,7 @@ def main() -> int:
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
     req = urllib.request.Request(
-        a.url + f"/dreame-iot-com-10000/device/sendCommand",
+        a.url + "/dreame-iot-com-10000/device/sendCommand",
         data=raw,
         headers={**headers, "Host": "eu.iot.dreame.tech:13267"},
         method="POST",

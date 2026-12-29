@@ -211,7 +211,7 @@ async def upload_server(
                     port,
                 )
 
-    asyncio.create_task(_selftest(), name="upload-selftest")
+    await _selftest()
 
 
 async def amain() -> int:

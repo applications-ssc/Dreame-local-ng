@@ -5,9 +5,7 @@ import asyncio
 import base64
 import json
 import logging
-import math
 import re
-import struct
 import zlib
 from pathlib import Path
 from typing import Any
@@ -15,7 +13,7 @@ from typing import Any
 from aiohttp import web
 
 import events
-from device import (Device, ERROR_IMAGES, ERROR_IMAGE_DIR, MODE, SUCTION, WATER, WETNESS_MODELS, WETNESS_VALUES, wetness_name,
+from device import (Device, ERROR_IMAGES, ERROR_IMAGE_DIR, WETNESS_MODELS, WETNESS_VALUES, wetness_name,
                     list_archive, mode_values, upload_root)
 import backups
 import mapblob
@@ -535,7 +533,7 @@ _HOME_BODY = r"""<main class="wrap" id="main" tabindex="-1">
 
 _HOME_JS = r"""
 const SUB_DE={cleaning:'Reinigung läuft',docked:'An der Basis',returning:'Unterwegs zur Basis',paused:'Reinigung pausiert',idle:'Bereit',error:'Eingriff nötig'};
-let last={},fails=0;
+let last={};
 function fmt(v,u){return v!=null&&v!==''?v+u:'–'}
 function applyState(s,failed){
   $('home').classList.toggle('stale',!!failed);
@@ -602,8 +600,8 @@ function applyState(s,failed){
 const wetLabel=v=>v<=5?'Fast trocken':v>=27?'Nass':'Feucht';
 function showWet(){const v=Number($('wet').value);$('wetOut').textContent=v+' · '+wetLabel(v);$('wet').title=wetLabel(v)+' ('+v+')'}
 async function tick(){
-  try{const s=await j('api/state?t='+Date.now());if(s.state===undefined)throw new Error('ungültige Antwort');last=s;fails=0;applyState(s,false)}
-  catch(e){fails++;applyState(last.state!==undefined?last:null,true)}
+  try{const s=await j('api/state?t='+Date.now());if(s.state===undefined)throw new Error('ungültige Antwort');last=s;applyState(s,false)}
+  catch(e){applyState(last.state!==undefined?last:null,true)}
 }
 const send=(body,label,btn)=>sendCmd(body,label,btn,tick);
 document.querySelectorAll('button[data-cmd]').forEach(b=>b.onclick=()=>send({action:b.dataset.cmd},b.textContent.trim(),b));
@@ -1111,7 +1109,6 @@ function floorValue(a){
 // (Frame-cleanset, Tasshack set_custom_cleaning); eine Aenderung geht per set_cleanset als {"customeClean":[...]} an ihn.
 // Ohne Individuelle Reinigung sind die Felder ausgegraut und die globalen Parameter der Uebersicht gelten.
 const CS_MODES={0:'Saugen',1:'Wischen',2:'Wischen und Saugen'};
-const CS_SUCTION={0:'Leise',1:'Standard',2:'Max',3:'Turbo'};
 const wetBand=v=>v<=5?'Fast trocken':v>=27?'Nass':'Feucht';
 const csPick=new Map(),csSig=new Map();
 const cgOn=()=>!!robotState.cleangenius&&robotState.cleangenius!=='off';
@@ -1274,16 +1271,9 @@ function buildRooms(){
     }else li.classList.add('noord');
     {const hd=document.createElement('div');hd.className='rhead';hd.append(btn,hid,ren);li.append(hd)}
     const at=r.attrs||{},sets=(at.settings||[]).filter(x=>x.key!=='order'&&x.key!=='times'&&x.key!=='f');
-    const chipKeys=['mode','suction','water'],chips=[],rest=sets.filter(x=>!chipKeys.includes(x.key));
+    const chipKeys=['mode','suction','water'],rest=sets.filter(x=>!chipKeys.includes(x.key));
     {
       const d=document.createElement('div');d.className='rattr';
-      const chip=(label,value,sure)=>{
-        const c=document.createElement('span');c.className='chip2'+(sure?'':' unsure');if(label===null){c.classList.add('floor');c.title='Bodenbelag'}
-        if(label){const k=document.createElement('small');k.textContent=label;c.append(k)}
-        c.append(String(value));
-        if(!sure){c.title='Zuordnung noch nicht belegt'}
-        d.append(c);
-      };
       {const ts=typeSelect(r,name);d.append(ts);typeSel=ts.select}
       const fs=floorSelect(r,name);d.append(fs);floorSel=fs;
       if(Array.isArray(at.cleanset))for(const k of ['times','mode','suction','wetness','route']){d.append(csControl(r,k,name));if(k==='mode'){const br=document.createElement('span');br.className='rbr';br.setAttribute('aria-hidden','true');d.append(br)}}
@@ -2314,7 +2304,7 @@ _DIAG_BODY = r"""<main class="wrap" id="main" tabindex="-1">
 </main>"""
 
 _DIAG_JS = r"""
-let last={},fails=0,diagData=null,diagSig='',propSig='';
+let last={},diagData=null,diagSig='',propSig='';
 const PROP_DE={STATE:'Status',ERROR:'Fehlercode',BATTERY_LEVEL:'Akkustand',CHARGING_STATUS:'Ladestatus',STATUS:'Betriebsstatus',CLEANING_TIME:'Reinigungszeit',
   CLEANED_AREA:'Gereinigte Fläche',SUCTION_LEVEL:'Saugstärke',WATER_VOLUME:'Wischfeuchtigkeit',WETNESS_LEVEL:'Feuchtigkeitsstufe',CLEANING_MODE:'Reinigungsmodus',
   TASK_STATUS:'Auftragsstatus',CHILD_LOCK:'Kindersicherung',CARPET_BOOST:'Teppichverstärkung',CARPET_SENSITIVITY:'Teppich-Empfindlichkeit',
@@ -2345,8 +2335,8 @@ function applyState(s,failed){
   $('log').textContent=JSON.stringify(props,null,1);
 }
 async function tick(){
-  try{const s=await j('api/state?t='+Date.now());if(s.state===undefined)throw new Error('ungültige Antwort');last=s;fails=0;applyState(s,false)}
-  catch(e){fails++;applyState(last.state!==undefined?last:null,true)}
+  try{const s=await j('api/state?t='+Date.now());if(s.state===undefined)throw new Error('ungültige Antwort');last=s;applyState(s,false)}
+  catch(e){applyState(last.state!==undefined?last:null,true)}
 }
 function fillList(ul,items){ul.replaceChildren(...items)}
 function li(text,cls){const e=document.createElement('li');e.textContent=text;if(cls)e.className=cls;return e}
@@ -3171,8 +3161,6 @@ class Web:
         m = await asyncio.to_thread(self._load_map)
         if not m:
             return web.json_response({"ok": False, "error": "keine Kartendaten gefunden"})
-        origin_x, origin_y = m["origin"][0], m["origin"][1]
-        grid = m["grid"] or 50
         robot, path = self._robot_and_path(m)
         return web.json_response({
             "ok": True,

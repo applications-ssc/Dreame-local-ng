@@ -7,7 +7,7 @@ from typing import Any
 
 import paho.mqtt.client as mqtt
 
-from device import Device, MODE, SUCTION, WATER, MODE_NAMES, SUCTION_NAMES, WATER_NAMES
+from device import Device, MODE_NAMES, SUCTION_NAMES, WATER_NAMES
 
 log = logging.getLogger("ha")
 
@@ -188,7 +188,7 @@ class HaBridge:
             "total_time": ("Gesamtzeit", "total_time", None, None),
             "total_count": ("Reinigungen", "total_count", None, None),
         }
-        for obj, (name, key, unit, dclass) in sensors.items():
+        for obj, (name, _key, unit, dclass) in sensors.items():
             p: dict[str, Any] = {
                 "name": name,
                 "unique_id": f"{uid}_{obj}",
