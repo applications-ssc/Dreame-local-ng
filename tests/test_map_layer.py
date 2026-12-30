@@ -199,6 +199,32 @@ class PathTests(Base):
         self.assertEqual(self.points(self.dev.map_path)[-1], self.points(f"S{x + 1},500")[0])
         self.assertEqual((self.data / "map_path.txt").read_text(), self.dev.map_path)
 
+    def test_full_path_keeps_more_than_the_ha_path(self):
+        self.dev.add_map_path("S0,0")
+        for i in range(12000):
+            self.dev.add_map_path(f"L{i % 5 + 1},{i % 3}")
+        full = self.points(self.dev.map_path_full)
+        short = self.points(self.dev.map_path)
+        self.assertLessEqual(len(self.dev.map_path), PATH_LIMIT)  # geht als tr an HA
+        self.assertGreater(len(full), len(short))
+        self.assertEqual(len(full), 12001)  # nichts abgeschnitten
+        # die Datei wird angehaengt und ergibt nach einem Neustart dieselbe Spur
+        self.assertEqual((self.data / "map_path_full.txt").read_text(), self.dev.map_path_full)
+
+    def test_clear_drops_both_paths(self):
+        self.dev.add_map_path("S1,1L2,2")
+        self.dev.clear_map_path()
+        self.assertEqual((self.dev.map_path, self.dev.map_path_full), ("", ""))
+        self.assertFalse((self.data / "map_path_full.txt").exists())
+
+    def test_display_thins_instead_of_cutting_the_start(self):
+        path = "S0,0" + "L50,0" * 100
+        pts = path_points(path, [0, 0], 50, 100, limit=10)
+        self.assertLessEqual(len(pts), 11)
+        self.assertEqual(pts[0][0], 0.0)
+        self.assertEqual(pts[-1][0], 100.0)
+
+
 
 class CleansetEditTests(Base):
     """B3: Eine zweite Aenderung setzt die erste nicht zurueck."""
