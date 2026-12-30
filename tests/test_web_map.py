@@ -5,11 +5,11 @@ import json
 from pathlib import Path
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "app"))
+Device = importlib.import_module("device").Device
 Web = importlib.import_module("web").Web
 decode_map_text = importlib.import_module("mapblob").decode_map_text
 
@@ -25,7 +25,7 @@ def blob():
 
 class WebMapTests(unittest.TestCase):
     def load_saved(self, root, uid="", did="synthetic-device"):
-        return Web(SimpleNamespace(uid=uid, did=did, props={}), data_dir=root).maps.load()
+        return Web(Device(did, uid, "m", "eu", None, data_dir=root), data_dir=root).robot().maps.load()
 
     def save_map(self, root, uid, did="synthetic-device"):
         path = root / "uploads" / "ali_dreame" / uid / did / "9"

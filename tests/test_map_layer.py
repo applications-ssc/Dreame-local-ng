@@ -15,9 +15,9 @@ import zlib
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "app"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mapactions
-from api import DreameApi
 from cleanset import GRACE, CleansetEdits
 from device import Device
+from frames import live_map_blob
 from mapblob import MapFrame
 from mapview import PATH_LIMIT, path_points, trim_path
 from test_broker import Client
@@ -81,10 +81,8 @@ class ActiveMapTests(Base):
     """B4: Web-UI, API und Kartenauswahl vor der Reinigung meinen dieselbe Karte."""
 
     def everyone(self):
-        api = DreameApi.__new__(DreameApi)
-        api.dev = self.dev
-        return {self.dev.saved_map_id(), self.dev.maps.active().map_id, Web(self.dev, data_dir=self.data).maps.load()["map_id"],
-                MapFrame.parse(api._live_map_blob()).map_id}
+        return {self.dev.saved_map_id(), self.dev.maps.active().map_id, Web(self.dev, data_dir=self.data).robot().maps.load()["map_id"],
+                MapFrame.parse(live_map_blob(self.dev)).map_id}
 
     def test_current_map_need_not_be_first(self):
         write_list(self.root, [24, 26, 27], curr=26)
@@ -244,7 +242,7 @@ class CleansetEditTests(Base):
 
     def change(self, rooms, web=None, **extra):
         async def call():
-            request = SimpleNamespace(json=mock.AsyncMock(return_value={"action": "set_cleanset", "rooms": rooms, **extra}))
+            request = SimpleNamespace(query={}, json=mock.AsyncMock(return_value={"action": "set_cleanset", "rooms": rooms, **extra}))
             return json.loads((await (web or self.web).room_action(request)).body)
         return asyncio.run(call())
 
@@ -270,7 +268,7 @@ class CleansetEditTests(Base):
                 await asyncio.sleep(0.02)
                 return {"code": 0}
             self.dev.send = mock.AsyncMock(side_effect=slow)
-            reqs = [SimpleNamespace(json=mock.AsyncMock(return_value={"action": "set_cleanset", "rooms": r}))
+            reqs = [SimpleNamespace(query={}, json=mock.AsyncMock(return_value={"action": "set_cleanset", "rooms": r}))
                     for r in ({"1": {"suction": 3}}, {"2": {"suction": 0}})]
             await asyncio.gather(*(self.web.room_action(r) for r in reqs))
         asyncio.run(run())
@@ -282,52 +280,52 @@ class CleansetEditTests(Base):
         self.assertFalse(self.change({"1": {"suction": 3}})["ok"])
         self.dev.send.side_effect = TimeoutError("x")
         self.assertFalse(self.change({"1": {"suction": 3}})["ok"])
-        self.assertEqual(self.web.maps.cleanset(), FRAME_CS)
+        self.assertEqual(self.web.robot().maps.cleanset(), FRAME_CS)
 
     def test_survives_restart_and_shows_in_ui(self):
         self.change({"1": {"suction": 3}})
         fresh = Web(self.dev, data_dir=self.data)
-        self.assertEqual(fresh.maps.cleanset()["1"][0], 3)
+        self.assertEqual(fresh.robot().maps.cleanset()["1"][0], 3)
 
     def test_other_map_is_not_affected(self):
         self.change({"1": {"suction": 3}})
         write_list(self.root, [24, 26, 27], curr=26)
-        self.assertEqual(self.web.maps.cleanset()["1"][0], 1)
+        self.assertEqual(self.web.robot().maps.cleanset()["1"][0], 1)
 
     def test_unsaved_floor_has_its_own_values(self):
         write_list(self.root, [24, 26, 27], curr=30)
         self.change({"1": {"suction": 3}})
-        self.assertEqual(self.web.maps.cleanset()["1"][0], 3)
+        self.assertEqual(self.web.robot().maps.cleanset()["1"][0], 3)
         write_list(self.root, [24, 26], curr=24)
-        self.assertEqual(self.web.maps.cleanset()["1"][0], 1)
+        self.assertEqual(self.web.robot().maps.cleanset()["1"][0], 1)
 
     def test_live_view_rotates_path(self):
         # Der Kopf der Live-Karte hat x und y gegenueber der Spur vertauscht (#90), die Karte ist um 90 Grad gedreht
         write_list(self.root, [24], curr=24)
         (self.root / "0").write_text(frame(30))
         self.dev.map_path = "S100,50"
-        self.assertEqual(self.web.maps.robot_view("saved")["path"], [[2.0, 1.0]])
-        self.assertEqual(self.web.maps.robot_view("live")["path"], [[-1.0, 0.0]])
+        self.assertEqual(self.web.robot().maps.robot_view("saved")["path"], [[2.0, 1.0]])
+        self.assertEqual(self.web.robot().maps.robot_view("live")["path"], [[-1.0, 0.0]])
 
     def test_path_fit_view(self):
         write_list(self.root, [24], curr=24)
         self.dev.map_path = "S10,10L50,0"
-        out = self.web.maps.path_fit_view("saved")
+        out = self.web.robot().maps.path_fit_view("saved")
         self.assertEqual((out["ok"], out["view"], out["map_id"], out["width"], len(out["fit"])), (True, "saved", 24, 4, 8))
         self.assertEqual(out["fit"][0]["floor_ratio"], 1.0)
         (self.root / "0").unlink()
-        self.assertFalse(self.web.maps.path_fit_view("live")["ok"])
+        self.assertFalse(self.web.robot().maps.path_fit_view("live")["ok"])
 
     def test_new_frame_takes_over(self):
         self.change({"1": {"suction": 3}})
         self.change({"2": {"times": 2}})
         # Frame mit der ersten, noch ohne die zweite Aenderung
         self.upload_frame({**FRAME_CS, "1": [3, 16, 1, 1, 2, 34]}, 2)
-        self.assertEqual((self.web.maps.cleanset()["1"][0], self.web.maps.cleanset()["2"][2]), (3, 2))
+        self.assertEqual((self.web.robot().maps.cleanset()["1"][0], self.web.robot().maps.cleanset()["2"][2]), (3, 2))
         self.assertEqual(json.loads((self.data / "cleanset_edits.json").read_text())["1/24"].keys(), {"2"})
         # deutlich spaeterer Frame ist massgeblich, z. B. nach einer Aenderung in der App
         self.upload_frame(FRAME_CS, GRACE + 5)
-        self.assertEqual(self.web.maps.cleanset(), FRAME_CS)
+        self.assertEqual(self.web.robot().maps.cleanset(), FRAME_CS)
         self.assertEqual(CleansetEdits(self.data)._edits, {})
 
 

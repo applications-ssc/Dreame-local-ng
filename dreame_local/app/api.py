@@ -7,6 +7,7 @@ unveraendert weiter – inklusive Karten/Kartenkarten.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -20,8 +21,8 @@ from aiohttp import web
 import events
 from apilog import ApiLog
 from device import Device, resolve_upload_alias, strip_tenant_prefix
-from mapblob import MapFrame
-from mapview import to_frame_map
+from fleet import Fleet
+from frames import live_map_blob
 
 log = logging.getLogger("api")
 
@@ -46,6 +47,28 @@ def _is_targeted_clean(method: Any, params: Any) -> bool:
         if isinstance(item, dict) and item.get("piid") == 1:
             return str(item.get("value")) in ("18", "19")
     return False
+
+
+class UnknownRobot(Exception):
+    """Die Anfrage nennt keinen Roboter, obwohl es mehrere gibt, oder einen unbekannten."""
+
+
+@web.middleware
+async def unknown_robot_middleware(request: web.Request, handler):
+    try:
+        return await handler(request)
+    except UnknownRobot as exc:
+        log.warning("%s: %s", request.path, exc)
+        return web.json_response({"code": -1, "success": False, "msg": str(exc)})
+
+
+def _body_did(body: Any) -> str:
+    """Geraete-ID einer Anfrage: ``did`` oben oder in ``data`` (sendCommand)."""
+    if not isinstance(body, dict):
+        return ""
+    data = body.get("data")
+    did = body.get("did") or (data.get("did") if isinstance(data, dict) else None)
+    return str(did or "")
 
 
 @web.middleware
@@ -79,7 +102,7 @@ async def api_log_middleware(request: web.Request, handler):
 class DreameApi:
     def __init__(
         self,
-        device: Device,
+        robots: Device | Fleet,
         port: int,
         cert: str,
         key: str,
@@ -87,14 +110,14 @@ class DreameApi:
         public_host: str = "",
         mac: str = "",
     ) -> None:
-        self.dev = device
+        self.fleet = Fleet.of(robots)
         self.port = port
         self.cert = cert
         self.key = key
         self.data_dir = data_dir
         self.public_host = public_host
         self.mac = mac
-        self.app = web.Application(client_max_size=64 * 1024 * 1024, middlewares=[api_log_middleware])
+        self.app = web.Application(client_max_size=64 * 1024 * 1024, middlewares=[api_log_middleware, unknown_robot_middleware])
         self.log = self.app["api_log"] = ApiLog(data_dir)
         self.app.add_routes(
             [
@@ -140,19 +163,51 @@ class DreameApi:
     def bind_domain(self) -> str:
         return f"{self.public_host}:19973" if self.public_host else "10000.mt.eu.iot.dreame.tech:19973"
 
-    def _device_record(self) -> dict[str, Any]:
+    def _robot(self, did: str, required: bool = False) -> Device:
+        """Roboter einer Anfrage. Gibt es nur einen, gilt er immer.
+
+        Bei mehreren wird eine unbekannte ID abgelehnt und mit ``required`` auch eine fehlende:
+        Ein Befehl darf nie beim falschen Roboter landen.
+        """
+        if len(self.fleet) == 1:
+            return self.fleet.default
+        if not did and not required:
+            return self.fleet.default
+        dev = self.fleet.get(did)
+        if dev is None:
+            raise UnknownRobot(f"Unbekannter Roboter {did}" if did else "Anfrage ohne Geräte-ID bei mehreren Robotern")
+        return dev
+
+    async def _json(self, request: web.Request) -> Any:
+        try:
+            return await request.json()
+        except ValueError:  # einige Abfragen kommen ohne oder mit leerem Rumpf
+            return {}
+
+    def _mac(self, dev: Device) -> str:
+        """Der erste Roboter behaelt die konfigurierte Adresse. Weitere brauchen eine eigene.
+
+        Annahme: Home Assistant unterscheidet die Geraete an der MAC. Die echte ist hier nicht
+        bekannt, deshalb eine feste, lokal verwaltete Adresse aus der Geraete-ID.
+        """
+        if dev.is_first:
+            return self.mac or "00:00:00:00:00:00"
+        digest = hashlib.sha256(str(dev.did).encode()).digest()
+        return ":".join(f"{b:02X}" for b in (0x02, *digest[:5]))
+
+    def _device_record(self, dev: Device) -> dict[str, Any]:
         return {
-            "did": int(self.dev.did) if str(self.dev.did).isdigit() else self.dev.did,
-            "model": self.dev.model,
-            "subModel": self.dev.model,
-            "masterUid": self.dev.uid,
+            "did": int(dev.did) if str(dev.did).isdigit() else dev.did,
+            "model": dev.model,
+            "subModel": dev.model,
+            "masterUid": dev.uid,
             "bindDomain": self.bind_domain,
-            "property": json.dumps({"iotId": f"{self.dev.did}-local"}),
-            "mac": self.mac or "00:00:00:00:00:00",
-            "ver": self.dev.ver or "4.3.9_1642",
-            "name": "Dreame",
-            "customName": "Dreame",
-            "deviceInfo": {"model": self.dev.model, "productId": "10335"},
+            "property": json.dumps({"iotId": f"{dev.did}-local"}),
+            "mac": self._mac(dev),
+            "ver": dev.ver or "4.3.9_1642",
+            "name": dev.named("Dreame"),
+            "customName": dev.named("Dreame"),
+            "deviceInfo": {"model": dev.model, "productId": "10335"},
         }
 
     # ------------------------------------------------------------------ routes
@@ -194,9 +249,9 @@ class DreameApi:
                 "expires_in": 86400,
                 "token_type": "bearer",
                 "scope": "all",
-                "region": self.dev.region or "eu",
+                "region": self.fleet.default.region or "eu",
                 "tenant_id": "000000",
-                "uid": self.dev.uid or str(self.dev.did),
+                "uid": self.fleet.default.uid or str(self.fleet.default.did),
                 "country": "de",
                 "lang": "de",
             }
@@ -204,7 +259,9 @@ class DreameApi:
 
     async def devices(self, request: web.Request) -> web.Response:
         log.info("listV2")
-        return _ok({"page": {"records": [self._device_record()], "total": 1, "size": 20, "current": 1}})
+        # Ein weiterer Roboter erscheint erst, wenn sein Modell bekannt ist.
+        records = [self._device_record(dev) for dev in self.fleet if dev is self.fleet.default or dev.model]
+        return _ok({"page": {"records": records, "total": len(records), "size": 20, "current": 1}})
 
     async def mqtt_domain(self, request: web.Request) -> web.Response:
         """``iotmqttdomain/v2/list`` – Antwortmodell ``DomainRes`` der MOVA-App.
@@ -226,18 +283,19 @@ class DreameApi:
 
     async def device_info(self, request: web.Request) -> web.Response:
         log.info("device/info")
-        return _ok(self._device_record())
+        return _ok(self._device_record(self._robot(_body_did(await self._json(request)))))
 
     async def otc_info(self, request: web.Request) -> web.Response:
         log.info("devOTCInfo")
+        dev = self._robot(_body_did(await self._json(request)))
         return _ok(
             {
                 "otcInfo": {
                     "partner_id": "",
                     "params": {
                         "hw_ver": "Linux",
-                        "fw_ver": self.dev.ver or "4.3.9_1642",
-                        "model": self.dev.model,
+                        "fw_ver": dev.ver or "4.3.9_1642",
+                        "model": dev.model,
                         "netif": {"localIp": "", "mask": "", "gw": ""},
                         "ap": {"siid": "", "bssid": "", "rssi": 0},
                     },
@@ -245,66 +303,9 @@ class DreameApi:
             }
         )
 
-    def _as_current_map(self, blob: str) -> str:
-        """Markiert einen gespeicherten I-Frame als aktuelle Live-Karte.
-
-        Die Integration unterscheidet ``saved_map`` und ``_map_data`` anhand
-        der JSON-Flags im I-Frame. Zusaetzlich muessen Map-ID, Frame-ID und
-        Roboterposition zum aktuellen P-Frame des Roboters passen, sonst
-        werden dessen Positions-Updates verworfen.
-        """
-        try:
-            frame = MapFrame.parse(blob)
-            info = frame.info if frame else None
-            if frame is None or info is None:
-                return blob
-            live = MapFrame.parse(self.dev.props.get("6.1"))
-            if live:
-                # Map-ID der gespeicherten Karte beibehalten, aber Frame-ID und
-                # Position des aktuellen Live-Frames setzen. Der Broker schreibt
-                # die folgenden P-Frames ebenfalls auf diese Karte um, sodass
-                # frame_id+1 jeweils passt.
-                frame.follow(live)
-                stamp = (live.info or {}).get("timestamp_ms")
-                if stamp:
-                    info["timestamp_ms"] = stamp
-
-            info["rpur"] = 1
-            # Die Integration erlaubt Raum-/Kartenaktionen nur bei
-            # saved_map_status == 2 (has_saved_map). Der importierte Frame
-            # hat keinen ris-Wert und wird sonst als "nicht gespeichert"
-            # behandelt ("Diese Aktion ist auf der aktuellen Karte nicht
-            # verfügbar").
-            info["ris"] = 2
-            # Kompatibilitaetsmodus fuer die unveraenderte Tasshack-
-            # Integration: Der saved_map_status==2-Zweig verwirft die
-            # Segment-IDs. Der frame_map-Zweig (fsm=1) behaelt sie. Dafuer
-            # muessen die Rohpixel auf die frame_map-Kodierung umgestellt
-            # werden: Raumpixel = segment_id << 2, Wand = 255, Boden = 248,
-            # Unbekannt = 244.
-            info["fsm"] = 1
-            frame.pixels = to_frame_map(frame.pixels)
-            if getattr(self.dev, "map_path", ""):
-                info["tr"] = self.dev.map_path
-            frame.info = info
-            return frame.encode()
-        except Exception:
-            return blob
-
-    def _live_map_blob(self) -> str:
-        """Vollstaendigen I-Frame aus der gespeicherten Map-List liefern.
-
-        Der Roboter stellt im Docked-Zustand keine Live-Karte bereit. Die
-        Integration braucht aber einen I-Frame, damit Kamera und Karten-Card
-        verfuegbar werden. Wir nehmen deshalb die gespeicherte Karte
-        (siehe ``MapStore.active``), nicht den kleinen P-Frame, und markieren
-        sie als wiederhergestellte/aktuelle Karte.
-        """
-        active = self.dev.maps.active()
-        return self._as_current_map(active.text) if active else ""
-
     async def props(self, request: web.Request) -> web.Response:
         body = await request.json()
+        dev = self._robot(_body_did(body))
         keys = body.get("keys")
         if isinstance(keys, str):
             keys = [keys]
@@ -316,32 +317,32 @@ class DreameApi:
             parts = key.split(".")
             if len(parts) == 2:
                 siid, piid = parts
-                value = self.dev.props.get(f"{siid}.{piid}")
+                value = dev.props.get(f"{siid}.{piid}")
                 # Live-Kartenframes: 6.1 liefert den vollstaendigen I-Frame
                 # aus der gespeicherten Map-List, 6.2 (FRAME_INFO) bleibt
                 # leer. Ein einzelner P-Frame wuerde sonst zu
                 # "Map update Failed" (_current_frame_id ist None) fuehren.
                 if siid == "6" and piid in ("1", "2"):
-                    blob = self._live_map_blob() if piid == "1" else ""
+                    blob = live_map_blob(dev) if piid == "1" else ""
                     if blob:
                         item = {"siid": int(siid), "piid": int(piid), "value": blob,
-                                "code": 0, "did": self.dev.did,
+                                "code": 0, "did": dev.did,
                                 "updateDate": int(time.time() * 1000)}
                     else:
                         item = {"siid": int(siid), "piid": int(piid), "value": None,
-                                "code": -1, "did": self.dev.did}
+                                "code": -1, "did": dev.did}
                     out.append(item)
                     continue
                 item = {"siid": int(siid), "piid": int(piid), "value": value, "code": 0,
-                        "did": self.dev.did}
+                        "did": dev.did}
                 try:
                     item["updateDate"] = int(time.time() * 1000)
                 except Exception:
                     pass
                 out.append(item)
             else:
-                value = self.dev.get(key.upper())
-                out.append({"piid": 0, "siid": 0, "value": value, "code": 0, "did": self.dev.did})
+                value = dev.get(key.upper())
+                out.append({"piid": 0, "siid": 0, "value": value, "code": 0, "did": dev.did})
         # Die Integration erwartet data[0].value
         return _ok(out)
 
@@ -355,8 +356,9 @@ class DreameApi:
         """
         body = await request.json()
         log.info("getDeviceData siid=%s piid=%s limit=%s", body.get("siid"), body.get("piid"), body.get("limit"))
+        dev = self._robot(_body_did(body))
         if str(body.get("siid")) == "6" and str(body.get("piid")) == "1":
-            blob = self._live_map_blob()
+            blob = live_map_blob(dev)
             if blob:
                 return _ok(
                     {
@@ -377,8 +379,8 @@ class DreameApi:
         log.info("history")
         return _ok([])
 
-    def _resolve(self, name: str) -> str:
-        """Existiert die Datei? Sonst die neueste hochgeladene Datei nehmen."""
+    def _resolve(self, name: str, did: str = "") -> str:
+        """Existiert die Datei? Ohne Namen die neueste hochgeladene Datei des Roboters nehmen."""
         root = self.data_dir / "uploads"
         target = root / name
         if name and target.is_file():
@@ -388,6 +390,10 @@ class DreameApi:
             if root.exists()
             else []
         )
+        parts = [p for p in name.split("/") if p]  # ali_dreame/[<uid>/]<did>/<n>
+        dev = self._robot(did or (parts[-2] if len(parts) > 2 else ""))
+        if len(self.fleet) > 1:
+            candidates = [p for p in candidates if p.parent.name == dev.did]
         if not candidates:
             log.warning("Datei %r fehlt und es gibt keine Uploads", name)
             return ""
@@ -398,7 +404,7 @@ class DreameApi:
             return rel
         # Dieselbe Indexdatei desselben Geraets in einem anderen Layout
         # (z. B. UID-loser Upload) – nie eine beliebige andere Datei.
-        alias = resolve_upload_alias(self.data_dir, self.dev.uid, self.dev.did, name)
+        alias = resolve_upload_alias(self.data_dir, dev.uid, dev.did, name)
         if alias:
             log.info("Datei %r nicht gefunden, liefere %r", name, alias)
             return alias
@@ -410,7 +416,7 @@ class DreameApi:
     async def download_url(self, request: web.Request) -> web.Response:
         body = await request.json()
         name = str(body.get("filename") or "").lstrip("/")
-        resolved = self._resolve(name)
+        resolved = self._resolve(name, _body_did(body))
         if not resolved:
             log.warning("getDownloadUrl %r: keine Datei vorhanden", name)
             events.add("map_url", requested=name, served="", exists=False)
@@ -459,13 +465,14 @@ class DreameApi:
         method = data.get("method")
         params = data.get("params")
         rid = data.get("id") or body.get("id")
+        dev = self._robot(_body_did(body), required=True)
         log.info("sendCommand %s %s", method, json.dumps(params)[:300] if params is not None else "")
         try:
             if _is_targeted_clean(method, params):
-                await self.dev.ensure_saved_map()
-            result = await self.dev.send(str(method), params, timeout=15)
+                await dev.ensure_saved_map()
+            result = await dev.send(str(method), params, timeout=15)
             if method == "get_properties":
-                result = self._complete_properties(result, params)
+                result = self._complete_properties(dev, result, params)
             elif method == "action":
                 log.info("sendCommand action <- %s", json.dumps(result)[:300])
             # REQUEST_MAP (siid 6, aiid 1): Die echte Cloud liefert hier den
@@ -479,7 +486,7 @@ class DreameApi:
                 and str(params.get("aiid")) == "1"
                 and isinstance(result, dict)
             ):
-                blob = self._live_map_blob()
+                blob = live_map_blob(dev)
                 if blob:
                     out = result.get("out")
                     if not isinstance(out, list):
@@ -497,7 +504,7 @@ class DreameApi:
             log.warning("sendCommand %s fehlgeschlagen: %s", method, exc)
             return web.json_response({"code": -1, "success": False, "msg": str(exc)})
 
-    def _complete_properties(self, result: Any, requested: Any) -> Any:
+    def _complete_properties(self, dev: Device, result: Any, requested: Any) -> Any:
         """Fehlende Properties aus dem Cache ergaenzen.
 
         Der Roboter beantwortet je nach Auslastung nur einen Teil eines
@@ -524,11 +531,11 @@ class DreameApi:
                 continue
             if (siid, piid) in have:
                 continue
-            value = self.dev.props.get(f"{siid}.{piid}")
+            value = dev.props.get(f"{siid}.{piid}")
             if value is None:
                 continue
             result.append(
-                {"did": self.dev.did, "siid": siid, "piid": piid, "value": value, "code": 0}
+                {"did": dev.did, "siid": siid, "piid": piid, "value": value, "code": 0}
             )
             changed = True
         if changed:

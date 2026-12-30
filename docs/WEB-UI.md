@@ -22,6 +22,12 @@ Auf der Serverseite nimmt `web.py` nur Anfragen an. Kartendaten liefert `mapmode
 - **`lib/` bleibt frei von DOM und Oberfläche.** ESLint meldet Verstöße.
 - **`api/state` wird je Seite einmal abgefragt.** Teile der Seite melden sich mit `robot.subscribe()` an; `pollState()` startet die Abfrage.
 
+- **Der Roboter wird an einer Stelle gewählt.** `shell.js` ruft `useRobot(did)` auf, `lib/api.js` hängt `did` an jede Anfrage. Auch Bild- und Download-URLs kommen deshalb aus `lib/api.js`. Die Auswahl gilt je Tab.
+
+## Mehrere Roboter und Modelle
+
+`fleet.py` hält je Roboter ein `Device`, `web.py` je Roboter Karten, Räume und Raumlisten. Was sich zwischen Modellen unterscheidet (Betriebsarten, Wischfeuchte, CleanGenius), steht als `ModelProfile` in `models.py`. Unbekannte Modelle nutzen die Standardwerte. Neue Profile nur mit Beleg aus einem Mitschnitt oder Log eintragen.
+
 ## Späterer Umstieg auf Vue und Pinia
 
 Das ist ein Ausblick, noch nichts davon ist umgesetzt.

@@ -8,14 +8,16 @@ let started=0,applied=0;
 export const robot={
   data:null,     // letzte gueltige Antwort, bleibt bei einem Fehler stehen
   failed:false,  // letzte Abfrage gescheitert
+  error:null,    // Grund dafuer
   async refresh(){
     const n=++started;
-    let data=null;
-    try{data=await getState()}catch(e){}
+    let data=null,error=null;
+    try{data=await getState()}catch(e){error=e}
     if(n<applied)return; // eine spaeter gestartete Abfrage war schneller
     applied=n;
     if(data)robot.data=data;
     robot.failed=!data;
+    robot.error=error;
     for(const fn of listeners)fn(robot.data,robot.failed);
   },
   subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn)}

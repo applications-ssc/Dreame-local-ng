@@ -28,14 +28,16 @@ def free_ports(n):
 class AppProcess(unittest.TestCase):
     """Startet die ganze Anwendung mit freien Ports und eigenem Datenverzeichnis."""
 
-    def start(self, busy=None):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.data_dir = tmp.name
+    def start(self, busy=None, data_dir=None):
+        if data_dir is None:
+            tmp = tempfile.TemporaryDirectory()
+            self.addCleanup(tmp.cleanup)
+            data_dir = tmp.name
+        self.data_dir = data_dir
         names = ("BROKER_PORT", "WEB_PORT", "UPLOAD_PORT", "UPLOAD_HTTP_PORT", "API_PORT")
         self.ports = dict(zip(names, free_ports(len(names)), strict=True))
         env = {k: v for k, v in os.environ.items() if k not in ("MQTT_HOST", "LAN_IP")}
-        env.update({k: str(v) for k, v in self.ports.items()}, DATA_DIR=tmp.name, OPTIONS_FILE=str(Path(tmp.name) / "none.json"))
+        env.update({k: str(v) for k, v in self.ports.items()}, DATA_DIR=data_dir, OPTIONS_FILE=str(Path(data_dir) / "none.json"))
         if busy:
             blocker = socket.socket()
             self.addCleanup(blocker.close)

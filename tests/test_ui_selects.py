@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "app"))
 from ui_source import SRC
-from device import DEFAULT_MODE_OPTIONS, MODEL_EXTRA_MODES, mode_options
+from models import DEFAULT_MODE_OPTIONS, PROFILES, profile
 
 APP = Path(__file__).resolve().parents[1] / "dreame_local" / "app"
 
@@ -21,7 +21,7 @@ class UiSelectTests(unittest.TestCase):
             options = re.findall(r'<option value="([^"]+)">[^<]+</option>', block)
             expected = [n.lower() for n, v in sorted(mapping[key].items(), key=lambda kv: kv[1]) if v >= 0]
             if select == "mode":  # mopping_after_sweeping nur modellabhaengig (mode_options)
-                expected = DEFAULT_MODE_OPTIONS
+                expected = list(DEFAULT_MODE_OPTIONS)
             self.assertEqual(options, expected, select)
 
     def test_options_have_german_labels(self):
@@ -40,14 +40,14 @@ class UiSelectTests(unittest.TestCase):
         self.assertEqual({n for n in mapping["state"]} - labelled, set())
 
     def test_extra_mode_only_for_mova_r9540h(self):
-        self.assertEqual(mode_options("mova.vacuum.r9540h"), DEFAULT_MODE_OPTIONS + ["mopping_after_sweeping"])
+        self.assertEqual(profile("mova.vacuum.r9540h").mode_options, [*DEFAULT_MODE_OPTIONS, "mopping_after_sweeping"])
         for model in ("dreame.vacuum.r2469a", "mova.vacuum.other", ""):
-            self.assertEqual(mode_options(model), DEFAULT_MODE_OPTIONS)
+            self.assertEqual(profile(model).mode_options, list(DEFAULT_MODE_OPTIONS))
 
     def test_extra_modes_exist_in_mapping(self):
         mapping = json.loads((APP / "mapping.json").read_text())
         names = {n.lower() for n in mapping["mode"]}
-        for modes in MODEL_EXTRA_MODES.values():
+        for modes in (p.extra_modes for p in PROFILES.values()):
             self.assertTrue(set(modes) <= names)
 
 

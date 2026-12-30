@@ -6,6 +6,7 @@ Nur HTTP: Seiten kommen aus ``webui``, Kartendaten aus ``mapmodel``, Befehle an 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from aiohttp import web
 import events
 from device import Device, ERROR_IMAGES, ERROR_IMAGE_DIR
 import backups
+from fleet import Fleet
 import mapcheck
 from mapmodel import MapModel
 import robot_actions
@@ -43,23 +45,31 @@ async def no_cache(request: web.Request, handler):
     return response
 
 
+class Robot:
+    """Ein Roboter aus Sicht der Web-UI: Zustand, Karten und Aktionen."""
+
+    def __init__(self, device: Device, data_dir: Path) -> None:
+        self.dev = device
+        self.maps = MapModel(device, data_dir, device.state_dir)
+        self.rooms = robot_actions.RoomActions(device, self.maps)
+        self.shortcuts = robot_actions.ShortcutActions(device, device.state_dir)
+
+
 class Web:
     def __init__(
         self,
-        device: Device,
+        robots: Device | Fleet,
         port: int = 8099,
         data_dir: Path | None = None,
         clients_fn=None,
         version: str = "",
     ) -> None:
-        self.dev = device
+        self.fleet = Fleet.of(robots)
+        self._robots: dict[Device, Robot] = {}
         self.clients_fn = clients_fn
         self.version = version
         self.port = port
         self.data_dir = data_dir or Path("/data")
-        self.maps = MapModel(device, self.data_dir)
-        self.rooms = robot_actions.RoomActions(device, self.maps)
-        self.shortcuts = robot_actions.ShortcutActions(device, self.data_dir)
         self.app = web.Application(
             client_max_size=512 * 1024 * 1024,
             middlewares=[ingress_middleware, no_cache],
@@ -101,17 +111,33 @@ class Web:
             return web.Response(text=html, content_type="text/html")
         return handler
 
+    def robot(self, did: str = "") -> Robot:
+        """Roboter zur ID, ohne ID der erste. Eine unbekannte ID gilt nie als der erste (404)."""
+        dev = self.fleet.get(did) if did else self.fleet.default
+        if dev is None:
+            raise web.HTTPNotFound(content_type="application/json", text=json.dumps(
+                {"ok": False, "code": "unknown_robot", "error": f"Roboter {did} ist nicht bekannt"}))
+        if dev not in self._robots:
+            self._robots[dev] = Robot(dev, self.data_dir)
+        return self._robots[dev]
+
+    def _of(self, request: web.Request) -> Robot:
+        return self.robot(request.query.get("did", ""))
+
     async def state(self, request: web.Request) -> web.Response:
-        snap = self.dev.snapshot()
+        dev = self._of(request).dev
+        snap = dev.snapshot()
         snap["version"] = self.version
+        online = {d.did: d.online for d in self.fleet}
         if self.clients_fn:
             # Online-Status direkt aus den aktiven MQTT-Sessions ableiten,
             # damit eine verspaetete alte Session ihn nicht dauerhaft kippt.
             clients = self.clients_fn()
-            snap["online"] = any(
-                str(c.get("client_id", "")).startswith("device_") for c in clients
-            )
+            ids = {c.get("client_id") for c in clients}
+            online = {did: f"device_{did}" in ids for did in online}
+            snap["online"] = online[dev.did]
             snap["clients"] = clients
+        snap["robots"] = [{"did": d.did, "name": d.name, "model": d.model, "online": online[d.did]} for d in self.fleet]
         return web.json_response(snap)
 
     async def uploads(self, request: web.Request) -> web.Response:
@@ -142,18 +168,19 @@ class Web:
     async def mapcheck(self, request: web.Request) -> web.Response:
         """Prueft den zuletzt hochgeladenen Kartenblob (Format/Header)."""
         root = self.data_dir / "uploads"
-        name = request.query.get("name") or str((self.dev.upload_root() / "9").relative_to(root))
+        dev = self._of(request).dev
+        name = request.query.get("name") or str((dev.upload_root() / "9").relative_to(root))
         return web.json_response(await asyncio.to_thread(mapcheck.check, root, name,
-                                                   getattr(self.dev, "map_path_full", "") or self.dev.map_path))
+                                                   dev.map_path_full or dev.map_path))
 
     async def backups_data(self, request: web.Request) -> web.Response:
-        items = await asyncio.to_thread(backups.list_backups, self.data_dir, self.dev.did)
+        items = await asyncio.to_thread(backups.list_backups, self.data_dir, self._of(request).dev.did)
         return web.json_response(items)
 
     async def backup_image(self, request: web.Request) -> web.Response:
         q = request.query
         body = await asyncio.to_thread(
-            backups.read_image, self.data_dir, self.dev.did,
+            backups.read_image, self.data_dir, self._of(request).dev.did,
             q.get("slot", ""), q.get("file", ""), q.get("member", ""),
         )
         if body is None:
@@ -162,33 +189,34 @@ class Web:
 
     # ------------------------------------------------------------ Karte und Raeume
     async def rooms_data(self, request: web.Request) -> web.Response:
-        return web.json_response(await asyncio.to_thread(self.maps.rooms_view, request.query.get("view")))
+        return web.json_response(await asyncio.to_thread(self._of(request).maps.rooms_view, request.query.get("view")))
 
     async def robot_data(self, request: web.Request) -> web.Response:
-        return web.json_response(await asyncio.to_thread(self.maps.robot_view, request.query.get("view")))
+        return web.json_response(await asyncio.to_thread(self._of(request).maps.robot_view, request.query.get("view")))
 
     async def pathfit(self, request: web.Request) -> web.Response:
-        return web.json_response(await asyncio.to_thread(self.maps.path_fit_view, request.query.get("view")))
+        return web.json_response(await asyncio.to_thread(self._of(request).maps.path_fit_view, request.query.get("view")))
 
     async def map_png(self, request: web.Request) -> web.Response:
         q = request.query
-        body = await asyncio.to_thread(self.maps.png, q.get("view"), q.get("hidden") == "1")
+        body = await asyncio.to_thread(self._of(request).maps.png, q.get("view"), q.get("hidden") == "1")
         if body is None:
             raise web.HTTPNotFound()
         return web.Response(body=body, content_type="image/png")
 
     async def room_action(self, request: web.Request) -> web.Response:
-        return web.json_response(await self.rooms.run(await request.json()))
+        return web.json_response(await self._of(request).rooms.run(await request.json()))
 
-    async def shortcuts_data(self, _request: web.Request) -> web.Response:
-        rooms = await asyncio.to_thread(self.maps.room_names_view)
-        return web.json_response({**await self.shortcuts.overview(), "rooms": rooms})
+    async def shortcuts_data(self, request: web.Request) -> web.Response:
+        robot = self._of(request)
+        rooms = await asyncio.to_thread(robot.maps.room_names_view)
+        return web.json_response({**await robot.shortcuts.overview(), "rooms": rooms})
 
     async def shortcuts_action(self, request: web.Request) -> web.Response:
-        return web.json_response(await self.shortcuts.run(await request.json()))
+        return web.json_response(await self._of(request).shortcuts.run(await request.json()))
 
     async def command(self, request: web.Request) -> web.Response:
-        body, status = await robot_actions.command(self.dev, await request.json())
+        body, status = await robot_actions.command(self._of(request).dev, await request.json())
         return web.json_response(body, status=status)
 
     async def error_image(self, request: web.Request) -> web.Response:

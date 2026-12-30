@@ -25,12 +25,13 @@ NO_MAP = {"ok": False, "error": "keine Kartendaten gefunden"}
 
 
 class MapModel:
-    def __init__(self, device: Device, data_dir: Path) -> None:
+    def __init__(self, device: Device, data_dir: Path, state_dir: Path | None = None) -> None:
         self.dev = device
-        self.data_dir = data_dir
+        self.data_dir = data_dir  # uploads/ und map_archive/, nach did getrennt
+        self.state_dir = state_dir or data_dir  # Dateien nur dieses Roboters
         self.store = getattr(device, "maps", None) or MapStore(
             lambda: upload_root(self.data_dir, device.uid, device.did))
-        self.edits = CleansetEdits(data_dir)
+        self.edits = CleansetEdits(self.state_dir)
         # Nur neu berechnen, wenn sich die Dateien aendern. Je Eintrag (Signatur, Wert) in einem
         # Tupel, damit gleichzeitige Anfragen in anderen Threads nie beides gemischt sehen.
         self._saved: tuple = (None, None)
@@ -173,7 +174,7 @@ class MapModel:
 
     def _room_names(self) -> dict[str, str]:
         try:
-            data = json.loads((self.data_dir / "room_names.json").read_text())
+            data = json.loads((self.state_dir / "room_names.json").read_text())
             return {str(k): str(v) for k, v in data.items()}
         except Exception:
             return {}
@@ -182,7 +183,7 @@ class MapModel:
         names = self._room_names()
         names[str(room_id)] = name
         try:
-            write_atomic(self.data_dir / "room_names.json", json.dumps(names, ensure_ascii=False))
+            write_atomic(self.state_dir / "room_names.json", json.dumps(names, ensure_ascii=False))
         except OSError:
             pass
 
@@ -211,11 +212,11 @@ class MapModel:
             found, source = self._archived_obstacles(map_id)
         if found:
             try:
-                obstacles.save(self.data_dir, map_id, found)
+                obstacles.save(self.state_dir, map_id, found)
             except Exception:
                 pass
         else:
-            saved = obstacles.load(self.data_dir, map_id)
+            saved = obstacles.load(self.state_dir, map_id)
             if saved:
                 found, source = saved["ai_obstacle"], f"saved@{saved.get('saved_at')}"
         return ({**info, "ai_obstacle": found} if found else info), source

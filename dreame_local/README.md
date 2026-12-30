@@ -77,7 +77,7 @@ mqtt_password: ""
 discovery_prefix: "homeassistant"
 lan_ip: "10.10.48.10"          # IP des HA-Hosts (BindDomain + Karten-URLs)
 upload_host: ""                # optional: Hostname statt lan_ip, z. B. eu.iot.dreame.tech
-device_ip: ""                  # optional: nur dieser Host darf sich als Roboter verbinden
+device_ip: ""                  # optional: nur diese IP(s) dürfen sich als Roboter verbinden
 broker_port: 19973
 api_port: 13267
 web_port: 8099
@@ -89,6 +89,17 @@ log_level: "info"
 **Kartenarchiv:** Der Roboter überschreibt Slot 9 (Kartenliste) bei jedem Upload. Zusätzlich legt die Cloud jede geänderte Datei unter `/data/map_archive/<did>/<slot>/<UTC-Zeitstempel>_<nn>.bin` ab (je Slot die letzten `map_archive_keep` Stände, identische Uploads werden nicht doppelt gespeichert; Umgebungsvariable `MAP_ARCHIVE_KEEP`).
 
 **API-Protokoll:** `/data/api.log` enthält die API-Aufrufe des laufenden Tages, Passwörter und Token sind maskiert. Um 00:00 wird die Datei in `api_YYYY-MM-DD.log` (abgelaufener Tag) umbenannt. Aufbewahrt werden höchstens 30 solche Dateien, älter als 30 Tage wird gelöscht. Es gilt die Zeitzone des Containers: Das Add-on erhält sie von Home Assistant, in Docker/Podman mit `-e TZ=Europe/Vienna` setzen, sonst gilt UTC.
+
+## Mehrere Roboter
+
+Jeder Roboter, der sich verbindet, wird automatisch aufgenommen (höchstens 16). Mit nur einem Roboter ändert sich nichts.
+
+- **Web-UI:** Ab zwei Robotern erscheint oben eine Auswahl. Jeder Browser-Tab merkt sich seinen Roboter.
+- **REST:** Mit `?did=<ID>` wird der Roboter gewählt, z. B. `/api/state?did=<ID>`. Ohne Angabe gilt der Standardroboter. `/api/state` listet unter `robots` alle auf.
+- **Home Assistant:** Jeder Roboter erscheint als eigenes Gerät. `device_name` und `mac` gelten für den ersten Roboter; weitere heißen `<device_name> <ID>` (in der Tasshack-Integration `Dreame <ID>`) und bekommen eine aus der ID abgeleitete, lokal verwaltete MAC.
+- **Standardroboter:** Der in `device_did` genannte, sonst der erste, der sich je verbunden hat. `device_uid` und `device_model` gelten nur für ihn.
+- **`device_ip`:** Bei mehreren Robotern alle Adressen angeben, durch Komma getrennt, oder leer lassen.
+- **Daten:** Der erste Roboter liegt direkt in `/data`, jeder weitere unter `/data/devices/<ID>/`. Zum Entfernen eines weiteren Roboters das Add-on stoppen, seinen Ordner löschen und neu starten. Wer den ersten Roboter ersetzt, trägt die ID des neuen in `device_did` ein; der alte bleibt als offline in der Auswahl stehen.
 
 ## Entitäten
 

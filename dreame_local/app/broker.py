@@ -2,7 +2,7 @@
 
 Unterstuetzt CONNECT, SUBSCRIBE, PUBLISH (QoS 0/1/2), PING, DISCONNECT
 und routet Nachrichten anhand der Topic-Filter. Authentifizierung wird
-bewusst nicht geprueft (der Roboter ist der einzige Client).
+bewusst nicht geprueft (nur Roboter und die Tasshack-Integration verbinden sich).
 
 Jeder Client hat eine eigene Sendewarteschlange. Ein Client, der nicht mehr
 liest, wird getrennt und haelt weder den Roboter noch andere Clients auf.
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import ssl
 import struct
 from collections import deque
@@ -146,7 +147,7 @@ class MqttBroker:
         self.on_publish = on_publish
         self.on_connect = on_connect
         self.on_disconnect = on_disconnect
-        self.device_ip = device_ip.strip()
+        self.device_ips = set(re.split(r"[,;\s]+", device_ip.strip())) - {""}
         self.transform = transform
         self.sessions: dict[str, Session] = {}
         self._open: set[Session] = set()  # alle Verbindungen, auch vor CONNECT
@@ -211,20 +212,20 @@ class MqttBroker:
                     # die Session besetzen und echte Uploads verhindern.
                     if (
                         sess.client_id.startswith("device_")
-                        and self.device_ip
-                        and peer_host != self.device_ip
+                        and self.device_ips
+                        and peer_host not in self.device_ips
                     ):
                         log.warning(
                             "CONNECT %s von %s abgelehnt (erwartet %s)",
                             sess.client_id,
                             peer_host,
-                            self.device_ip,
+                            ", ".join(sorted(self.device_ips)),
                         )
                         events.add(
                             "mqtt_reject",
                             client_id=sess.client_id,
                             peer=peer,
-                            expected=self.device_ip,
+                            expected=", ".join(sorted(self.device_ips)),
                         )
                         writer.write(_packet(2, 0, b"\x00\x05"))
                         await writer.drain()

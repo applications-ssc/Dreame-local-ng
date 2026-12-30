@@ -26,7 +26,7 @@ class CommonWebControlTests(unittest.IsolatedAsyncioTestCase):
             p = PROPS[prop]
             self.dev.props[f"{p['siid']}.{p['piid']}"] = value
         self.web = Web(self.dev, data_dir=Path(self.tmp.name))
-        self.web.maps.load = Mock(return_value={"map_id": 24})
+        self.web.robot().maps.load = Mock(return_value={"map_id": 24})
 
     async def post(self, path, body):
         async with TestClient(TestServer(self.web.app)) as client:

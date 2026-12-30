@@ -1,4 +1,5 @@
 """Raumliste: Modus, Saugstufe und Feuchtigkeit je Raum; Name und Version (Textpruefung am Quelltext)."""
+import re
 import unittest
 from pathlib import Path
 
@@ -35,8 +36,8 @@ class RoomParamTests(unittest.TestCase):
         self.assertIn('<div class="brand">Dreame Local NG', SRC)
         main = (APP / "app" / "main.py").read_text(encoding="utf-8")
         cfg = (APP / "config.yaml").read_text(encoding="utf-8")
-        self.assertIn('VERSION = "0.12.0"', main)
-        self.assertIn('version: "0.12.0"', cfg)
+        version = re.search(r'^version: "(\d+\.\d+\.\d+)"$', cfg, re.M).group(1)
+        self.assertIn(f'VERSION = "{version}"', main)
         self.assertTrue(cfg.startswith("name: Dreame Local NG"))
 
 
