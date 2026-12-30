@@ -103,6 +103,20 @@ class UploadLayoutTests(unittest.TestCase):
         dev.save_identity()
         self.assertEqual(load_identity(self.data), {})
 
+    def test_firmware_version_survives_restart(self):
+        """Tasshack leitet Faehigkeiten aus der Build-Nummer ab; nach einem Neustart muss sie sofort bekannt sein."""
+        dev = self.device(uid=UID)
+        payload = json.dumps({"id": 1, "data": {"method": "dev_start", "params": {"ver": "4.3.9_3200"}}}).encode()
+        asyncio.run(dev.on_message(f"/pair/{DID}/{UID}/synthetic-model/eu/", payload))
+        self.assertEqual(load_identity(self.data).get("ver"), "4.3.9_3200")
+        self.assertEqual(self.device(uid=UID).ver, "4.3.9_3200")
+
+    def test_firmware_version_from_otc_info_is_persisted(self):
+        dev = self.device(uid=UID)
+        payload = json.dumps({"data": {"method": "_otc.info", "params": {"params": {"fw_ver": "4.3.9_3300"}}}}).encode()
+        asyncio.run(dev.on_message(f"/status/{DID}/{UID}/synthetic-model/eu/", payload))
+        self.assertEqual(self.device(uid=UID).ver, "4.3.9_3300")
+
     # -- presigned names -----------------------------------------------
     def presigned_names(self, dev):
         payload = json.dumps({"id": 1, "data": {"method": "_sync.gen_tmp_presigned_url",

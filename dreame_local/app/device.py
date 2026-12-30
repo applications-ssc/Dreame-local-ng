@@ -303,14 +303,14 @@ IDENTITY_FILE = "device.json"
 
 
 def load_identity(data_dir: Path) -> dict[str, str]:
-    """Zuletzt gelernte Geraete-Identitaet (did/uid/model/region) aus /data."""
+    """Zuletzt gelernte Geraete-Identitaet (did/uid/model/region/ver) aus /data."""
     try:
         data = json.loads((data_dir / IDENTITY_FILE).read_text())
     except (OSError, ValueError):
         return {}
     if not isinstance(data, dict):
         return {}
-    return {k: str(data[k]) for k in ("did", "uid", "model", "region") if data.get(k)}
+    return {k: str(data[k]) for k in ("did", "uid", "model", "region", "ver") if data.get(k)}
 
 
 HA_STATE = {
@@ -388,7 +388,10 @@ class Device:
         except OSError:
             pass
         self.online = False
-        self.ver: str | None = None
+        # Firmware-Version aus dem letzten Lauf: Die Integration leitet daraus
+        # Faehigkeiten ab (z. B. Fluffing Roller, Roller-Mop-Filter). Ohne sie
+        # wuerde die API bis zum naechsten dev_start eine Ersatzversion melden.
+        self.ver: str | None = load_identity(self.data_dir).get("ver")
         self._mid = int(time.time()) % 100000
         self._id = 1000
         self._pending: dict[int, asyncio.Future] = {}
@@ -431,10 +434,12 @@ class Device:
             asyncio.create_task(_delayed_poll())
 
     def save_identity(self) -> None:
-        """did/uid/model/region in /data/device.json merken (kein Eintrag in der Compose-Datei noetig)."""
+        """did/uid/model/region/ver in /data/device.json merken (kein Eintrag in der Compose-Datei noetig)."""
         if self.did in ("", "unknown"):
             return
         data = {"did": self.did, "uid": self.uid, "model": self.model, "region": self.region}
+        if self.ver:
+            data["ver"] = self.ver
         try:
             if load_identity(self.data_dir) == {k: v for k, v in data.items() if v}:
                 return
@@ -544,6 +549,7 @@ class Device:
         elif method == "_otc.info" and isinstance(params, dict):
             self.info = params
             self.ver = (params.get("params") or {}).get("fw_ver") or self.ver
+            self.save_identity()
             changed = True
         elif method == "_sync.update_vacuum_mapinfo" and isinstance(params, dict):
             self.map_info = params.get("map_info")
