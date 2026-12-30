@@ -16,6 +16,7 @@ import events
 from fsutil import write_atomic
 from mapstore import MapStore
 from mapview import trim_path
+from models import ModelProfile, profile
 
 # Laengere Spur nur fuer die Anzeige (``map_path`` selbst bleibt auf PATH_LIMIT begrenzt, weil es an HA geht)
 FULL_PATH_LIMIT = 400000  # Zeichen
@@ -69,30 +70,9 @@ WATER_NAMES = _rev(WATER)
 MODE_NAMES = _rev(MODE)
 
 
-# Modell-spezifische Zusatzmodi im Modus-Select der Web-UI. Andere Modelle
-# behalten die Standardliste.
-DEFAULT_MODE_OPTIONS = ["sweeping", "mopping", "sweeping_and_mopping"]
-MODEL_EXTRA_MODES: dict[str, list[str]] = {
-    "mova.vacuum.r9540h": ["mopping_after_sweeping"],
-}
-
-
-# Modelle, deren CLEANING_MODE-Werte von der Standardtabelle abweichen.
-# mova.vacuum.r9540h (Mop-Lifting): 0 = Saugen und Wischen, 2 = Saugen
-# (wie Tasshack/HA; per Vergleich Dreame-UI <-> HA bestaetigt).
-MODEL_MODE_VALUES: dict[str, dict[str, int]] = {
-    "mova.vacuum.r9540h": {
-        "SWEEPING_AND_MOPPING": 0,
-        "MOPPING": 1,
-        "SWEEPING": 2,
-        "MOPPING_AFTER_SWEEPING": 3,
-    },
-}
-
-# Modelle mit Feuchtigkeitswert (WETNESS_LEVEL, siid 28/piid 1) statt 1..3.
+# Modelle mit Feuchtigkeitswert (``ModelProfile.wetness``) statt 1..3:
 # Tasshack setzt 5 (leicht trocken), 16 (feucht), 27 (nass) und wertet
 # <6 = niedrig, 6..26 = mittel, >26 = hoch aus (_wetness_level_changed).
-WETNESS_MODELS = {"mova.vacuum.r9540h"}
 WETNESS_VALUES = {"low": 5, "medium": 16, "high": 27}
 WETNESS_MAX = 32
 
@@ -121,8 +101,6 @@ CLEANGENIUS_VALUES = {"off": 0, "routine_cleaning": 1, "deep_cleaning": 2}
 CLEANGENIUS_NAMES = {v: k for k, v in CLEANGENIUS_VALUES.items()}
 CLEANGENIUS_MODE_VALUES = {"vacuum_and_mop": 2, "mop_after_vacuum": 3}
 CLEANGENIUS_MODE_NAMES = {v: k for k, v in CLEANGENIUS_MODE_VALUES.items()}
-# Modelle, bei denen die CleanGenius-Auswahl auch ohne gelesenen Wert angeboten wird.
-CLEANGENIUS_MODELS = {"mova.vacuum.r9540h"}
 
 
 def parse_auto_switch(value: Any) -> dict[str, Any]:
@@ -140,15 +118,6 @@ def parse_auto_switch(value: Any) -> dict[str, Any]:
             if isinstance(item, dict) and "k" in item and "v" in item:
                 out[str(item["k"])] = item["v"]
     return out
-
-
-def mode_values(model: str) -> dict[str, int]:
-    """Modusname (GROSS) -> Wert fuer dieses Modell."""
-    return MODEL_MODE_VALUES.get(str(model)) or {k: v for k, v in MODE.items() if v >= 0}
-
-
-def mode_options(model: str) -> list[str]:
-    return DEFAULT_MODE_OPTIONS + MODEL_EXTRA_MODES.get(str(model), [])
 
 
 def upload_candidates(data_dir: Path, uid: str, did: str) -> list[Path]:
@@ -244,7 +213,7 @@ DEFAULT_ARCHIVE_KEEP = 20
 _SLOT_RE = re.compile(r"^\d+(\.frame)?$")
 
 
-def _archive_target(name: str) -> tuple[str, str] | None:
+def archive_target(name: str) -> tuple[str, str] | None:
     """(did, slot) aus einem Upload-Objektnamen; None, wenn kein Kartenslot."""
     parts = [p for p in str(name).split("/") if p]
     if len(parts) not in (3, 4) or parts[0] != "ali_dreame":
@@ -268,7 +237,7 @@ def archive_upload(
     bleiben die neuesten ``keep`` Eintraege (``keep <= 0`` schaltet das
     Archiv ab). Liefert den Archivpfad oder None.
     """
-    target = _archive_target(name)
+    target = archive_target(name)
     if target is None or keep <= 0:
         return None
     did, slot = target
@@ -404,6 +373,7 @@ class Device:
         publish: Callable[[str, str], Awaitable[int]],
         upload_base: str = "",
         data_dir: Path | None = None,
+        state_dir: Path | None = None,
     ) -> None:
         self.did = str(did)
         self.uid = uid
@@ -411,7 +381,9 @@ class Device:
         self.region = region
         self._publish = publish
         self.upload_base = upload_base.rstrip("/")
-        self.data_dir = data_dir or Path("/data")
+        self.data_dir = data_dir or Path("/data")  # gemeinsam: uploads/ und map_archive/ sind nach did getrennt
+        self.state_dir = state_dir or self.data_dir  # Dateien nur dieses Roboters
+        self.name = self.named("Dreame")
         self.auto_switch: dict[str, Any] = {}    # AUTO_SWITCH_SETTINGS: Schluessel -> Wert
         self.props: dict[str, Any] = {}          # "siid.piid" -> value
         self.extra: dict[str, Any] = {}          # props wie ota_state
@@ -421,10 +393,10 @@ class Device:
         self.map_path = ""                       # gesammelte tr-Pfadsegmente (begrenzt, geht als ``tr`` an HA)
         self.map_path_full = ""                  # laengere Spur nur fuer die Web-Anzeige
         try:
-            path_file = self.data_dir / "map_path.txt"
+            path_file = self.state_dir / "map_path.txt"
             if path_file.is_file():
                 self.map_path = path_file.read_text().strip()
-            full_file = self.data_dir / "map_path_full.txt"
+            full_file = self.state_dir / "map_path_full.txt"
             if full_file.is_file():
                 self.map_path_full = trim_path(full_file.read_text().strip(), FULL_PATH_LIMIT, FULL_PATH_KEEP)
         except OSError:
@@ -435,7 +407,7 @@ class Device:
         # Firmware-Version aus dem letzten Lauf: Die Integration leitet daraus
         # Faehigkeiten ab (z. B. Fluffing Roller, Roller-Mop-Filter). Ohne sie
         # wuerde die API bis zum naechsten dev_start eine Ersatzversion melden.
-        self.ver: str | None = load_identity(self.data_dir).get("ver")
+        self.ver: str | None = load_identity(self.state_dir).get("ver")
         self._mid = int(time.time()) % 100000
         self._id = 1000
         self._pending: dict[int, asyncio.Future] = {}
@@ -443,6 +415,19 @@ class Device:
         self.last_seen = 0.0
         self.listeners: list[Callable[[], Awaitable[None]]] = []
         self.firmware_log: dict[str, Any] = {}
+
+    @property
+    def is_first(self) -> bool:
+        """Der erste Roboter liegt direkt in ``/data`` und behaelt Namen und MAC aus der Konfiguration."""
+        return self.state_dir == self.data_dir
+
+    def named(self, base: str) -> str:
+        """Eindeutiger Name: Weitere Roboter tragen ihre ID dahinter."""
+        return base if self.is_first else f"{base} {self.did}"
+
+    @property
+    def profile(self) -> ModelProfile:
+        return profile(self.model)
 
     # ------------------------------------------------------------------ topics
     @property
@@ -492,16 +477,15 @@ class Device:
 
     def save_identity(self) -> None:
         """did/uid/model/region/ver in /data/device.json merken (kein Eintrag in der Compose-Datei noetig)."""
-        if self.did in ("", "unknown"):
+        if self.did in ("", "unknown") or not self.model:  # ohne Modell war es vielleicht kein Roboter
             return
         data = {"did": self.did, "uid": self.uid, "model": self.model, "region": self.region}
         if self.ver:
             data["ver"] = self.ver
         try:
-            if load_identity(self.data_dir) == {k: v for k, v in data.items() if v}:
+            if load_identity(self.state_dir) == {k: v for k, v in data.items() if v}:
                 return
-            self.data_dir.mkdir(parents=True, exist_ok=True)
-            write_atomic(self.data_dir / IDENTITY_FILE, json.dumps(data))
+            write_atomic(self.state_dir / IDENTITY_FILE, json.dumps(data))
         except OSError as exc:
             log.warning("Geraete-Identitaet nicht speicherbar: %s", exc)
 
@@ -517,6 +501,11 @@ class Device:
             return
         did, uid = parts[1], parts[2]
         if self.did not in ("", "unknown") and did != self.did:
+            return
+        if not self.model:  # weiterer Roboter, dessen dev_start noch aussteht
+            self.uid, self.model, self.region = uid or self.uid, parts[3], parts[4]
+            log.info("Modell aus Topic gelernt: %s (did=%s)", self.model, did)
+            self.save_identity()
             return
         if self.uid or not uid:
             return
@@ -565,7 +554,7 @@ class Device:
                 self.uid = str(p["uid"])
             if p.get("model"):
                 self.model = str(p["model"])
-            if p.get("did"):
+            if p.get("did") and self.did in ("", "unknown"):
                 self.did = str(p["did"])
             log.info("dev_start: ver=%s uid=%s model=%s domain=%s", p.get("ver"), p.get("uid"), p.get("model"), p.get("domain"))
             self.save_identity()
@@ -618,7 +607,7 @@ class Device:
             if not fut.done():
                 fut.set_result(result)
             # Antworten (code/out) mitschreiben, damit Fehler des Roboters im Eventlog sichtbar sind.
-            events.add("command_result", id=rid, result=events.payload(result))
+            events.add("command_result", did=self.did, id=rid, result=events.payload(result))
         # get_properties liefert [{siid,piid,value,code}] -> direkt in den Zustand
         changed = False
         properties = []
@@ -663,7 +652,7 @@ class Device:
 
         if method and str(method).startswith("_sync."):
             log.info("Sync-Anfrage: %s %s", method, params)
-            events.add("sync_request", method=method, params=params)
+            events.add("sync_request", did=self.did, method=method, params=params)
         if method == "_sync.gen_presigned_url" and isinstance(params, dict):
             suffix = params.get("suffix") or "upload.bin"
             entry = self._upload_entry(
@@ -689,7 +678,7 @@ class Device:
                 )
             elif urls:
                 log.info("Upload-URLs erzeugt: %d, z.B. %s", len(urls), urls[0].get("url"))
-            events.add("presigned_urls", indexes=idx, base=self.upload_base)
+            events.add("presigned_urls", did=self.did, indexes=idx, base=self.upload_base)
             await self._publish(self.result_topic, json.dumps({"id": mid, "result": {"urls": urls}}))
             return
 
@@ -753,7 +742,7 @@ class Device:
         fut = asyncio.get_running_loop().create_future()
         self._pending[rid] = fut
         log.info("-> %s", method)
-        events.add("command", method=method, id=rid, params=events.payload(params))
+        events.add("command", did=self.did, method=method, id=rid, params=events.payload(params))
         try:
             if not await self._publish(self.ctrl_topic, json.dumps(body)):
                 raise RuntimeError("Roboter nicht verbunden")
@@ -774,13 +763,13 @@ class Device:
         trimmed = trim_path(full, FULL_PATH_LIMIT, FULL_PATH_KEEP)
         self.map_path_full = trimmed
         try:
-            write_atomic(self.data_dir / "map_path.txt", self.map_path)
+            write_atomic(self.state_dir / "map_path.txt", self.map_path)
             if trimmed != full:
-                write_atomic(self.data_dir / "map_path_full.txt", trimmed)
-            elif not (self.data_dir / "map_path_full.txt").exists():
-                write_atomic(self.data_dir / "map_path_full.txt", full)
+                write_atomic(self.state_dir / "map_path_full.txt", trimmed)
+            elif not (self.state_dir / "map_path_full.txt").exists():
+                write_atomic(self.state_dir / "map_path_full.txt", full)
             else:  # nur anhaengen, nicht die ganze Spur bei jedem Segment neu schreiben
-                with (self.data_dir / "map_path_full.txt").open("a") as f:
+                with (self.state_dir / "map_path_full.txt").open("a") as f:
                     f.write(segment)
         except OSError:
             pass
@@ -791,7 +780,7 @@ class Device:
         self.map_path_full = ""
         for name in ("map_path.txt", "map_path_full.txt"):
             try:
-                (self.data_dir / name).unlink()
+                (self.state_dir / name).unlink()
             except OSError:
                 pass
 
@@ -805,7 +794,7 @@ class Device:
 
     def mode_name(self) -> str | None:
         value = self.get("CLEANING_MODE")
-        names = {v: k for k, v in mode_values(self.model).items()}
+        names = {v: k for k, v in self.profile.mode_values.items()}
         return (names.get(value) or "").lower() or None
 
     def cleangenius_name(self) -> str | None:
@@ -824,7 +813,7 @@ class Device:
         return CLEANGENIUS_MODE_NAMES.get(value)
 
     def water_name(self) -> str | None:
-        if self.model in WETNESS_MODELS:
+        if self.profile.wetness:
             name = wetness_name(self.get("WETNESS_LEVEL"))
             if name:
                 return name
@@ -845,7 +834,7 @@ class Device:
 
     def wetness_value(self) -> int | None:
         """Feuchtigkeitswert 1..32 (nur Modelle mit WETNESS_LEVEL)."""
-        if self.model not in WETNESS_MODELS:
+        if not self.profile.wetness:
             return None
         try:
             v = int(self.get("WETNESS_LEVEL"))
@@ -863,7 +852,7 @@ class Device:
             if value is None or int(value) not in (0, 1):
                 raise ValueError("Individuelle Reinigung: nur Ein oder Aus")
             return await self.set_property(prop, int(value))
-        if prop == "WETNESS_LEVEL" and self.model in WETNESS_MODELS:
+        if prop == "WETNESS_LEVEL" and self.profile.wetness:
             try:
                 level = int(value)
             except (TypeError, ValueError):
@@ -883,9 +872,9 @@ class Device:
             if prop == "SUCTION_LEVEL":
                 value = SUCTION.get(key, value)
             elif prop == "CLEANING_MODE":
-                value = mode_values(self.model).get(key, value)
+                value = self.profile.mode_values.get(key, value)
             elif prop == "WATER_VOLUME":
-                if self.model in WETNESS_MODELS and value.lower() in WETNESS_VALUES:
+                if self.profile.wetness and value.lower() in WETNESS_VALUES:
                     # Wie Tasshack den Feuchtigkeitswert setzen; WATER_VOLUME
                     # (1..3) bleibt konsistent.
                     res = await self.set_property("WETNESS_LEVEL", WETNESS_VALUES[value.lower()])
@@ -950,7 +939,7 @@ class Device:
         try:
             result = await self.raw_action(6, 2, [{"piid": 4, "value": value}])
             log.info("Karte %s vor Reinigung ausgewaehlt: %s", map_id, result)
-            events.add("map_select", map_id=map_id, result=json.dumps(result)[:200])
+            events.add("map_select", did=self.did, map_id=map_id, result=json.dumps(result)[:200])
             await asyncio.sleep(1.5)
         except Exception as exc:
             log.warning("Kartenauswahl %s fehlgeschlagen: %s", map_id, exc)
@@ -1014,9 +1003,9 @@ class Device:
             "customized_cleaning": self.customized_cleaning(),
             "customized_cleaning_available": not self.cleangenius_active(),
             "mode": self.mode_name(),
-            "mode_options": mode_options(self.model),
+            "mode_options": self.profile.mode_options,
             "cleangenius": self.cleangenius_name(),
-            "cleangenius_available": self.cleangenius_name() is not None or self.model in CLEANGENIUS_MODELS,
+            "cleangenius_available": self.cleangenius_name() is not None or self.profile.cleangenius,
             "cleangenius_mode": self.cleangenius_mode_name(),
             "main_brush": self.get("MAIN_BRUSH_LEFT"),
             "side_brush": self.get("SIDE_BRUSH_LEFT"),

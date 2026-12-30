@@ -7,12 +7,12 @@ samt Karten-ID in ``obstacles.json`` gespeichert und angezeigt, bis eine neuere 
 from __future__ import annotations
 
 import json
-import os
 import time
 from pathlib import Path
 from typing import Any
 
 import mapblob
+from fsutil import write_atomic
 
 FILE = "obstacles.json"
 
@@ -37,9 +37,7 @@ def save(data_dir: Path, map_id: int | None, lst: list, now: float | None = None
             return False
     except (OSError, ValueError):
         pass
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"map_id": map_id, "saved_at": int(now or time.time()), "ai_obstacle": lst}))
-    os.replace(tmp, path)
+    write_atomic(path, json.dumps({"map_id": map_id, "saved_at": int(now or time.time()), "ai_obstacle": lst}))
     return True
 
 

@@ -12,7 +12,6 @@ import os
 import signal
 import ssl
 import sys
-import time
 from pathlib import Path
 
 import aiohttp
@@ -22,14 +21,16 @@ from api import DreameApi
 import events
 from broker import MqttBroker
 import obstacles
-from device import DEFAULT_ARCHIVE_KEEP, Device, archive_upload, load_identity
+from device import DEFAULT_ARCHIVE_KEEP, Device, archive_target, archive_upload, load_identity
+from fleet import STATE_DIR, Fleet, saved_dids, valid_did
+from frames import FrameRelay
 from ha import HaBridge
-from mapblob import MapFrame
 from web import Web
 
 HERE = Path(__file__).resolve().parent
 OPTIONS = Path(os.environ.get("OPTIONS_FILE", "/data/options.json"))
 VERSION = "0.12.0"
+DEFAULT_MODEL = "dreame.vacuum.r2469a"
 
 
 def load_options() -> dict:
@@ -68,7 +69,7 @@ def load_options() -> dict:
 
 
 async def upload_server(
-    device: Device, port: int, cert: str, key: str, data_dir: Path, lan_ip: str = "",
+    fleet: Fleet, port: int, cert: str, key: str, data_dir: Path, lan_ip: str = "",
     http_port: int = 0, archive_keep: int = DEFAULT_ARCHIVE_KEEP,
 ) -> None:
     """HTTPS-/HTTP-Endpunkt, an den der Roboter Karten/Logs hochlaedt."""
@@ -133,8 +134,10 @@ async def upload_server(
         except Exception as exc:  # Archiv darf den Upload nie scheitern lassen
             ulog.warning("Archivierung von %s fehlgeschlagen: %s", name, exc)
         try:
-            if name.rsplit("/", 1)[-1].replace(".frame", "").isdigit():
-                if obstacles.remember_from_text(data_dir, target.read_text(errors="replace")):
+            slot = archive_target(name)
+            device = fleet.get(slot[0]) if slot else None
+            if device:
+                if obstacles.remember_from_text(device.state_dir, target.read_text(errors="replace")):
                     ulog.info("Hindernisliste aus %s gespeichert", name)
         except Exception as exc:  # reine Zusatzfunktion
             ulog.warning("Hindernisse aus %s nicht gelesen: %s", name, exc)
@@ -265,9 +268,6 @@ async def amain() -> int:
     # aus /data/device.json. So muessen Konto-/Geraetedaten nicht in der
     # Compose-Datei stehen und sind direkt nach dem Start bekannt.
     ident = load_identity(data_dir)
-    did = str(opts.get("device_did") or ident.get("did") or "")
-    uid = str(opts.get("device_uid") or ident.get("uid") or "")
-    model = str(opts.get("device_model") or ident.get("model") or "dreame.vacuum.r2469a")
     region = str(opts.get("region") or ident.get("region") or "eu")
     if ident:
         log.info("Gespeicherte Geraete-Identitaet geladen (did=%s, Modell=%s)", ident.get("did"), ident.get("model"))
@@ -287,125 +287,78 @@ async def amain() -> int:
     else:
         upload_base = f"http://{upload_host}:{upload_http_port}" if upload_host else ""
 
-    # Auto-Provisioning: DID/UID/Modell kommen aus dem MQTT-CONNECT bzw. dev_start.
-    if not did:
-        did = "unknown"
+    def make_device(did: str, uid: str = "", model: str = "", region: str = "", state_dir: Path | None = None) -> Device:
+        return Device(did, uid, model, region, publish=publish, upload_base=upload_base, data_dir=data_dir,  # type: ignore[arg-type]
+                      state_dir=state_dir)
 
-    device = Device(did, uid, model, region, publish=None, upload_base=upload_base, data_dir=data_dir)  # type: ignore[arg-type]
-    device.on_map_frame = lambda text: obstacles.remember_from_text(data_dir, text)
-
-    # Map-ID der gespeicherten Karte (24) ermitteln. Die Live-P-Frames des
-    # Roboters tragen eine temporaere Map-ID (z.B. 5); die Integration
-    # verwirft sie dann. Beim Weiterleiten an die Integration wird nur die
-    # Map-ID auf die gespeicherte Karte umgeschrieben, Frame-ID und Position
-    # bleiben die des Live-Frames.
-    # Je Frame neu bestimmen (nur ein stat, solange sich nichts aendert): DID/UID
-    # stehen oft erst nach CONNECT fest, und die aktive Karte kann wechseln.
-    def _saved_map_id() -> int:
-        active = device.maps.active()
-        return active.map_id if active else 0
-
-    # Wird nach dem Anlegen der API gesetzt (liefert die gespeicherte Karte
-    # im Format der Integration, mit Raeumen).
-    saved_blob_fn: list = []
-
-    def _restored_i_frame(live: MapFrame) -> str:
-        """Roboter-I-Frame durch die aufbereitete gespeicherte Karte ersetzen.
-
-        Ein unveraenderter Live-I-Frame hat weder ris=2 noch fsm=1; die
-        Integration baut damit _map_data neu auf und zeigt nur Umriss und
-        Teilfaerbung. Frame-ID, Position und Zeitstempel bleiben die des
-        eingehenden Frames, damit folgende P-Frames passen.
-        """
-        if not saved_blob_fn:
-            return ""
-        blob = saved_blob_fn[0]()
-        if not blob:
-            return ""
-        # Position und Frame-ID stammen schon aus props["6.1"]; hier zaehlt der Frame, der
-        # gerade weitergeleitet wird.
-        out = MapFrame.parse(blob)
-        if out is None:
-            return ""
-        out.follow(live)
-        out.raw[4] = live.raw[4]
-        stamp, info = (live.info or {}).get("timestamp_ms"), out.info
-        if stamp and info is not None:
-            info["timestamp_ms"] = stamp
-            out.info = info
-        return out.encode()
-
-    frame_note = {"sig": None, "t": 0.0}
-
-    def _note_frame(live: MapFrame, saved_map_id: int, action: str) -> None:
-        """Diagnose: Karten-ID/Typ/Groesse der Live-Frames und was damit geschah.
-
-        Nur bei Aenderung oder hoechstens alle 30 s, damit der Ereignispuffer
-        nicht ueberlaeuft. Hilft zu erkennen, ob der Roboter eine andere
-        Karte als die gespeicherte (saved_map_id) meldet.
-        """
-        now = time.monotonic()
-        sig = (live.map_id, live.kind, live.width, live.height, saved_map_id, action)
-        if sig == frame_note["sig"] and now - frame_note["t"] < 30:
-            return
-        frame_note["sig"], frame_note["t"] = sig, now
-        events.add("map_frame", live_map_id=live.map_id, frame=live.kind, w=live.width, h=live.height,
-                   saved_map_id=saved_map_id, action=action)
-
-    def map_transform(topic: str, payload: bytes) -> bytes:
-        if "/status/" not in topic:
-            return payload
-        if not device.maps.current_is_saved():
-            # Neue, ungespeicherte Etage: Live-Frames gehoeren zu einer anderen Karte als der
-            # gespeicherten. Umschreiben oder Ersetzen wuerde sie mit der alten ueberdecken.
-            return payload
-        try:
-            msg = json.loads(payload)
-            data = msg.get("data") or {}
-            if data.get("method") != "properties_changed":
-                return payload
-            saved_map_id = _saved_map_id()
-            if not saved_map_id:
-                return payload
-            changed = False
-            for param in data.get("params") or []:
-                if param.get("siid") != 6 or param.get("piid") != 1:
-                    continue
-                live = MapFrame.parse(param.get("value"))
-                if live is None:
-                    continue
-                # Pfadsegment (tr) aus dem Live-Frame sammeln. Der I-Frame
-                # (gespeicherte Karte) enthaelt keinen Pfad; ohne diese Sammlung
-                # wuerde die Action-Antwort die gefahrene Spur immer wieder leeren.
-                device.add_map_path((live.info or {}).get("tr"))
-                if live.kind == "I":
-                    try:
-                        restored = _restored_i_frame(live)
-                    except Exception:
-                        restored = ""
-                    _note_frame(live, saved_map_id, "restored" if restored else "id_rewritten")
-                    if restored:
-                        param["value"] = restored
-                        changed = True
-                        continue
-                else:
-                    _note_frame(live, saved_map_id, "id_rewritten")
-                live.map_id = saved_map_id
-                param["value"] = live.encode()
-                changed = True
-            return json.dumps(msg, separators=(",", ":")).encode() if changed else payload
-        except Exception:
-            return payload
+    def load_robot(did: str) -> Device:
+        """Weiterer Roboter; Zustand unter /data/devices/<did>/, bekannt aus einem frueheren Lauf oder leer."""
+        folder = data_dir / STATE_DIR / did
+        known = load_identity(folder)
+        return make_device(did, known.get("uid", ""), known.get("model", ""), known.get("region") or region, folder)
 
     broker: MqttBroker
 
     async def publish(topic: str, payload: str) -> int:
         return await broker.publish(topic, payload)
 
-    device._publish = publish  # type: ignore[attr-defined]
+    # Der erste Roboter liegt direkt in /data (wie vor der Unterstuetzung mehrerer Roboter). Nennt die
+    # Konfiguration einen anderen, ist dieser der Standard und bekommt sein eigenes Verzeichnis.
+    # Ohne beides (Auto-Provisioning) kommen DID/UID/Modell aus CONNECT bzw. dev_start.
+    wanted = str(opts.get("device_did") or "").strip()
+    first = make_device(ident.get("did") or wanted or "unknown", ident.get("uid", ""), ident.get("model", ""),
+                        ident.get("region", ""))
+    if wanted in ("", "unknown", first.did):
+        default = first
+    elif valid_did(wanted):
+        default = load_robot(wanted)
+    else:
+        log.warning("device_did %r ist ungültig und wird ignoriert", wanted)
+        default = first
+    default.uid = str(opts.get("device_uid") or default.uid)
+    default.model = str(opts.get("device_model") or default.model or DEFAULT_MODEL)
+    default.region = region if opts.get("region") else default.region or region
+    first.model = first.model or DEFAULT_MODEL
+    first.region = first.region or region
+
+    fleet = Fleet(default, create=lambda did: wire(load_robot(did)))
+    if first is not default:
+        fleet.add(first)
+    for known_did in saved_dids(data_dir):
+        if fleet.get(known_did) is None:
+            fleet.add(load_robot(known_did))
+    relays: dict[Device, FrameRelay] = {}
+    bridges: list[HaBridge] = []
+
+    def wire(device: Device) -> Device:
+        """Alles, was je Roboter einmal noetig ist: Name, Hindernisse, Kartenframes, Home Assistant."""
+        device.name = device.named(str(opts.get("device_name") or "Dreame"))
+        device.on_map_frame = lambda text: obstacles.remember_from_text(device.state_dir, text)
+        relays[device] = FrameRelay(device)
+        if opts.get("mqtt_host"):
+            ha = HaBridge(device, opts, loop=asyncio.get_running_loop())
+            bridges.append(ha)
+
+            async def _on_state() -> None:
+                ha.publish_state()
+
+            device.listeners.append(_on_state)
+            ha.start()
+        return device
+
+    for device in fleet:
+        wire(device)
+
+    def map_transform(topic: str, payload: bytes) -> bytes:
+        device = fleet.by_topic(topic) if "/status/" in topic else None
+        return relays[device].transform(payload) if device else payload
 
     async def on_publish(topic: str, payload: bytes) -> None:
         log.debug("%s %s", topic, payload[:400])
+        device = fleet.by_topic(topic)
+        if device is None:
+            log.debug("Nachricht ohne bekannten Roboter: %s", topic)
+            return
         await device.on_message(topic, payload)
 
     async def on_connect(client_id: str, username: str | None) -> None:
@@ -413,7 +366,10 @@ async def amain() -> int:
         # (z. B. die Tasshack-Integration) duerfen den Zustand nicht aendern.
         if not client_id.startswith("device_"):
             return
-        device.did = client_id[len("device_"):] or device.did
+        device = fleet.connect(client_id[len("device_"):])
+        if device is None:
+            log.warning("Unbekannte Roboter-Kennung %r ignoriert", client_id)
+            return
         log.info("Roboter verbunden: did=%s", device.did)
         device.save_identity()
         await device.set_online(True)
@@ -422,7 +378,9 @@ async def amain() -> int:
         if not client_id.startswith("device_"):
             return
         log.info("Roboter getrennt: %s", client_id)
-        await device.set_online(False)
+        device = fleet.get(client_id[len("device_"):])
+        if device:
+            await device.set_online(False)
 
     broker = MqttBroker(
         broker_port,
@@ -435,20 +393,9 @@ async def amain() -> int:
         transform=map_transform,
     )
 
-    loop = asyncio.get_running_loop()
-    ha: HaBridge | None = None
-    if opts.get("mqtt_host"):
-        ha = HaBridge(device, opts, loop=loop)
-
-        async def _on_state() -> None:
-            ha.publish_state()
-
-        device.listeners.append(_on_state)
-        ha.start()
-
-    web_ui = Web(device, web_port, data_dir, clients_fn=broker.clients, version=VERSION)
+    web_ui = Web(fleet, web_port, data_dir, clients_fn=broker.clients, version=VERSION)
     api = DreameApi(
-        device,
+        fleet,
         api_port,
         cert,
         key,
@@ -456,12 +403,11 @@ async def amain() -> int:
         public_host=lan_ip,
         mac=str(opts.get("mac") or ""),
     )
-    saved_blob_fn.append(api._live_map_blob)
 
     async def safe_upload() -> None:
         try:
             await upload_server(
-                device, upload_port, cert, key, data_dir, lan_ip=lan_ip, http_port=upload_http_port,
+                fleet, upload_port, cert, key, data_dir, lan_ip=lan_ip, http_port=upload_http_port,
                 archive_keep=archive_keep,
             )
         except OSError as exc:
@@ -490,13 +436,13 @@ async def amain() -> int:
         log.info("Roboter-IP-Filter: device_* nur von %s", opts["device_ip"])
     log.info("Dreame Local NG v%s", VERSION)
     log.info(
-        "Bereit: Broker :%d, API :%d, Web :%d, Upload :%d, Discovery %s, Auto-DID=%s",
+        "Bereit: Broker :%d, API :%d, Web :%d, Upload :%d, Discovery %s, Roboter: %s",
         broker_port,
         api_port,
         web_port,
         upload_port,
-        "an" if ha else "aus",
-        did == "unknown",
+        "an" if bridges else "aus",
+        ", ".join(d.did for d in fleet),
     )
     try:
         return await _supervise(tasks, log)
@@ -504,8 +450,8 @@ async def amain() -> int:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        if ha:
-            ha.stop()
+        # gleichzeitig: jede Abmeldung wartet bis zu 1 s auf den Broker von Home Assistant
+        await asyncio.gather(*(asyncio.to_thread(ha.stop) for ha in bridges), return_exceptions=True)
         log.info("Beendet")
 
 

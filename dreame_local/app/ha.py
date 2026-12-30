@@ -21,7 +21,7 @@ class HaBridge:
         self.user = cfg.get("mqtt_username") or None
         self.password = cfg.get("mqtt_password") or None
         self.base = ""  # steht erst mit der Geraete-ID fest, siehe start()
-        self.name = cfg.get("device_name") or "Dreame"
+        self.name = device.named(cfg.get("device_name") or "Dreame")
         self.discovery = cfg.get("discovery_prefix", "homeassistant")
         self.client: mqtt.Client | None = None
         self.connected = False
@@ -35,8 +35,8 @@ class HaBridge:
         """
         if self.client:
             return
-        if self.dev.did in ("", "unknown"):
-            log.info("MQTT-Discovery wartet auf die Geraete-ID")
+        if self.dev.did in ("", "unknown") or not self.dev.model:
+            log.info("MQTT-Discovery wartet auf Geraete-ID und Modell")
             return
         self.base = f"dreame_local/{self.dev.did}"
         try:

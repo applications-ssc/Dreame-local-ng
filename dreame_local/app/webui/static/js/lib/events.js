@@ -15,14 +15,14 @@ function deepParse(v,d){
 }
 export function evBody(rest){return JSON.stringify(deepParse(rest))}
 function evLine(e){const {ts,kind,...rest}=e;return ts+' '+kind+' '+evBody(rest)}
-// command_result unter das zugehoerige command (gleiche id) gruppieren; ohne passendes command in der Anzeige bleibt es eigenstaendig.
+// command_result unter das zugehoerige command (gleicher Roboter, gleiche id) gruppieren; ohne passendes command in der Anzeige bleibt es eigenstaendig.
 export function groupEvents(ev){
-  const cmds=new Map();
-  for(const e of ev)if(e.kind==='command'&&e.id!=null&&!cmds.has(e.id))cmds.set(e.id,{e,res:[]});
+  const cmds=new Map(),key=e=>(e.did||'')+'/'+e.id;
+  for(const e of ev)if(e.kind==='command'&&e.id!=null&&!cmds.has(key(e)))cmds.set(key(e),{e,res:[]});
   const out=[];
   for(const e of ev){
-    if(e.kind==='command_result'&&cmds.has(e.id)){cmds.get(e.id).res.push(e);continue}
-    out.push(e.kind==='command'&&cmds.has(e.id)&&cmds.get(e.id).e===e?cmds.get(e.id):{e,res:[]});
+    if(e.kind==='command_result'&&cmds.has(key(e))){cmds.get(key(e)).res.push(e);continue}
+    out.push(e.kind==='command'&&cmds.has(key(e))&&cmds.get(key(e)).e===e?cmds.get(key(e)):{e,res:[]});
   }
   for(const g of out)g.res.reverse();
   return out;

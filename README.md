@@ -94,7 +94,7 @@ Beides gleichzeitig geht, erzeugt aber doppelte Entitäten. Empfehlung:
    discovery_prefix: "homeassistant"
    lan_ip: "10.10.48.10"                 # IP des HA-Hosts (BindDomain + Upload-URLs)
    upload_host: ""                       # optional: Hostname statt lan_ip, z. B. eu.iot.dreame.tech
-   device_ip: ""                         # optional: nur dieser Host darf sich als Roboter verbinden
+   device_ip: ""                         # optional: nur diese IP(s) dürfen sich als Roboter verbinden
    mac: ""                               # optional, für die Integration
    broker_port: 19973
    api_port: 13267
@@ -113,7 +113,8 @@ Beides gleichzeitig geht, erzeugt aber doppelte Entitäten. Empfehlung:
    Integration die API aufruft.
 
    `device_ip` ist eine optionale Absicherung: Ist sie gesetzt, werden
-   MQTT-Clients mit der Kennung `device_<did>` nur von dieser IP akzeptiert.
+   MQTT-Clients mit der Kennung `device_<did>` nur von dieser IP akzeptiert
+   (mehrere Adressen durch Komma trennen).
    Das verhindert, dass ein Testclient mit den Roboter-Zugangsdaten die
    echte Roboter-Session besetzt. Der Broker wirft außerdem bei gleicher
    Client-ID die alte Session aktiv raus (MQTT-Takeover).
@@ -199,6 +200,8 @@ POST /api/command   {"set":"SUCTION_LEVEL","value":"turbo"}
 POST /api/command   {"method":"get_properties","params":[{"did":"…","siid":3,"piid":1}]}
 PUT  /upload/<name>          (für den Roboter, HTTPS auf 8443)
 ```
+
+Bei mehreren Robotern wählt `?did=<ID>` den Roboter, siehe [Mehrere Roboter](dreame_local/README.md#mehrere-roboter).
 
 ### Karte & Räume (Web-UI)
 
@@ -382,7 +385,7 @@ mqtt_password: ""
 discovery_prefix: "homeassistant"
 lan_ip: "192.168.1.10"                # HA host IP reachable by the robot
 upload_host: ""                       # optional: e.g. eu.iot.dreame.tech instead of lan_ip
-device_ip: ""                         # optional: only this robot IP may use device_<did>
+device_ip: ""                         # optional: only these robot IP(s) may use device_<did>
 mac: ""                               # optional
 broker_port: 19973
 api_port: 13267
@@ -403,6 +406,12 @@ Notes:
   same client ID reconnects.
 - `device_did`/`device_uid` can stay empty. Set them if auto-detection is not
   desired.
+- Several robots: each one that connects is added automatically (up to 16). The
+  Web UI then shows a selector, REST calls take `?did=<id>`, and each robot is a
+  separate device in Home Assistant. `device_did` picks the default robot;
+  `device_uid` and `device_model` apply to that one. Separate several `device_ip`
+  addresses with commas. The first robot ever connected keeps its data in `/data`
+  and uses `device_name` and `mac`; others use `/data/devices/<id>/`.
 - `mqtt_host` stays empty for Mode B. Set it only for the optional Mode A.
 
 After start, the log should contain:

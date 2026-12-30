@@ -11,7 +11,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from device import Device, WETNESS_MODELS, WETNESS_VALUES, mode_values, wetness_name
+from device import Device, WETNESS_VALUES, wetness_name
 import events
 from fsutil import write_atomic
 import mapactions
@@ -241,13 +241,13 @@ class RoomActions:
 class ShortcutActions:
     """Raumlisten (Kurzbefehle) auf dem Roboter (``/api/shortcuts``)."""
 
-    def __init__(self, device: Device, data_dir: Path) -> None:
+    def __init__(self, device: Device, state_dir: Path) -> None:
         self.dev = device
-        self._snapshot = data_dir / "shortcuts.json"
+        self._snapshot = state_dir / "shortcuts.json"
         self._actions = {"start": self._start, "save": self._save, "rename": self._rename, "delete": self._delete}
 
     def _wetness(self) -> dict[str, int] | None:
-        return dict(WETNESS_VALUES) if self.dev.model in WETNESS_MODELS else None
+        return dict(WETNESS_VALUES) if self.dev.profile.wetness else None
 
     def _load_snapshot(self) -> list[dict]:
         try:
@@ -275,7 +275,7 @@ class ShortcutActions:
         if value is None:
             value = self.dev.props.get(f"{shortcuts.SIID}.{shortcuts.PROP_PIID}")
         items = shortcuts.parse_list(value)
-        wet, modes = self._wetness(), mode_values(self.dev.model)
+        wet, modes = self._wetness(), self.dev.profile.mode_values
         for item in items:
             try:
                 det = await self._call("GET_COMMAND_BY_ID", {"id": item["id"]})
@@ -293,7 +293,7 @@ class ShortcutActions:
         options = {
             "suction": list(shortcuts.SUCTION_LEVELS),
             "water": list(shortcuts.WATER_LEVELS),
-            "modes": [k.lower() for k in mode_values(self.dev.model)],
+            "modes": [k.lower() for k in self.dev.profile.mode_values],
             "wetness": bool(self._wetness()),
         }
         try:
@@ -328,7 +328,7 @@ class ShortcutActions:
         return sid, await self.dev.send("action", shortcuts.start_params(self.dev.did, sid), timeout=20)
 
     async def _save(self, body: dict[str, Any]) -> tuple[int, Any]:
-        tasks = shortcuts.rooms_from_ui(body.get("rooms"), mode_values=mode_values(self.dev.model), wetness=self._wetness())
+        tasks = shortcuts.rooms_from_ui(body.get("rooms"), mode_values=self.dev.profile.mode_values, wetness=self._wetness())
         name = shortcuts.clean_name(body.get("name"))
         map_id = self.dev.saved_map_id()
         if body.get("id") in (None, ""):

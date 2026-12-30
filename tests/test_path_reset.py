@@ -27,7 +27,7 @@ class PathResetTests(Base):
         self.api = DreameApi(self.dev, 0, "", "", self.data)
 
     def request(self, body):
-        return SimpleNamespace(json=mock.AsyncMock(return_value=body), match_info={}, headers={})
+        return SimpleNamespace(query={}, json=mock.AsyncMock(return_value=body), match_info={}, headers={})
 
     def path_after(self, call, sent=1):
         """Spur nach dem Aufruf; der simulierte Roboter bestaetigt sofort."""
