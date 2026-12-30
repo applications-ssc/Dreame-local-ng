@@ -1,5 +1,6 @@
 """Gesammelte Fahrspur: Start einer Reinigung oder Kartierung verwirft sie auf jedem Weg zum Roboter; Kartenpruefung."""
 import asyncio
+import json
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -82,6 +83,40 @@ class MapcheckTests(Base):
 
     def test_no_map(self):
         self.assertIn("kein zlib-Header", self.check("AAAA")["error"])
+
+    def test_map_list(self):
+        """Slot 9 ist JSON mit einem Frame je Karte; Kennwerte stammen von der aktuellen Karte."""
+        r = self.check(json.dumps({"mapstr": [
+            {"id": 1, "name": "", "angle": "0", "map": frame(24)},
+            {"id": 2, "name": "OG", "angle": "90", "map": frame(25, x=9, info={"ris": 2})}], "curr_id": 25}))
+        self.assertTrue(r["ok"], r)
+        self.assertNotIn("error", r)
+        self.assertNotIn("embedded_key", r)
+        self.assertEqual((r["map_id"], r["header"]["robot_x"], r["json_ris"], r["current_listed"]), (25, 9, 2, True))
+        self.assertEqual([(m["ok"], m["map_id"], m["name"], m["angle"]) for m in r["maps"]],
+                         [(True, 24, "", "0"), (True, 25, "OG", "90")])
+        self.assertEqual(r["path_mm"]["n"], 2)
+
+    def test_map_list_current_map_not_saved_yet(self):
+        r = self.check(json.dumps({"mapstr": [{"map": frame(24)}], "curr_id": 42}))
+        self.assertTrue(r["ok"])
+        self.assertEqual((r["map_id"], r["current_listed"]), (24, False))
+
+    def test_map_list_reports_broken_entries(self):
+        r = self.check(json.dumps({"mapstr": [{"map": "AAAA"}, None, {"map": frame(24)}], "curr_id": 24}))
+        self.assertFalse(r["ok"])
+        self.assertEqual([m["ok"] for m in r["maps"]], [False, False, True])
+        self.assertIn("Karte 1 von 3: kein zlib-Header", r["error"])
+        self.assertIn("Karte 2 von 3: Eintrag ohne Kartendaten", r["error"])
+        self.assertEqual(r["map_id"], 24)
+
+    def test_json_without_maps(self):
+        for text in ("{}", '{"mapstr":[]}', '{"mapstr":"x"}'):
+            with self.subTest(text=text):
+                r = self.check(text)
+                self.assertFalse(r["ok"])
+                self.assertIn("JSON ohne Karten", r["error"])
+        self.assertFalse(self.check("{")["ok"])
 
 
 if __name__ == "__main__":
