@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 import events
+from frames import LiveMap
 from fsutil import write_atomic
 from mapstore import MapStore
 from mapview import trim_path
@@ -21,6 +22,7 @@ from models import ModelProfile, profile
 # Laengere Spur nur fuer die Anzeige (``map_path`` selbst bleibt auf PATH_LIMIT begrenzt, weil es an HA geht)
 FULL_PATH_LIMIT = 400000  # Zeichen
 FULL_PATH_KEEP = 360000
+PATH_SAVE_DELAY = 60.0  # s; so viel Spur geht bei einem Stromausfall hoechstens verloren
 
 log = logging.getLogger("device")
 
@@ -390,6 +392,7 @@ class Device:
         self.info: dict[str, Any] = {}
         self.map_info: str | None = None
         self.maps = MapStore(self.upload_root)
+        self.live_map = LiveMap()
         self.map_path = ""                       # gesammelte tr-Pfadsegmente (begrenzt, geht als ``tr`` an HA)
         self.map_path_full = ""                  # laengere Spur nur fuer die Web-Anzeige
         try:
@@ -401,8 +404,12 @@ class Device:
                 self.map_path_full = trim_path(full_file.read_text().strip(), FULL_PATH_LIMIT, FULL_PATH_KEEP)
         except OSError:
             pass
+        self._path_new = ""                      # Ende von map_path_full, das noch nicht in der Datei steht
+        self._path_rewrite = False               # Anfang gekuerzt: Datei ganz neu schreiben
+        self._path_timer: asyncio.TimerHandle | None = None
         if not self.map_path_full:
             self.map_path_full = self.map_path
+            self._path_rewrite = True
         self.online = False
         # Firmware-Version aus dem letzten Lauf: Die Integration leitet daraus
         # Faehigkeiten ab (z. B. Fluffing Roller, Roller-Mop-Filter). Ohne sie
@@ -762,22 +769,43 @@ class Device:
         full = self.map_path_full + segment
         trimmed = trim_path(full, FULL_PATH_LIMIT, FULL_PATH_KEEP)
         self.map_path_full = trimmed
+        self._path_new += segment
+        self._path_rewrite |= trimmed != full
+        if self._path_timer is None:
+            try:
+                self._path_timer = asyncio.get_running_loop().call_later(PATH_SAVE_DELAY, self.save_map_path)
+            except RuntimeError:  # ausserhalb des Event-Loops gibt es kein Spaeter
+                self.save_map_path()
+
+    def _cancel_path_timer(self) -> None:
+        if self._path_timer is not None:
+            self._path_timer.cancel()
+            self._path_timer = None
+
+    def save_map_path(self) -> None:
+        """Gesammelte Pfadstuecke schreiben: gebuendelt, damit SD-Karten nicht bei jedem Frame arbeiten."""
+        self._cancel_path_timer()
+        if not self._path_new:
+            return
+        full_file = self.state_dir / "map_path_full.txt"
         try:
             write_atomic(self.state_dir / "map_path.txt", self.map_path)
-            if trimmed != full:
-                write_atomic(self.state_dir / "map_path_full.txt", trimmed)
-            elif not (self.state_dir / "map_path_full.txt").exists():
-                write_atomic(self.state_dir / "map_path_full.txt", full)
-            else:  # nur anhaengen, nicht die ganze Spur bei jedem Segment neu schreiben
-                with (self.state_dir / "map_path_full.txt").open("a") as f:
-                    f.write(segment)
-        except OSError:
-            pass
+            if self._path_rewrite or not full_file.exists():
+                write_atomic(full_file, self.map_path_full)
+            else:  # nur anhaengen, nicht die ganze Spur neu schreiben
+                with full_file.open("a") as f:
+                    f.write(self._path_new)
+            self._path_new, self._path_rewrite = "", False
+        except OSError as exc:  # beim naechsten Pfadstueck noch einmal, dann vollstaendig
+            self._path_rewrite = True
+            log.debug("Fahrspur nicht gespeichert: %s", exc)
 
     def clear_map_path(self) -> None:
         """Gesammelte Spur verwerfen (neue Reinigung oder Kartierung, siehe ``starts_new_path``)."""
+        self._cancel_path_timer()
         self.map_path = ""
         self.map_path_full = ""
+        self._path_new, self._path_rewrite = "", False
         for name in ("map_path.txt", "map_path_full.txt"):
             try:
                 (self.state_dir / name).unlink()
@@ -972,8 +1000,8 @@ class Device:
             return default
         return self.props.get(f"{p['siid']}.{p['piid']}", default)
 
-    def snapshot(self) -> dict[str, Any]:
-        named = {name: self.get(name) for name in PROPS}
+    def snapshot(self, props: bool = True) -> dict[str, Any]:
+        """Zustand fuer Web-UI und Home Assistant; ``props`` mit allen Properties ausser der Live-Karte."""
         state_code = self.get("STATE")
         error_code = self.get("ERROR")
         state_name = STATE_NAMES.get(state_code, "UNKNOWN") if state_code is not None else "UNKNOWN"
@@ -1015,8 +1043,8 @@ class Device:
             "total_time": self.get("TOTAL_CLEANING_TIME"),
             "total_count": self.get("CLEANING_COUNT"),
             "ota_state": self.extra.get("ota_state"),
-            "props": named,
             "info": self.info,
+            **({"props": {name: self.get(name) for name in PROPS if name != "MAP_DATA"}} if props else {}),
         }
 
     async def _notify(self) -> None:

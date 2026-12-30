@@ -25,11 +25,12 @@ from device import DEFAULT_ARCHIVE_KEEP, Device, archive_target, archive_upload,
 from fleet import STATE_DIR, Fleet, saved_dids, valid_did
 from frames import FrameRelay
 from ha import HaBridge
+import uploads
 from web import Web
 
 HERE = Path(__file__).resolve().parent
 OPTIONS = Path(os.environ.get("OPTIONS_FILE", "/data/options.json"))
-VERSION = "0.13.0"
+VERSION = "0.13.1"
 DEFAULT_MODEL = "dreame.vacuum.r2469a"
 
 
@@ -100,7 +101,7 @@ async def upload_server(
         ulog.info("<- %s %s", response.status, request.path_qs)
         return response
 
-    app = web.Application(client_max_size=1024 * 1024 * 1024, middlewares=[upload_log])
+    app = web.Application(client_max_size=uploads.MAX_UPLOAD, middlewares=[upload_log])
 
     async def upload(request: web.Request) -> web.Response:
         name = request.match_info["name"].replace("..", "_").lstrip("/")
@@ -117,14 +118,7 @@ async def upload_server(
                 text="ok", headers={"Allow": "PUT, POST, GET, HEAD, OPTIONS"}
             )
         target = root / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        size = 0
-        tmp = target.with_suffix(target.suffix + ".part")
-        with tmp.open("wb") as f:
-            async for chunk in request.content.iter_chunked(65536):
-                f.write(chunk)
-                size += len(chunk)
-        tmp.replace(target)
+        size = await uploads.receive(request, target)
         ulog.info("Upload gespeichert: %s (%d Bytes)", target, size)
         try:
             archived = archive_upload(data_dir, name, target, keep=archive_keep)
@@ -261,6 +255,9 @@ async def amain() -> int:
             (data_dir / "uploads" / junk).unlink()
         except OSError:
             pass
+    partials = uploads.remove_partials(data_dir / "uploads")
+    if partials:
+        log.info("%d abgebrochene Uploads gelöscht", partials)
     cert = str(HERE / "certs" / "server_chain.pem")
     key = str(HERE / "certs" / "server.key")
 
@@ -340,7 +337,7 @@ async def amain() -> int:
             bridges.append(ha)
 
             async def _on_state() -> None:
-                ha.publish_state()
+                ha.state_changed()
 
             device.listeners.append(_on_state)
             ha.start()
@@ -349,9 +346,9 @@ async def amain() -> int:
     for device in fleet:
         wire(device)
 
-    def map_transform(topic: str, payload: bytes) -> bytes:
+    async def map_transform(topic: str, payload: bytes) -> bytes:
         device = fleet.by_topic(topic) if "/status/" in topic else None
-        return relays[device].transform(payload) if device else payload
+        return await relays[device].transform(payload) if device else payload
 
     async def on_publish(topic: str, payload: bytes) -> None:
         log.debug("%s %s", topic, payload[:400])
@@ -424,6 +421,7 @@ async def amain() -> int:
         asyncio.create_task(web_ui.start(), name="web"),
         asyncio.create_task(safe_upload(), name="upload"),
         asyncio.create_task(safe_api(), name="api"),
+        asyncio.create_task(uploads.clean_forever(data_dir / "uploads"), name="cleanup"),
     ]
     if upload_base:
         log.info("Upload-Basis: %s (Presigned-URLs mit index + OSS-Query)", upload_base)
@@ -450,6 +448,8 @@ async def amain() -> int:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        for device in fleet:
+            device.save_map_path()
         # gleichzeitig: jede Abmeldung wartet bis zu 1 s auf den Broker von Home Assistant
         await asyncio.gather(*(asyncio.to_thread(ha.stop) for ha in bridges), return_exceptions=True)
         log.info("Beendet")

@@ -88,6 +88,8 @@ log_level: "info"
 
 **Kartenarchiv:** Der Roboter überschreibt Slot 9 (Kartenliste) bei jedem Upload. Zusätzlich legt die Cloud jede geänderte Datei unter `/data/map_archive/<did>/<slot>/<UTC-Zeitstempel>_<nn>.bin` ab (je Slot die letzten `map_archive_keep` Stände, identische Uploads werden nicht doppelt gespeichert; Umgebungsvariable `MAP_ARCHIVE_KEEP`).
 
+**Uploads:** Eine Datei darf höchstens 64 MB groß sein, größere lehnt der Server mit HTTP 413 ab. Roboter-Logs werden nach 30 Tagen gelöscht, Kartendateien nie. Die Fahrspur wird höchstens einmal pro Minute und beim Beenden gespeichert.
+
 **API-Protokoll:** `/data/api.log` enthält die API-Aufrufe des laufenden Tages, Passwörter und Token sind maskiert. Um 00:00 wird die Datei in `api_YYYY-MM-DD.log` (abgelaufener Tag) umbenannt. Aufbewahrt werden höchstens 30 solche Dateien, älter als 30 Tage wird gelöscht. Es gilt die Zeitzone des Containers: Das Add-on erhält sie von Home Assistant, in Docker/Podman mit `-e TZ=Europe/Vienna` setzen, sonst gilt UTC.
 
 ## Mehrere Roboter

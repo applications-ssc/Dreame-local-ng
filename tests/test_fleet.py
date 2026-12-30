@@ -219,7 +219,7 @@ const err=await api.getRooms('live').catch(e=>[e.message,e.code]);
 const out={urls,err};
 """)
         self.assertEqual([u for u in out["urls"] if not u.endswith("did=1%202")], [])
-        self.assertEqual(out["urls"][0], "api/state?T&did=1%202")
+        self.assertEqual(out["urls"][0], "api/state?T&props=0&did=1%202")
         self.assertEqual(out["err"], ["weg", "unknown_robot"])
 
     def test_results_of_two_robots_with_the_same_id_stay_apart(self):
@@ -262,8 +262,6 @@ class TwoRobotProcessTests(test_process.AppProcess):
             self.status(b, B, MODEL_B, 6, 1, frame(5, info={"tr": "S7,7"}))
             _, msg = await tasshack.message()
             self.assertEqual(MapFrame.parse(msg["data"]["params"][0]["value"]).map_id, 31)
-            self.assertEqual((data / "devices" / B / "map_path.txt").read_text(), "S7,7")
-            self.assertFalse((data / "map_path.txt").exists())
             self.status(a, A, MODEL_A, 3, 1, 11)
             self.status(b, B, MODEL_B, 3, 1, 22)
             await a.ping()
@@ -318,6 +316,9 @@ class TwoRobotProcessTests(test_process.AppProcess):
         out, _ = proc.communicate(timeout=20)
         self.assertEqual(proc.returncode, 0, out)
         self.assertNotIn("Traceback", out)
+        # beim Beenden wird die gesammelte Spur geschrieben
+        self.assertEqual((Path(self.data_dir) / "devices" / B / "map_path.txt").read_text(), "S7,7")
+        self.assertFalse((Path(self.data_dir) / "map_path.txt").exists())
         proc = self.start(data_dir=self.data_dir)
         self.wait_ready(proc)
         asyncio.run(self.after_restart())

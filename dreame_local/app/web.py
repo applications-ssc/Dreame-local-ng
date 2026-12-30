@@ -19,6 +19,7 @@ from fleet import Fleet
 import mapcheck
 from mapmodel import MapModel
 import robot_actions
+import uploads
 import webui
 
 log = logging.getLogger("web")
@@ -126,7 +127,7 @@ class Web:
 
     async def state(self, request: web.Request) -> web.Response:
         dev = self._of(request).dev
-        snap = dev.snapshot()
+        snap = dev.snapshot(props=request.query.get("props") != "0")
         snap["version"] = self.version
         online = {d.did: d.online for d in self.fleet}
         if self.clients_fn:
@@ -230,11 +231,6 @@ class Web:
     async def upload(self, request: web.Request) -> web.Response:
         name = request.match_info["name"].replace("..", "_")
         target = self.data_dir / "uploads" / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        size = 0
-        with target.open("wb") as f:
-            async for chunk in request.content.iter_chunked(65536):
-                f.write(chunk)
-                size += len(chunk)
+        size = await uploads.receive(request, target)
         log.info("Upload gespeichert: %s (%d Bytes)", target, size)
         return web.Response(text="ok")

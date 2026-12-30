@@ -11,6 +11,8 @@ import json
 import zlib
 from typing import Any
 
+# Stufe 4 statt 9: an kuenstlichen Karten rund 20-mal schneller, der Blob waechst um etwa die Haelfte.
+PACK_LEVEL = 4
 HEADER = 27
 _GEOMETRY = (("robot_x", 5), ("robot_y", 7), ("robot_a", 9), ("charger_x", 11), ("charger_y", 13),
              ("charger_a", 15), ("grid", 17), ("left", 23), ("top", 25))
@@ -105,7 +107,7 @@ class MapFrame:
         self.raw[5:11] = live.raw[5:11]  # x, y, Winkel als int16
 
     def encode(self) -> str:
-        return base64.b64encode(zlib.compress(bytes(self.raw), 9)).decode("ascii")
+        return base64.b64encode(zlib.compress(bytes(self.raw), PACK_LEVEL)).decode("ascii")
 
 
 def map_list(slot9_text: Any) -> tuple[list[dict], int | None]:

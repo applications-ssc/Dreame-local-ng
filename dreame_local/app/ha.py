@@ -1,8 +1,10 @@
 """Home-Assistant-Anbindung per MQTT-Discovery."""
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import threading
 from typing import Any
 
 import paho.mqtt.client as mqtt
@@ -10,6 +12,8 @@ import paho.mqtt.client as mqtt
 from device import Device, MODE_NAMES, SUCTION_NAMES, WATER_NAMES
 
 log = logging.getLogger("ha")
+
+PUBLISH_DELAY = 1.0  # s; Aenderungen in dieser Zeit gehen gemeinsam an Home Assistant
 
 
 class HaBridge:
@@ -25,6 +29,9 @@ class HaBridge:
         self.discovery = cfg.get("discovery_prefix", "homeassistant")
         self.client: mqtt.Client | None = None
         self.connected = False
+        self._sent: dict[str, str] = {}  # zuletzt gesendeter Wert je Topic
+        self._lock = threading.Lock()  # publish_state laeuft im Event-Loop und im paho-Thread
+        self._timer: asyncio.TimerHandle | None = None
 
     # ------------------------------------------------------------------ setup
     def start(self) -> None:
@@ -54,6 +61,8 @@ class HaBridge:
         log.info("MQTT-Discovery verbindet zu %s:%s", self.host, self.port)
 
     def stop(self) -> None:
+        with self._lock:
+            self.connected = False  # ein noch laufender Timer sendet nichts mehr
         if self.client:
             try:
                 # Nach einem sauberen DISCONNECT sendet der HA-Broker das Testament nicht.
@@ -69,7 +78,9 @@ class HaBridge:
         if getattr(rc, "value", rc) not in (0, "Success"):
             log.warning("MQTT-Verbindung abgelehnt: %s", rc)
             return
-        self.connected = True
+        with self._lock:
+            self._sent.clear()  # der Broker kann inzwischen neu gestartet sein
+            self.connected = True
         log.info("MQTT verbunden")
         self._discovery()
         client.publish(f"{self.base}/availability", "online", retain=True)
@@ -112,21 +123,15 @@ class HaBridge:
             "locate": ("LOCATE", None),
         }
         if payload in mapping:
-            import asyncio
-
             action, _ = mapping[payload]
             asyncio.run_coroutine_threadsafe(self.dev.action(action), self.loop)
 
     def _select(self, prop: str, payload: str, names: dict[int, str]) -> None:
-        import asyncio
-
         known = {v.lower() for v in names.values()}
         if payload in known:
             asyncio.run_coroutine_threadsafe(self.dev.set_named(prop, payload), self.loop)
 
     def _button(self, name: str) -> None:
-        import asyncio
-
         actions = {"locate": "LOCATE", "auto_empty": "START_AUTO_EMPTY", "wash": "START_WASHING"}
         if name in actions:
             asyncio.run_coroutine_threadsafe(self.dev.action(actions[name]), self.loop)
@@ -236,17 +241,33 @@ class HaBridge:
             )
 
     # ------------------------------------------------------------------- state
+    def state_changed(self) -> None:
+        """Aus dem Event-Loop: erst sammeln, dann alle Aenderungen auf einmal senden."""
+        if self._timer is None:
+            self._timer = asyncio.get_running_loop().call_later(PUBLISH_DELAY, self._publish_collected)
+
+    def _publish_collected(self) -> None:
+        self._timer = None
+        self.publish_state()
+
+    def _send(self, topic: str, value: str) -> None:
+        if self._sent.get(topic) != value:
+            self.client.publish(f"{self.base}/{topic}", value, retain=True)
+            self._sent[topic] = value
+
     def publish_state(self) -> None:
+        """Geaenderte Werte senden, nach dem Verbinden alle."""
         self.start()
-        if not (self.client and self.connected):
-            return
-        s = self.dev.snapshot()
-        c = self.client
+        with self._lock:
+            if self.client and self.connected:
+                self._publish(self.dev.snapshot())
+
+    def _publish(self, s: dict[str, Any]) -> None:
         # Attribute kompakt halten (kein 371-Property-Dump im Recorder)
         attrs = {k: v for k, v in s.items() if k not in ("props",)}
         attrs["props"] = {k: v for k, v in s["props"].items() if v is not None}
-        c.publish(f"{self.base}/vacuum/state", json.dumps({"state": s["ha_state"]}), retain=True)
-        c.publish(f"{self.base}/vacuum/attributes", json.dumps(attrs, ensure_ascii=False), retain=True)
+        self._send("vacuum/state", json.dumps({"state": s["ha_state"]}))
+        self._send("vacuum/attributes", json.dumps(attrs, ensure_ascii=False))
         values = {
             "battery": s.get("battery"),
             "state_text": s.get("state"),
@@ -265,5 +286,5 @@ class HaBridge:
             "total_count": s.get("total_count"),
         }
         for obj, value in values.items():
-            c.publish(f"{self.base}/sensor/{obj}/state", "" if value is None else str(value), retain=True)
-        c.publish(f"{self.base}/availability", "online" if s["online"] else "offline", retain=True)
+            self._send(f"sensor/{obj}/state", "" if value is None else str(value))
+        self._send("availability", "online" if s["online"] else "offline")

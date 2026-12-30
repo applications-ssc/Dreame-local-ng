@@ -323,7 +323,7 @@ class DreameApi:
                 # leer. Ein einzelner P-Frame wuerde sonst zu
                 # "Map update Failed" (_current_frame_id ist None) fuehren.
                 if siid == "6" and piid in ("1", "2"):
-                    blob = live_map_blob(dev) if piid == "1" else ""
+                    blob = await live_map_blob(dev) if piid == "1" else ""
                     if blob:
                         item = {"siid": int(siid), "piid": int(piid), "value": blob,
                                 "code": 0, "did": dev.did,
@@ -358,7 +358,7 @@ class DreameApi:
         log.info("getDeviceData siid=%s piid=%s limit=%s", body.get("siid"), body.get("piid"), body.get("limit"))
         dev = self._robot(_body_did(body))
         if str(body.get("siid")) == "6" and str(body.get("piid")) == "1":
-            blob = live_map_blob(dev)
+            blob = await live_map_blob(dev)
             if blob:
                 return _ok(
                     {
@@ -486,7 +486,7 @@ class DreameApi:
                 and str(params.get("aiid")) == "1"
                 and isinstance(result, dict)
             ):
-                blob = live_map_blob(dev)
+                blob = await live_map_blob(dev)
                 if blob:
                     out = result.get("out")
                     if not isinstance(out, list):

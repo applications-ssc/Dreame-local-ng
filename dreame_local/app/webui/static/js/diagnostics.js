@@ -117,5 +117,6 @@ $('mapcheck').onclick=async()=>{
   catch(e){out.textContent='Kartenprüfung fehlgeschlagen: '+e.message}
 };
 $('refresh').onclick=()=>{robot.refresh();diag(true)};
+robot.withProps=true;
 robot.subscribe(applyState);
 pollState(3000);poll(diag,5000);
