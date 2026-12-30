@@ -26,7 +26,7 @@ class CommonWebControlTests(unittest.IsolatedAsyncioTestCase):
             p = PROPS[prop]
             self.dev.props[f"{p['siid']}.{p['piid']}"] = value
         self.web = Web(self.dev, data_dir=Path(self.tmp.name))
-        self.web._load_map = Mock(return_value={"map_id": 24})
+        self.web.maps.load = Mock(return_value={"map_id": 24})
 
     async def post(self, path, body):
         async with TestClient(TestServer(self.web.app)) as client:
@@ -78,7 +78,8 @@ class CommonWebControlTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(payload["selects"][0][2], 2)
 
     def test_cleaning_time_label_is_minutes(self):
-        page = importlib.import_module("web").PAGE
+        from ui_source import read
+        page = read("static/js/home.js") + read("pages/home.html")
         self.assertIn("s.cleaning_time+' min'", page)
         self.assertNotIn("s.cleaning_time+' s'", page)
 

@@ -7,7 +7,7 @@ from typing import Any
 
 import paho.mqtt.client as mqtt
 
-from device import Device, MODE, SUCTION, WATER, MODE_NAMES, SUCTION_NAMES, WATER_NAMES
+from device import Device, MODE_NAMES, SUCTION_NAMES, WATER_NAMES
 
 log = logging.getLogger("ha")
 
@@ -20,7 +20,7 @@ class HaBridge:
         self.port = int(cfg.get("mqtt_port", 1883))
         self.user = cfg.get("mqtt_username") or None
         self.password = cfg.get("mqtt_password") or None
-        self.base = f"dreame_local/{device.did}"
+        self.base = ""  # steht erst mit der Geraete-ID fest, siehe start()
         self.name = cfg.get("device_name") or "Dreame"
         self.discovery = cfg.get("discovery_prefix", "homeassistant")
         self.client: mqtt.Client | None = None
@@ -28,6 +28,17 @@ class HaBridge:
 
     # ------------------------------------------------------------------ setup
     def start(self) -> None:
+        """Verbindet, sobald die Geraete-ID bekannt ist.
+
+        Ohne ID entstuenden Entitaeten unter ``dreame_local/unknown``, die nach
+        dem naechsten Neustart verwaisen. ``publish_state`` holt den Start nach.
+        """
+        if self.client:
+            return
+        if self.dev.did in ("", "unknown"):
+            log.info("MQTT-Discovery wartet auf die Geraete-ID")
+            return
+        self.base = f"dreame_local/{self.dev.did}"
         try:
             self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"dreame_local_{self.dev.did}")
         except (AttributeError, TypeError):  # paho < 2
@@ -44,11 +55,14 @@ class HaBridge:
 
     def stop(self) -> None:
         if self.client:
-            self.client.loop_stop()
             try:
+                # Nach einem sauberen DISCONNECT sendet der HA-Broker das Testament nicht.
+                if self.client.is_connected():
+                    self.client.publish(f"{self.base}/availability", "offline", retain=True).wait_for_publish(1)
                 self.client.disconnect()
             except Exception:
-                pass
+                log.debug("MQTT-Abmeldung fehlgeschlagen", exc_info=True)
+            self.client.loop_stop()
 
     # --------------------------------------------------------------- callbacks
     def _on_connect(self, client, userdata, flags, rc, props=None):
@@ -151,9 +165,7 @@ class HaBridge:
                 "state_topic": f"{self.base}/vacuum/state",
                 "command_topic": f"{self.base}/vacuum/command",
                 "json_attributes_topic": f"{self.base}/vacuum/attributes",
-                "battery_level_topic": f"{self.base}/sensor/battery/state",
-                "battery_level_template": "{{ value }}",
-                "supported_features": ["start", "stop", "pause", "return_home", "locate", "battery"],
+                "supported_features": ["start", "stop", "pause", "return_home", "locate"],
                 "payload_start": "start",
                 "payload_stop": "stop",
                 "payload_pause": "pause",
@@ -179,7 +191,7 @@ class HaBridge:
             "total_time": ("Gesamtzeit", "total_time", None, None),
             "total_count": ("Reinigungen", "total_count", None, None),
         }
-        for obj, (name, key, unit, dclass) in sensors.items():
+        for obj, (name, _key, unit, dclass) in sensors.items():
             p: dict[str, Any] = {
                 "name": name,
                 "unique_id": f"{uid}_{obj}",
@@ -225,6 +237,7 @@ class HaBridge:
 
     # ------------------------------------------------------------------- state
     def publish_state(self) -> None:
+        self.start()
         if not (self.client and self.connected):
             return
         s = self.dev.snapshot()
@@ -232,7 +245,7 @@ class HaBridge:
         # Attribute kompakt halten (kein 371-Property-Dump im Recorder)
         attrs = {k: v for k, v in s.items() if k not in ("props",)}
         attrs["props"] = {k: v for k, v in s["props"].items() if v is not None}
-        c.publish(f"{self.base}/vacuum/state", s["ha_state"], retain=True)
+        c.publish(f"{self.base}/vacuum/state", json.dumps({"state": s["ha_state"]}), retain=True)
         c.publish(f"{self.base}/vacuum/attributes", json.dumps(attrs, ensure_ascii=False), retain=True)
         values = {
             "battery": s.get("battery"),

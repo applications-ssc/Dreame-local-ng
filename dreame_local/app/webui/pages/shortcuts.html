@@ -1,0 +1,14 @@
+<main id="main" class="wrap">
+  <h1>Raumlisten (Kurzbefehle des Roboters)</h1>
+  <p class="hint">Benannte Raumlisten mit Saugstufe, Wischfeuchtigkeit, Wiederholungen und Modus je Raum. Sie liegen auf dem Roboter und erscheinen in Home Assistant über die Tasshack-Integration als Buttons und im Attribut <code>shortcuts</code>. Start in HA: Service <code>dreame_vacuum.vacuum_start_shortcut</code> mit der ID.</p>
+  <div id="scStatus" class="sc-note" aria-live="polite"></div>
+  <div id="scList"></div>
+  <p><button type="button" class="btn primary" id="scNew">Neue Raumliste</button> <button type="button" class="btn" id="scReload">Vom Roboter neu laden</button></p>
+  <section class="box sc-edit" id="scEdit" hidden aria-labelledby="scEditTitle">
+    <h2 id="scEditTitle">Raumliste bearbeiten</h2>
+    <label>Name (höchstens 20 Zeichen)<input id="scName" maxlength="20" autocomplete="off"></label>
+    <table class="sc-table"><thead><tr><th>Auswahl</th><th>Raum (zum Umreihen ziehen)</th><th>Saugstufe</th><th>Wischfeuchtigkeit</th><th>Wdh.</th><th>Modus</th></tr></thead><tbody id="scRows"></tbody></table>
+    <p class="sc-note" id="scEditNote"></p>
+    <div class="sc-actions"><button type="button" class="btn primary" id="scSave">Speichern</button><button type="button" class="btn" id="scCancel">Abbrechen</button></div>
+  </section>
+</main>

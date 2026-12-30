@@ -6,14 +6,13 @@ die Home-Assistant-MQTT-Bruecke und die Web-UI.
 from __future__ import annotations
 
 import asyncio
-import base64
 import json
 import logging
 import os
+import signal
 import ssl
 import sys
 import time
-import zlib
 from pathlib import Path
 
 import aiohttp
@@ -21,16 +20,16 @@ from aiohttp import web
 
 from api import DreameApi
 import events
-import mapactions
 from broker import MqttBroker
 import obstacles
 from device import DEFAULT_ARCHIVE_KEEP, Device, archive_upload, load_identity
 from ha import HaBridge
+from mapblob import MapFrame
 from web import Web
 
 HERE = Path(__file__).resolve().parent
 OPTIONS = Path(os.environ.get("OPTIONS_FILE", "/data/options.json"))
-VERSION = "0.11.2"
+VERSION = "0.12.0"
 
 
 def load_options() -> dict:
@@ -212,7 +211,37 @@ async def upload_server(
                     port,
                 )
 
-    asyncio.create_task(_selftest(), name="upload-selftest")
+    await _selftest()
+
+
+async def _supervise(tasks: list[asyncio.Task], log: logging.Logger) -> int:
+    """Wartet auf SIGTERM/SIGINT (Exitcode 0) oder den ersten Ausfall eines Dienstes (1).
+
+    Ohne eigenen Handler ignoriert Python als Prozess 1 im Container SIGTERM.
+    """
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            loop.add_signal_handler(sig, stop.set)
+        except NotImplementedError:  # Windows
+            pass
+    stopping = asyncio.create_task(stop.wait(), name="stop")
+    pending = {stopping, *tasks}
+    while not stopping.done():
+        done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+        failed = False
+        for task in done - {stopping}:
+            exc = task.exception()
+            if exc:
+                log.critical("Dienst '%s' ausgefallen, beende: %s", task.get_name(), exc,
+                             exc_info=None if isinstance(exc, OSError) else exc)
+                failed = True
+        if failed:
+            stopping.cancel()
+            return 1
+    log.info("Signal empfangen, beende")
+    return 0
 
 
 async def amain() -> int:
@@ -270,35 +299,17 @@ async def amain() -> int:
     # verwirft sie dann. Beim Weiterleiten an die Integration wird nur die
     # Map-ID auf die gespeicherte Karte umgeschrieben, Frame-ID und Position
     # bleiben die des Live-Frames.
+    # Je Frame neu bestimmen (nur ein stat, solange sich nichts aendert): DID/UID
+    # stehen oft erst nach CONNECT fest, und die aktive Karte kann wechseln.
     def _saved_map_id() -> int:
-        root = device.upload_root()
-        try:
-            frame = (root / "9.frame").read_text().strip()
-            text = frame.replace("_", "/").replace("-", "+")
-            raw = zlib.decompress(base64.b64decode(text + "=" * (-len(text) % 4)))
-            return int.from_bytes(raw[0:2], "little")
-        except Exception:
-            pass
-        try:
-            info = json.loads((root / "9").read_text())
-            for entry in info.get("mapstr") or []:
-                blob = entry.get("map") or ""
-                text = blob.replace("_", "/").replace("-", "+")
-                raw = zlib.decompress(base64.b64decode(text + "=" * (-len(text) % 4)))
-                return int.from_bytes(raw[0:2], "little")
-        except Exception:
-            pass
-        return 0
-
-    # Erst bei Bedarf ermitteln: DID/UID stehen oft erst nach CONNECT bzw.
-    # dev_start fest. Gefundene ID merken, sonst beim naechsten Frame erneut.
-    saved_map_id = _saved_map_id()
+        active = device.maps.active()
+        return active.map_id if active else 0
 
     # Wird nach dem Anlegen der API gesetzt (liefert die gespeicherte Karte
     # im Format der Integration, mit Raeumen).
     saved_blob_fn: list = []
 
-    def _restored_i_frame(raw: bytearray) -> str:
+    def _restored_i_frame(live: MapFrame) -> str:
         """Roboter-I-Frame durch die aufbereitete gespeicherte Karte ersetzen.
 
         Ein unveraenderter Live-I-Frame hat weder ris=2 noch fsm=1; die
@@ -311,26 +322,22 @@ async def amain() -> int:
         blob = saved_blob_fn[0]()
         if not blob:
             return ""
-        text = blob.replace("_", "/").replace("-", "+")
-        out = bytearray(zlib.decompress(base64.b64decode(text + "=" * (-len(text) % 4))))
-        out[2:11] = raw[2:11]
-        ow = int.from_bytes(out[19:21], "little")
-        oh = int.from_bytes(out[21:23], "little")
-        try:
-            lw = int.from_bytes(raw[19:21], "little")
-            lh = int.from_bytes(raw[21:23], "little")
-            ts = json.loads(bytes(raw[27 + lw * lh:]).decode("utf8")).get("timestamp_ms")
-            if ts:
-                info = json.loads(bytes(out[27 + ow * oh:]).decode("utf8"))
-                info["timestamp_ms"] = ts
-                out = out[:27 + ow * oh] + json.dumps(info, separators=(",", ":")).encode("utf8")
-        except Exception:
-            pass
-        return base64.b64encode(zlib.compress(bytes(out), 9)).decode("ascii")
+        # Position und Frame-ID stammen schon aus props["6.1"]; hier zaehlt der Frame, der
+        # gerade weitergeleitet wird.
+        out = MapFrame.parse(blob)
+        if out is None:
+            return ""
+        out.follow(live)
+        out.raw[4] = live.raw[4]
+        stamp, info = (live.info or {}).get("timestamp_ms"), out.info
+        if stamp and info is not None:
+            info["timestamp_ms"] = stamp
+            out.info = info
+        return out.encode()
 
     frame_note = {"sig": None, "t": 0.0}
 
-    def _note_frame(live_id: int, ftype: str, w: int, h: int, action: str) -> None:
+    def _note_frame(live: MapFrame, saved_map_id: int, action: str) -> None:
         """Diagnose: Karten-ID/Typ/Groesse der Live-Frames und was damit geschah.
 
         Nur bei Aenderung oder hoechstens alle 30 s, damit der Ereignispuffer
@@ -338,91 +345,53 @@ async def amain() -> int:
         Karte als die gespeicherte (saved_map_id) meldet.
         """
         now = time.monotonic()
-        sig = (live_id, ftype, w, h, saved_map_id, action)
+        sig = (live.map_id, live.kind, live.width, live.height, saved_map_id, action)
         if sig == frame_note["sig"] and now - frame_note["t"] < 30:
             return
         frame_note["sig"], frame_note["t"] = sig, now
-        events.add("map_frame", live_map_id=live_id, frame=ftype, w=w, h=h,
+        events.add("map_frame", live_map_id=live.map_id, frame=live.kind, w=live.width, h=live.height,
                    saved_map_id=saved_map_id, action=action)
 
-    unsaved_cache: list = [None, False]  # [(mtime_ns, size), Karte ungespeichert?]
-
-    def _current_unsaved() -> bool:
-        """True, wenn ``curr_id`` in Slot 9 keinen Eintrag in der Kartenliste hat (neue, ungespeicherte Etage).
-
-        Dann gehoeren Live-Frames zu einer anderen Karte als der gespeicherten; Frame-ID umschreiben
-        oder durch die gespeicherte Karte ersetzen wuerde die neue Etage mit der alten ueberdecken.
-        """
-        try:
-            path = device.upload_root() / "9"
-            st = path.stat()
-            sig = (st.st_mtime_ns, st.st_size)
-            if unsaved_cache[0] != sig:
-                unsaved_cache[0] = sig
-                unsaved_cache[1] = not mapactions.current_is_saved(path.read_text(errors="replace"))
-        except OSError:
-            return False
-        return unsaved_cache[1]
-
     def map_transform(topic: str, payload: bytes) -> bytes:
-        nonlocal saved_map_id
         if "/status/" not in topic:
             return payload
-        if _current_unsaved():
-            return payload
-        if not saved_map_id:
-            saved_map_id = _saved_map_id()
-        if not saved_map_id:
+        if not device.maps.current_is_saved():
+            # Neue, ungespeicherte Etage: Live-Frames gehoeren zu einer anderen Karte als der
+            # gespeicherten. Umschreiben oder Ersetzen wuerde sie mit der alten ueberdecken.
             return payload
         try:
             msg = json.loads(payload)
             data = msg.get("data") or {}
             if data.get("method") != "properties_changed":
                 return payload
+            saved_map_id = _saved_map_id()
+            if not saved_map_id:
+                return payload
             changed = False
             for param in data.get("params") or []:
                 if param.get("siid") != 6 or param.get("piid") != 1:
                     continue
-                value = param.get("value")
-                if not isinstance(value, str) or not value:
-                    continue
-                text = value.replace("_", "/").replace("-", "+")
-                raw = bytearray(zlib.decompress(base64.b64decode(text + "=" * (-len(text) % 4))))
-                if len(raw) < 27:
+                live = MapFrame.parse(param.get("value"))
+                if live is None:
                     continue
                 # Pfadsegment (tr) aus dem Live-Frame sammeln. Der I-Frame
-                # (Map 24) enthaelt keinen Pfad; ohne diese Sammlung wuerde
-                # die Action-Antwort die gefahrene Spur immer wieder leeren.
-                lw = int.from_bytes(raw[19:21], "little")
-                lh = int.from_bytes(raw[21:23], "little")
-                try:
-                    linfo = json.loads(bytes(raw[27 + lw * lh:]).decode("utf8"))
-                    tr = linfo.get("tr")
-                    if isinstance(tr, str) and tr and not device.map_path.endswith(tr):
-                        device.map_path += tr
-                        if len(device.map_path) > 30000:
-                            device.map_path = device.map_path[-30000:]
-                        try:
-                            (data_dir / "map_path.txt").write_text(device.map_path)
-                        except OSError:
-                            pass
-                except Exception:
-                    pass
-                live_id = int.from_bytes(raw[0:2], "little")
-                if raw[4] == ord("I"):
+                # (gespeicherte Karte) enthaelt keinen Pfad; ohne diese Sammlung
+                # wuerde die Action-Antwort die gefahrene Spur immer wieder leeren.
+                device.add_map_path((live.info or {}).get("tr"))
+                if live.kind == "I":
                     try:
-                        restored = _restored_i_frame(raw)
+                        restored = _restored_i_frame(live)
                     except Exception:
                         restored = ""
-                    _note_frame(live_id, "I", lw, lh, "restored" if restored else "id_rewritten")
+                    _note_frame(live, saved_map_id, "restored" if restored else "id_rewritten")
                     if restored:
                         param["value"] = restored
                         changed = True
                         continue
                 else:
-                    _note_frame(live_id, chr(raw[4]) if 32 <= raw[4] < 127 else str(raw[4]), lw, lh, "id_rewritten")
-                raw[0:2] = saved_map_id.to_bytes(2, "little")
-                param["value"] = base64.b64encode(zlib.compress(bytes(raw), 9)).decode("ascii")
+                    _note_frame(live, saved_map_id, "id_rewritten")
+                live.map_id = saved_map_id
+                param["value"] = live.encode()
                 changed = True
             return json.dumps(msg, separators=(",", ":")).encode() if changed else payload
         except Exception:
@@ -530,13 +499,14 @@ async def amain() -> int:
         did == "unknown",
     )
     try:
-        await asyncio.gather(*tasks, return_exceptions=True)
-    except asyncio.CancelledError:  # pragma: no cover
-        pass
+        return await _supervise(tasks, log)
     finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         if ha:
             ha.stop()
-    return 0
+        log.info("Beendet")
 
 
 if __name__ == "__main__":

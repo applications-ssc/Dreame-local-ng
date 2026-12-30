@@ -1,0 +1,7 @@
+target-version = "py312"
+line-length = 160
+
+[lint]
+# Fehlerquellen statt Stil: undefinierte/ungenutzte Namen, haeufige Bugs, vergessene
+# asyncio-Aufgaben. E4/E7/E501 bleiben aus, der Bestand ist bewusst kompakt geschrieben.
+select = ["E9", "F", "B", "PLE", "RUF006"]

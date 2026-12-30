@@ -1,8 +1,7 @@
 """Kartenansicht gedreht (mapstr.angle): gemeinsames Drehen von Bild und Overlay, aufrechte Beschriftungen."""
-from pathlib import Path
 import unittest
 
-SRC = (Path(__file__).resolve().parents[1] / "dreame_local" / "app" / "web.py").read_text()
+from ui_source import SRC
 
 
 class MapRotationViewTests(unittest.TestCase):

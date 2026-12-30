@@ -137,7 +137,7 @@ class Broker:
 
     async def publish(self, topic: str, payload: bytes) -> None:
         n = 0
-        for cid, cl in list(self.clients.items()):
+        for _cid, cl in list(self.clients.items()):
             if any(topic_matches(f, topic) for f in cl.filters):
                 cl.w.write(pkt(3, 0, enc_str(topic) + payload))
                 await cl.w.drain()

@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import base64
 import json
-import zlib
 from typing import Any, Iterable
 
+import mapblob
 import roomattrs
 
 SIID = 6
@@ -211,7 +211,7 @@ def build_map_payload(action: str, **args: Any) -> dict:
     if action == "merge":
         ids = _room_ids(args.get("ids") or [])
         if len(ids) != 2:
-            raise ValueError("genau zwei Raeume auswaehlen")
+            raise ValueError("genau zwei Räume auswählen")
         return {"msr": ids, "mapid": _map_id(args.get("map_id"))}
     if action == "split":
         line = [int(round(float(v))) for v in (args.get("line") or [])]
@@ -219,6 +219,22 @@ def build_map_payload(action: str, **args: Any) -> dict:
             raise ValueError("Teilungslinie fehlt")
         rid = _room_ids([args.get("id")])[0]
         return {"dsrid": line + [rid], "mapid": _map_id(args.get("map_id"))}
+    if action == "rename":
+        # nsr mit Typ und Index 0 wie bisher; der Name geht als Base64.
+        name = str(args.get("name") or "").strip()
+        if not name:
+            raise ValueError("leerer Raumname")
+        rid = _room_ids([args.get("id")])[0]
+        return {"nsr": {str(rid): {"name": base64.b64encode(name.encode("utf-8")).decode("ascii"), "type": 0, "index": 0}},
+                "mapid": _map_id(args.get("map_id"))}
+    if action == "zones":
+        def boxes(key: str) -> list[list[int]]:
+            return [[int(round(float(v))) for v in box[:4]] for box in (args.get(key) or [])]
+        vw = {"line": boxes("walls"), "rect": boxes("zones"), "mop": boxes("no_mops")}
+        extras = args.get("extras")
+        if isinstance(extras, dict):
+            vw.update({k: extras[k] for k in ("nocpt", "addcpt") if isinstance(extras.get(k), list)})
+        return {"vw": vw}
     raise ValueError(f"unbekannte Karten-Aktion: {action}")
 
 
@@ -292,6 +308,37 @@ def build_cleanset(frame_cleanset: Any, changes: dict[Any, dict]) -> dict:
     return {"customeClean": list(rows.values())}
 
 
+def cleanset_values(frame_cleanset: Any) -> dict[int, dict[str, int | None]]:
+    """Je Raum die aenderbaren Werte des Frames, mit denselben Namen wie ``changes`` in :func:`build_cleanset`."""
+    out = {}
+    for rid, v in roomattrs.parse_cleanset(frame_cleanset).items():
+        if len(v) < 5:
+            continue
+        mop = v[5] if len(v) > 5 and isinstance(v[5], (int, float)) else None
+        out[rid] = {"suction": v[0], "wetness": roomattrs.effective_wetness(v), "times": v[2], "mode": v[4],
+                    "route": int(mop) & 15 if mop is not None else None}
+    return out
+
+
+def apply_cleanset(frame_cleanset: Any, changes: dict[Any, dict]) -> dict[str, list]:
+    """Frame-``cleanset`` so, wie es nach den (schon geprueften) ``changes`` aussehen muss; Eingabe bleibt unveraendert."""
+    out = {str(rid): list(v) for rid, v in roomattrs.parse_cleanset(frame_cleanset).items()}
+    for key, ch in changes.items():
+        v = out.get(str(key))
+        if v is None or len(v) < 5:
+            continue
+        for name, at in (("suction", 0), ("wetness", 1), ("times", 2), ("mode", 4)):
+            if ch.get(name) is not None:
+                v[at] = int(ch[name])
+        if len(v) > 5 and isinstance(v[5], (int, float)):
+            # Wischeinstellung wie in build_cleanset
+            if ch.get("wetness") is not None and v[5] > 0:
+                v[5] = int(v[5]) & 0x0F
+            if ch.get("route") is not None:
+                v[5] = (int(v[5]) & 0x0F0) | int(ch["route"])
+    return out
+
+
 def order_ids(info: dict | None) -> list[int]:
     """Raum-IDs aus ``cleanareaorder`` der Kartenliste (``[{"<id>": Position}, ...]``), nach Position sortiert."""
     items: list[tuple[int, int]] = []
@@ -353,42 +400,14 @@ def rejection_message(result: Any) -> str | None:
     return f"Der Roboter hat die Änderung abgelehnt (Ergebnis {code}). Es folgt keine neue Karte."
 
 
-def _frame_map_id(blob: Any) -> int | None:
-    """Karten-ID (erste zwei Bytes, little endian) eines Karten-Frames (Base64, zlib)."""
-    if not isinstance(blob, str) or not blob:
-        return None
-    text = blob.split(",", 1)[0].strip().replace("_", "/").replace("-", "+")
-    text += "=" * (-len(text) % 4)
-    try:
-        raw = zlib.decompress(base64.b64decode(text))
-    except Exception:
-        return None
-    return int.from_bytes(raw[0:2], "little") if len(raw) >= 2 else None
-
-
 def saved_maps(slot9_text: str) -> tuple[list[int], int | None]:
     """Gespeicherte Karten aus der Kartenliste (Slot 9): (IDs, curr_id).
 
     ``mapstr`` enthaelt je Karte ein ``map``-Frame, dessen erste zwei Bytes die
-    Karten-ID sind. Namen und Drehung stehen hier nicht (Fundort nicht belegt).
+    Karten-ID sind.
     """
-    try:
-        data = json.loads(slot9_text)
-    except (TypeError, ValueError):
-        return [], None
-    if not isinstance(data, dict):
-        return [], None
-    ids: list[int] = []
-    for entry in data.get("mapstr") or []:
-        mid = _frame_map_id(entry.get("map")) if isinstance(entry, dict) else None
-        if mid and mid not in ids:
-            ids.append(mid)
-    curr = data.get("curr_id")
-    try:
-        curr = int(curr) if curr else None
-    except (TypeError, ValueError):
-        curr = None
-    return ids, curr
+    entries, curr = mapblob.map_list(slot9_text)
+    return list(dict.fromkeys(e["id"] for e in entries if e["id"])), curr
 
 
 def current_is_saved(slot9_text: str) -> bool:
@@ -399,10 +418,7 @@ def current_is_saved(slot9_text: str) -> bool:
     Ohne lesbare Liste oder ohne ``curr_id`` gilt die Karte als gespeichert, damit sich
     das bisherige Verhalten nicht aendert.
     """
-    ids, curr = saved_maps(slot9_text)
-    if not ids or not curr:
-        return True
-    return curr in ids
+    return mapblob.current_is_listed(*mapblob.map_list(slot9_text))
 
 
 def saved_map_infos(slot9_text: str) -> list[dict]:
@@ -412,18 +428,15 @@ def saved_map_infos(slot9_text: str) -> list[dict]:
     (``angle`` als Text). Das ``id`` des Eintrags ist nicht die Karten-ID; die kommt
     weiter aus dem Frame. Unbekannte Winkel ergeben ``angle`` = None.
     """
-    try:
-        data = json.loads(slot9_text)
-    except (TypeError, ValueError):
-        return []
-    if not isinstance(data, dict):
-        return []
+    return map_infos(mapblob.map_list(slot9_text)[0])
+
+
+def map_infos(entries: list[dict]) -> list[dict]:
+    """Wie :func:`saved_map_infos`, aus den Eintraegen von ``mapblob.map_list``."""
     out: list[dict] = []
     seen: set[int] = set()
-    for entry in data.get("mapstr") or []:
-        if not isinstance(entry, dict):
-            continue
-        mid = _frame_map_id(entry.get("map"))
+    for entry in entries:
+        mid = entry["id"]
         if not mid or mid in seen:
             continue
         seen.add(mid)

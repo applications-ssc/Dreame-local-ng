@@ -22,7 +22,6 @@ import json
 import socket
 import ssl
 import struct
-import sys
 import time
 from pathlib import Path
 

@@ -13,7 +13,8 @@ und dem MOVA-Plugin. **Am Roboter ist nur geprüft, was unten als „geprüft“
 * **Raumwerte** (Wiederholungen 1 bis 3, Modus, Saugkraft 0 bis 3, Feuchtigkeit 1 bis 32, jeweils als Zahl):
   Änderung sendet `{"customeClean":[[Raum,Saug,Feuchte,Wdh,Modus,Wischeinst.],…]}` über `siid 6 / aiid 2 / piid 4`
   (Tasshack `set_cleanset` → `update_map_data_async`). Es gehen immer alle Räume mit; Grundlage sind die
-  Werte aus dem letzten Frame-`cleanset`. Ohne diese Werte wird nichts gesendet (kein Raten).
+  Werte aus dem letzten Frame-`cleanset`. Bestätigte Änderungen, die dieser Frame noch nicht enthält, rechnet
+  die App ein (`/data/cleanset_edits.json`), damit eine zweite Änderung die erste nicht zurücksetzt. Ohne diese Werte wird nichts gesendet (kein Raten).
   * Saugkraft 0 Leise, 1 Standard, 2 Max, 3 Turbo (Tasshack prüft 0 bis 3).
   * Feuchtigkeit 1 bis 32 (Tasshack `wetness_level`); Tasshack-Stufen 5 (fast trocken), 16 (feucht), 27 (nass).
   * Modus je Raum: 0 Saugen, 1 Wischen, 2 Wischen und Saugen (`roomattrs.MODE`, nicht die globale Tabelle).

@@ -18,3 +18,7 @@ data.md
 # macOS
 .DS_Store
 docs/APK-ANALYSE-MOVA-HOME.md
+
+# Linter
+node_modules/
+.ruff_cache/

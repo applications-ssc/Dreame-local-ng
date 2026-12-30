@@ -1,5 +1,4 @@
 """Klartextnamen fuer Fehler/Warnungen (Abgleich Dreame-UI <-> MOVA-App anhand der Codes)."""
-import json
 from pathlib import Path
 import sys
 import unittest

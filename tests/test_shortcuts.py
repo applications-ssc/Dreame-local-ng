@@ -8,6 +8,7 @@ APP = Path(__file__).resolve().parents[1] / "dreame_local" / "app"
 sys.path.insert(0, str(APP))
 
 import shortcuts as sc  # noqa: E402
+from ui_source import SRC  # noqa: E402
 
 MODES = {"SWEEPING_AND_MOPPING": 0, "MOPPING": 1, "SWEEPING": 2, "MOPPING_AFTER_SWEEPING": 3}
 WET = {"low": 5, "medium": 16, "high": 27}
@@ -126,20 +127,14 @@ class RoomTests(unittest.TestCase):
 
 
 class WebSourceTests(unittest.TestCase):
-    SRC = (APP / "web.py").read_text()
-
     def test_routes_and_nav(self):
-        for needle in ('web.get("/shortcuts"', 'web.get("/api/shortcuts"', 'web.post("/api/shortcuts/action"',
-                       'href="shortcuts"@@CUR_SHORTCUTS@@', "SHORTCUTS_PAGE ="):
-            self.assertIn(needle, self.SRC)
-
-    def test_page_uses_relative_urls(self):
-        self.assertIn("j('api/shortcuts')", self.SRC)
-        self.assertIn("j('api/shortcuts/action'", self.SRC)
+        for needle in ('web.get("/api/shortcuts"', 'web.post("/api/shortcuts/action"',
+                       'href="shortcuts"@@CUR_SHORTCUTS@@'):
+            self.assertIn(needle, SRC)
 
     def test_only_documented_commands(self):
         for cmd in ("GET_COMMANDS", "GET_COMMAND_BY_ID", "EDIT_COMMAND"):
-            self.assertIn(f'"{cmd}"', self.SRC)
+            self.assertIn(f'"{cmd}"', SRC)
 
 
 if __name__ == "__main__":

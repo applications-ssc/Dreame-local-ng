@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import binascii
 import math
+import re
 import struct
 import zlib
 
@@ -349,68 +350,103 @@ def robot_marker(robot: dict | None, origin, grid: int, height: int) -> dict | N
     return {"x": robot["x"], "y": robot["y"], "a": robot["a"], "px": px, "py": py}
 
 
-def path_fit(raw_path: str, pixels: bytes, width: int, height: int, origin, grid: int) -> list:
+_PATH_TOKEN = re.compile(r"([MWSLl])(-?\d+),(-?\d+)")
+PATH_LIMIT = 30000  # Zeichen
+PATH_KEEP = 24000  # nach dem Kuerzen; der Abstand vermeidet Kuerzen bei jedem Frame
+
+
+def trim_path(path: str, limit: int = PATH_LIMIT, keep: int = PATH_KEEP) -> str:
+    """Lange Fahrspur vorn kuerzen, ohne den Rest zu verschieben.
+
+    ``L`` ist relativ zum vorigen Punkt. Deshalb beginnt der Rest an einer Tokengrenze und
+    bekommt den letzten entfallenen Punkt als absoluten Startpunkt vorangestellt, mit dem
+    dort geltenden Typ (S saugen, W saugen und wischen, M wischen; Tasshack ``PathType``).
+    """
+    if len(path) <= limit:
+        return path
+    x = y = 0
+    kind = "S"
+    for token in _PATH_TOKEN.finditer(path):
+        op = token[1]
+        if token.start() >= len(path) - keep:
+            rest = path[token.start():]
+            return rest if op in "MWS" else f"{kind}{x},{y}{rest}"
+        tx, ty = int(token[2]), int(token[3])
+        x, y = (x + tx, y + ty) if op == "L" else (tx, ty)
+        if op in "MWS":
+            kind = op
+    return ""
+
+
+def path_coords(raw_path: str) -> list[tuple[int, int]]:
+    """Alle Punkte der Fahrspur absolut in Kartenkoordinaten (mm)."""
+    pts: list[tuple[int, int]] = []
+    x = y = 0
+    for op, tx, ty in _PATH_TOKEN.findall(raw_path or ""):
+        x, y = (x + int(tx), y + int(ty)) if op == "L" else (int(tx), int(ty))
+        pts.append((x, y))
+    return pts
+
+
+_WALKABLE = bytes(1 if 0 < v < 64 or 100 < v < 200 or v in (249, 250, 251, 254) else 0 for v in range(256))
+
+
+def path_fit(raw_path: str, pixels: bytes, width: int, height: int, origin, grid: int) -> list[dict]:
     """Diagnose: wie viele Spurpunkte landen je Ausrichtung auf begehbaren Pixeln der Karte?
 
-    Pixel im Format der gespeicherten Karte (Raum 1..63 oder 101..199, 249 Boden). Gepruft werden alle
-    8 Kombinationen aus x/y-Tausch der Spur und Spiegelung von Spalte/Zeile. Nur zum Auswerten, ohne
-    Einfluss auf die Anzeige. Ergebnis nach Trefferquote absteigend sortiert.
+    ``pixels`` im Format der gespeicherten Karte (Raum 1..63 oder 101..199, 249 Boden), Zeile 0 unten
+    wie im Frame. Geprueft werden alle 8 Kombinationen aus x/y-Tausch der Spur und Spiegelung
+    gegenueber der angezeigten Karte (``flip_x`` links/rechts, ``flip_y`` oben/unten). Nur zum
+    Auswerten, ohne Einfluss auf die Anzeige. Ergebnis nach Trefferquote absteigend.
     """
-    import re
-    grid = grid or 50
-    cur = (0, 0)
-    pts: list = []
-    for mt in re.finditer(r"([MWSLl])(-?\d+),(-?\d+)", raw_path or ""):
-        x, y = int(mt.group(2)), int(mt.group(3))
-        cur = (cur[0] + x, cur[1] + y) if mt.group(1) == "L" else (x, y)
-        pts.append(cur)
+    pts = path_coords(raw_path)
     if not pts or width <= 0 or height <= 0:
         return []
-    walkable = bytearray(256)
-    for v in range(1, 64):
-        walkable[v] = 1
-    for v in range(101, 200):
-        walkable[v] = 1
-    for v in (249, 250, 251, 254):
-        walkable[v] = 1
+    grid = grid or 50
     out = []
     for swap in (False, True):
+        cells = [(((y if swap else x) - origin[0]) // grid, ((x if swap else y) - origin[1]) // grid) for x, y in pts]
         for flip_x in (False, True):
             for flip_y in (False, True):
                 inside = hits = 0
-                for x, y in pts:
-                    px, py = _pt(y, x, origin, grid, height) if swap else _pt(x, y, origin, grid, height)
-                    c, r = int(px), int(py)
-                    if flip_x:
-                        c = width - 1 - c
-                    if flip_y:
-                        r = height - 1 - r
-                    if 0 <= c < width and 0 <= r < height:
+                for col, row in cells:
+                    col = width - 1 - col if flip_x else col
+                    row = height - 1 - row if flip_y else row
+                    if 0 <= col < width and 0 <= row < height:
                         inside += 1
-                        hits += walkable[pixels[r * width + c]]
+                        hits += _WALKABLE[pixels[row * width + col]]
                 out.append({"swap_xy": swap, "flip_x": flip_x, "flip_y": flip_y, "points": len(pts),
-                            "inside": inside, "on_floor": hits,
-                            "floor_ratio": round(hits / len(pts), 3)})
-    out.sort(key=lambda e: e["floor_ratio"], reverse=True)
-    return out
+                            "inside": inside, "on_floor": hits, "floor_ratio": round(hits / len(pts), 3)})
+    return sorted(out, key=lambda e: e["floor_ratio"], reverse=True)
 
 
-def path_points(raw_path: str, origin, grid: int, height: int, limit: int = 4000, swap_xy: bool = False,
-                width: int = 0, flip_x: bool = False) -> list:
+def path_shift(points: list, pixels: bytes, width: int, height: int, reach: int = 24, sample: int = 600) -> list[dict]:
+    """Diagnose: welche Verschiebung der gezeichneten Spur trifft die meisten begehbaren Pixel?
+
+    ``points`` aus ``path_points``, ``dx``/``dy`` in Bildpixeln (rechts/unten positiv). Liefert die
+    besten fuenf, bei gleicher Quote die kleinste Verschiebung zuerst, danach den Wert ohne Verschiebung.
+    """
+    if not points or width <= 0 or height <= 0:
+        return []
+    cells = [(math.floor(x), math.floor(height - 1 - y)) for x, y in points[::-(-len(points) // sample)]]
+    out = []
+    for dy in range(-reach, reach + 1):
+        for dx in range(-reach, reach + 1):
+            hits = sum(_WALKABLE[pixels[(r - dy) * width + c + dx]] for c, r in cells
+                       if 0 <= c + dx < width and 0 <= r - dy < height)
+            out.append({"dx": dx, "dy": dy, "floor_ratio": round(hits / len(cells), 3)})
+    out.sort(key=lambda e: (-e["floor_ratio"], abs(e["dx"]) + abs(e["dy"])))
+    return out[:5] + [e for e in out if not e["dx"] and not e["dy"]]
+
+
+def path_points(raw_path: str, origin, grid: int, height: int, limit: int = 4000, rotated: bool = False) -> list:
     """Pfadtext des Roboters (M/W/S absolut, L relativ) -> Bildpixel-Punkte (y von oben).
 
-    ``swap_xy``: x und y des Pfads vertauschen. Bei Live-Frames einer laufenden Kartierung liegen
-    Position und Ursprung im Kartenkopf gegenueber den ``tr``-Koordinaten vertauscht vor.
-    ``flip_x`` (mit ``width``): Spalte spiegeln (``width - 1 - x``). Gemessen mit ``api/pathfit`` an einer
-    Live-Karte: Tausch plus Spiegelung der Spalte trifft 92 % begehbare Pixel, nur der Tausch 68 %.
+    ``rotated``: Live-Frames einer laufenden Kartierung liegen gegenueber den ``tr``-Koordinaten um 90 Grad
+    um den Nullpunkt gedreht, Spur (x, y) gehoert zu Karte (-y, x). Gemessen an einer Live-Karte: x/y
+    getauscht und links/rechts gespiegelt trifft am besten (``api/pathfit``, 92 %). Dass die Drehung um
+    den Nullpunkt geht und nicht um die Bildmitte, ist aus dem dort sichtbaren Versatz abgeleitet.
     """
-    import re
     grid = grid or 50
-    pts: list = []
-    cur = (0, 0)
-    for mt in re.finditer(r"([MWSLl])(-?\d+),(-?\d+)", raw_path or ""):
-        x, y = int(mt.group(2)), int(mt.group(3))
-        cur = (cur[0] + x, cur[1] + y) if mt.group(1) == "L" else (x, y)
-        px, py = _pt(cur[1], cur[0], origin, grid, height) if swap_xy else _pt(cur[0], cur[1], origin, grid, height)
-        pts.append([width - 1 - px if flip_x and width else px, py])
-    return pts[-limit:]
+    points = path_coords(raw_path)[-limit:]
+    return [list(_pt(-y, x, origin, grid, height) if rotated else _pt(x, y, origin, grid, height)) for x, y in points]

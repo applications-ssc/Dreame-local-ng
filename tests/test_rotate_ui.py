@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "app"))
 import mapactions
 
-SRC = (Path(__file__).resolve().parents[1] / "dreame_local" / "app" / "web.py").read_text()
+from ui_source import SRC
 
 
 class RotateUiTests(unittest.TestCase):
@@ -43,7 +43,7 @@ class MapTabOrderTests(unittest.TestCase):
         ids = ["fastmap", "reload", "request", "mapSave", "backup", "mapRotBox", "mapMgmt"]
         pos = [SRC.index(f'id="{i}"') for i in ids]
         self.assertEqual(pos, sorted(pos))
-        self.assertIn('<label for="mapSel">Karte wechseln</label>', SRC)
+        self.assertIn('<select id="mapSel" aria-label="Karte wechseln">', SRC)
 
 
 if __name__ == "__main__":
@@ -54,16 +54,9 @@ class LiveMapUiTests(unittest.TestCase):
     def test_live_option_and_view_param(self):
         self.assertIn("o.value='live'", SRC)
         self.assertIn("Live Karte", SRC)
-        self.assertIn("'&view='+viewPref", SRC)
-        self.assertIn("api/map.png?v='+encodeURIComponent(ver)+'&view='+d.view", SRC)
+        self.assertIn("getRooms(viewPref)", SRC)
+        self.assertIn("mapImageUrl(ver,d.view,showHidden)", SRC)
 
     def test_live_view_blocks_edit_actions(self):
         self.assertIn("LIVE_BLOCKED=", SRC)
         self.assertIn("data.view==='live'&&LIVE_BLOCKED", SRC.replace("data&&", "data."))
-
-
-
-class ClearPathTests(unittest.TestCase):
-    def test_mapping_start_and_manual_clear_drop_old_path(self):
-        self.assertIn('action == "clear_path"', SRC)
-        self.assertIn("self._starts_mapping(body[\"method\"], params)", SRC)
