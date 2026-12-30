@@ -306,7 +306,15 @@ Mehr Hintergrund, Messungen und die Reverse-Engineering-Notizen:
 └── tools/                   # Forschungs-Skripte (Capture, eMudhra, MQTT-Observer)
 ```
 
-## 12. Entwicklung ohne HA
+## 12. Versionsnummer
+
+Jeder Merge auf `main` erhöht die Patch-Nummer automatisch (`.github/workflows/version.yml`). Für größere Änderungen erhöht der Pull Request die Version selbst, dann bleibt es bei dieser Nummer:
+
+```bash
+python tools/bump_version.py minor   # oder major
+```
+
+## 13. Entwicklung ohne HA
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate

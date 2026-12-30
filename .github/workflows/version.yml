@@ -1,0 +1,48 @@
+name: Version
+
+# Jeder Merge auf main erhoeht die Patch-Nummer, ausser der Pull Request hat die Version selbst erhoeht.
+# Pushes mit dem GITHUB_TOKEN loesen keine Workflows aus, der Lauf startet sich also nicht selbst.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: version
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    name: Versionsnummer erhöhen
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Erhöhen und nach main schreiben
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            version=$(python3 tools/bump_version.py --since "$BEFORE")
+            if git diff --quiet; then
+              echo "Version $version wurde bereits im Pull Request erhöht."
+              exit 0
+            fi
+            git commit -qam "Version $version"
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            # main hat sich inzwischen bewegt: auf dem neuen Stand noch einmal
+            git fetch -q origin main
+            git reset -q --hard origin/main
+          done
+          exit 1
