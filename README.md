@@ -84,7 +84,7 @@ Beides gleichzeitig geht, erzeugt aber doppelte Entitäten. Empfehlung:
    ```yaml
    device_did: ""                        # leer = automatisch beim Verbinden
    device_uid: ""                        # leer = automatisch (dev_start)
-   device_model: "dreame.vacuum.r2469a"
+   device_model: ""                      # leer = automatisch (dev_start)
    region: "eu"
    device_name: "Dreame"
    mqtt_host: ""                         # leer = keine Discovery-Duplikate (Modus B)
@@ -299,6 +299,7 @@ Mehr Hintergrund, Messungen und die Reverse-Engineering-Notizen:
 │   ├── requirements.txt
 │   └── app/                 # Broker, Protokoll, HA-Bridge, Web-UI, Mapping
 ├── docs/FINDINGS.md         # Reverse-Engineering-Notizen
+├── docs/WEB-UI.md           # Aufbau der Web-UI
 └── tools/                   # Forschungs-Skripte (Capture, eMudhra, MQTT-Observer)
 ```
 
@@ -313,6 +314,15 @@ python dreame_local/app/main.py
 ```
 
 Ohne `MQTT_HOST` startet nur Broker + Web-UI (Port 8099), ohne Discovery.
+
+**Tests und Linter** laufen bei jedem Pull Request über GitHub Actions (`.github/workflows/ci.yml`). Lokal:
+
+```bash
+pip install -r dreame_local/requirements.txt -r requirements-dev.txt
+python -m unittest discover -s tests
+ruff check .
+npm --prefix tools/lint ci && npm --prefix tools/lint run lint
+```
 
 ---
 
@@ -362,7 +372,7 @@ host. Do **not** expose any of these ports to the internet.
 ```yaml
 device_did: ""                        # empty = auto-detect on connect
 device_uid: ""                        # empty = auto-detect (dev_start)
-device_model: "dreame.vacuum.r2469a"
+device_model: ""                      # empty = auto-detect (dev_start)
 region: "eu"
 device_name: "Dreame"
 mqtt_host: ""                         # empty = no discovery duplicates (Mode B)

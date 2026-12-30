@@ -3,6 +3,9 @@
 Unterstuetzt CONNECT, SUBSCRIBE, PUBLISH (QoS 0/1/2), PING, DISCONNECT
 und routet Nachrichten anhand der Topic-Filter. Authentifizierung wird
 bewusst nicht geprueft (der Roboter ist der einzige Client).
+
+Jeder Client hat eine eigene Sendewarteschlange. Ein Client, der nicht mehr
+liest, wird getrennt und haelt weder den Roboter noch andere Clients auf.
 """
 from __future__ import annotations
 
@@ -10,15 +13,24 @@ import asyncio
 import logging
 import ssl
 import struct
+from collections import deque
 from dataclasses import dataclass, field
+from typing import Awaitable, Callable
 
 import events
-from typing import Awaitable, Callable
 
 log = logging.getLogger("broker")
 
 PublishCb = Callable[[str, bytes], Awaitable[None]]
 EventCb = Callable[[str, str | None], Awaitable[None]]
+
+CONNECT_TIMEOUT = 30.0  # s bis zum CONNECT nach dem Verbindungsaufbau
+WRITE_TIMEOUT = 10.0  # s, die ein Client die Annahme von Daten hoechstens blockieren darf
+MAX_QUEUE = 4 * 1024 * 1024  # Bytes je Client (Live-Karten haben etwa 12-33 KB)
+
+
+class ProtocolError(Exception):
+    """Client haelt sich nicht an MQTT; die Verbindung wird beendet."""
 
 
 def _enc_str(s: str) -> bytes:
@@ -52,18 +64,70 @@ def topic_matches(flt: str, topic: str) -> bool:
     return len(ft) == len(tt)
 
 
-@dataclass
+@dataclass(eq=False)  # Vergleich nach Identitaet: Sessions liegen in einem set
 class Session:
     client_id: str = ""
     username: str = ""
     filters: list[str] = field(default_factory=list)
     writer: asyncio.StreamWriter | None = None
     peer: str = ""
+    keepalive: int = 0
+    connected: bool = False
+    task: asyncio.Task | None = None
     _pid: int = 0
+    _queue: deque[bytes] = field(default_factory=deque)
+    _queued: int = 0
+    _wake: asyncio.Event = field(default_factory=asyncio.Event)
+    _dropped: bool = False
 
     def next_pid(self) -> int:
         self._pid = (self._pid % 65534) + 1
         return self._pid
+
+    def send(self, packet: bytes) -> bool:
+        """Paket einreihen, ohne zu warten. False, wenn der Client nicht (mehr) erreichbar ist."""
+        if self._dropped or self.writer is None or self.writer.is_closing():
+            return False
+        if self._queued + len(packet) > MAX_QUEUE:
+            self.drop(f"Sendewarteschlange über {MAX_QUEUE // 1024} KB")
+            return False
+        self._queue.append(packet)
+        self._queued += len(packet)
+        self._wake.set()
+        return True
+
+    async def run_sender(self) -> None:
+        assert self.writer
+        try:
+            while True:
+                await self._wake.wait()
+                self._wake.clear()
+                while self._queue:
+                    packet = self._queue.popleft()
+                    self._queued -= len(packet)
+                    self.writer.write(packet)
+                    async with asyncio.timeout(WRITE_TIMEOUT):
+                        await self.writer.drain()
+        except TimeoutError:
+            self.drop(f"nimmt seit {WRITE_TIMEOUT:.0f} s keine Daten an")
+        except OSError as exc:  # Verbindung weg (auch ConnectionError, SSLError)
+            log.debug("Senden an %s beendet: %s", self.client_id, exc)
+            self.abort()
+
+    def abort(self) -> None:
+        """Sofort trennen; die Leseschleife endet dadurch ebenfalls."""
+        self._dropped = True
+        self._queue.clear()
+        self._queued = 0
+        if self.writer is not None:
+            self.writer.transport.abort()
+
+    def drop(self, reason: str) -> None:
+        if self._dropped:
+            return
+        log.warning("Trenne %s (%s): %s", self.client_id or "Client", self.peer, reason)
+        events.add("mqtt_drop", client_id=self.client_id, peer=self.peer, reason=reason)
+        self.abort()
 
 
 class MqttBroker:
@@ -85,6 +149,7 @@ class MqttBroker:
         self.device_ip = device_ip.strip()
         self.transform = transform
         self.sessions: dict[str, Session] = {}
+        self._open: set[Session] = set()  # alle Verbindungen, auch vor CONNECT
         self.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.ctx.load_cert_chain(cert, key)
         try:
@@ -98,18 +163,47 @@ class MqttBroker:
     async def start(self) -> None:
         server = await asyncio.start_server(self._handle, "0.0.0.0", self.port, ssl=self.ctx)
         log.info("MQTT-Broker lauscht auf :%d (TLS)", self.port)
-        async with server:
-            await server.serve_forever()
+        try:
+            # Nicht serve_forever(): das wartet beim Beenden ab Python 3.12, bis
+            # alle Clients von selbst gehen.
+            await asyncio.Event().wait()
+        finally:
+            server.close()
+            await self._close_clients()
+
+    async def _close_clients(self, timeout: float = 1.0) -> None:
+        tasks = [s.task for s in self._open if s.task is not None]
+        for sess in list(self._open):
+            if sess.writer is not None:
+                sess.writer.close()
+        if tasks:
+            _, late = await asyncio.wait(tasks, timeout=timeout)
+            if late:
+                for sess in list(self._open):
+                    sess.abort()
+                await asyncio.wait(late, timeout=timeout)
 
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         peer_info = writer.get_extra_info("peername")
         peer = str(peer_info)
         peer_host = str(peer_info[0]) if isinstance(peer_info, tuple) and peer_info else ""
-        sess = Session(writer=writer, peer=peer)
+        sess = Session(writer=writer, peer=peer, task=asyncio.current_task())
+        self._open.add(sess)
+        sender = asyncio.create_task(sess.run_sender(), name=f"mqtt-send {peer}")
         log.info("Client verbunden: %s", peer)
         try:
             while True:
-                typ, flags, body = await self._read(reader)
+                # MQTT 3.1.1, 3.1.2.10: nach 1,5 x Keepalive ohne Paket gilt der
+                # Client als weg (0 = Keepalive aus).
+                limit = (sess.keepalive * 1.5 or None) if sess.connected else CONNECT_TIMEOUT
+                try:
+                    async with asyncio.timeout(limit):
+                        typ, flags, body = await self._read(reader)
+                except TimeoutError:
+                    sess.drop(f"kein Lebenszeichen (Keepalive {sess.keepalive} s)" if sess.connected else "kein CONNECT")
+                    break
+                if sess.connected == (typ == 1):
+                    raise ProtocolError("zweites CONNECT" if typ == 1 else f"Pakettyp {typ} vor CONNECT")
                 if typ == 1:
                     self._connect(sess, body)
                     # Nur der echte Roboter darf sich als device_<did> melden.
@@ -152,8 +246,8 @@ class MqttBroker:
                         if old.writer is not None:
                             old.writer.close()
                     self.sessions[sess.client_id] = sess
-                    writer.write(_packet(2, 0, b"\x00\x00"))
-                    await writer.drain()
+                    sess.connected = True
+                    sess.send(_packet(2, 0, b"\x00\x00"))
                     log.info("CONNECT %s user=%s von %s", sess.client_id, sess.username, peer)
                     events.add("mqtt_connect", client_id=sess.client_id, peer=peer)
                     if self.on_connect:
@@ -170,8 +264,7 @@ class MqttBroker:
                         granted.append(1)
                         log.info("SUBSCRIBE %s von %s", flt, sess.client_id)
                         events.add("subscribe", client_id=sess.client_id, topic=flt)
-                    writer.write(_packet(9, 0, pid + bytes(granted)))
-                    await writer.drain()
+                    sess.send(_packet(9, 0, pid + bytes(granted)))
                 elif typ == 3:
                     ln = int.from_bytes(body[0:2], "big")
                     topic = body[2 : 2 + ln].decode(errors="replace")
@@ -180,12 +273,16 @@ class MqttBroker:
                     pid = body[off : off + 2] if qos else b""
                     payload = body[off + (2 if qos else 0) :]
                     if qos == 1:
-                        writer.write(_packet(4, 0, pid))
-                        await writer.drain()
+                        sess.send(_packet(4, 0, pid))
                     elif qos == 2:
-                        writer.write(_packet(5, 0, pid))
-                        await writer.drain()
-                    await self.on_publish(topic, payload)
+                        sess.send(_packet(5, 0, pid))
+                    try:
+                        await self.on_publish(topic, payload)
+                    except Exception as exc:
+                        # Eine unerwartete Nachricht darf den Roboter nicht trennen.
+                        log.warning("Nachricht auf %s nicht verarbeitet: %s: %s", topic, type(exc).__name__, exc)
+                        log.debug("Details", exc_info=True)
+                        events.add("message_error", topic=topic, error=f"{type(exc).__name__}: {exc}", size=len(payload))
                     # Nachricht an die uebrigen Abonnenten weiterleiten.
                     # Ohne das erreichen Status-/Karten-Updates des Roboters
                     # nie die Tasshack-Integration (die lauscht auf /status/).
@@ -197,21 +294,31 @@ class MqttBroker:
                             forwarded = payload
                     await self.publish(topic, forwarded, qos=1, exclude=sess)
                 elif typ == 6:  # PUBREL
-                    writer.write(_packet(7, 0, body[:2]))
-                    await writer.drain()
+                    sess.send(_packet(7, 0, body[:2]))
                 elif typ == 12:  # PINGREQ
-                    writer.write(_packet(13, 0, b""))
-                    await writer.drain()
+                    sess.send(_packet(13, 0, b""))
                 elif typ == 10:  # UNSUBSCRIBE
-                    writer.write(_packet(11, 0, body[0:2]))
-                    await writer.drain()
+                    p = 2
+                    while p < len(body):
+                        ln = int.from_bytes(body[p : p + 2], "big")
+                        flt = body[p + 2 : p + 2 + ln].decode(errors="replace")
+                        p += 2 + ln
+                        if flt in sess.filters:
+                            sess.filters.remove(flt)
+                        log.info("UNSUBSCRIBE %s von %s", flt, sess.client_id)
+                        events.add("unsubscribe", client_id=sess.client_id, topic=flt)
+                    sess.send(_packet(11, 0, body[0:2]))
                 elif typ == 14:  # DISCONNECT
                     break
         except (asyncio.IncompleteReadError, ConnectionError):
             pass
+        except ProtocolError as exc:
+            log.warning("Trenne %s (%s): %s", sess.client_id or "Client", peer, exc)
         except Exception:  # pragma: no cover
             log.exception("Broker-Fehler bei %s", peer)
         finally:
+            sender.cancel()
+            self._open.discard(sess)
             # Nur die *aktuelle* Session darf den Online-Status loeschen.
             # Bei einem schnellen Reconnect ist die alte Session noch nicht
             # beendet; ihr Disconnect darf die neue nicht als offline markieren.
@@ -235,6 +342,8 @@ class MqttBroker:
             mult *= 128
             if not d[0] & 0x80:
                 break
+            if mult > 128**3:
+                raise ProtocolError("ungültige Paketlänge")
         body = await reader.readexactly(rl) if rl else b""
         return typ, flags, body
 
@@ -243,6 +352,7 @@ class MqttBroker:
         ln = int.from_bytes(body[0:2], "big")
         p = 2 + ln
         flags = body[p + 1]
+        sess.keepalive = int.from_bytes(body[p + 2 : p + 4], "big")
         p += 4
         ln = int.from_bytes(body[p : p + 2], "big")
         sess.client_id = body[p + 2 : p + 2 + ln].decode(errors="replace")
@@ -268,23 +378,15 @@ class MqttBroker:
     async def publish(
         self, topic: str, payload: bytes | str, qos: int = 1, exclude: Session | None = None
     ) -> int:
+        """An alle passenden Abonnenten einreihen (wartet nicht); liefert deren Anzahl."""
         if isinstance(payload, str):
             payload = payload.encode()
         sent = 0
         for sess in list(self.sessions.values()):
             if sess is exclude:
                 continue
-            if not sess.writer or not any(topic_matches(f, topic) for f in sess.filters):
+            if not any(topic_matches(f, topic) for f in sess.filters):
                 continue
-            try:
-                if qos:
-                    sess.writer.write(
-                        _packet(3, (qos << 1) & 0x06, _enc_str(topic) + struct.pack("!H", sess.next_pid()) + payload)
-                    )
-                else:
-                    sess.writer.write(_packet(3, 0, _enc_str(topic) + payload))
-                await sess.writer.drain()
-                sent += 1
-            except (ConnectionError, ssl.SSLError):
-                pass
+            pid = struct.pack("!H", sess.next_pid()) if qos else b""
+            sent += sess.send(_packet(3, (qos << 1) & 0x06, _enc_str(topic) + pid + payload))
         return sent

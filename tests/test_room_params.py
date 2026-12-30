@@ -1,10 +1,9 @@
 """Raumliste: Modus, Saugstufe und Feuchtigkeit je Raum; Name und Version (Textpruefung am Quelltext)."""
-import re
 import unittest
 from pathlib import Path
 
 APP = Path(__file__).resolve().parent.parent / "dreame_local"
-SRC = (APP / "app" / "web.py").read_text(encoding="utf-8")
+from ui_source import SRC
 
 
 class RoomParamTests(unittest.TestCase):
@@ -18,8 +17,6 @@ class RoomParamTests(unittest.TestCase):
 
     def test_clean_sends_per_room_params(self):
         self.assertIn("post({action:'clean',ids,times,params}", SRC)
-        self.assertIn('per_room = body.get("params")', SRC)
-        self.assertIn('want.get("wetness")', SRC)
 
     def test_wording(self):
         self.assertNotIn("Umbenennen steht bei jedem Raum", SRC)
@@ -38,8 +35,8 @@ class RoomParamTests(unittest.TestCase):
         self.assertIn('<div class="brand">Dreame Local NG', SRC)
         main = (APP / "app" / "main.py").read_text(encoding="utf-8")
         cfg = (APP / "config.yaml").read_text(encoding="utf-8")
-        self.assertIn('VERSION = "0.11.2"', main)
-        self.assertIn('version: "0.11.2"', cfg)
+        self.assertIn('VERSION = "0.12.0"', main)
+        self.assertIn('version: "0.12.0"', cfg)
         self.assertTrue(cfg.startswith("name: Dreame Local NG"))
 
 

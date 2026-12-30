@@ -66,7 +66,7 @@ Never expose them to the internet.
 ```yaml
 device_did: ""                 # leer = automatisch
 device_uid: ""                 # leer = automatisch
-device_model: "dreame.vacuum.r2469a"
+device_model: ""               # leer = automatisch
 region: "eu"
 device_name: "Dreame"
 mac: ""                        # optional (für die Integration)
@@ -87,6 +87,8 @@ log_level: "info"
 ```
 
 **Kartenarchiv:** Der Roboter überschreibt Slot 9 (Kartenliste) bei jedem Upload. Zusätzlich legt die Cloud jede geänderte Datei unter `/data/map_archive/<did>/<slot>/<UTC-Zeitstempel>_<nn>.bin` ab (je Slot die letzten `map_archive_keep` Stände, identische Uploads werden nicht doppelt gespeichert; Umgebungsvariable `MAP_ARCHIVE_KEEP`).
+
+**API-Protokoll:** `/data/api.log` enthält die API-Aufrufe des laufenden Tages, Passwörter und Token sind maskiert. Um 00:00 wird die Datei in `api_YYYY-MM-DD.log` (abgelaufener Tag) umbenannt. Aufbewahrt werden höchstens 30 solche Dateien, älter als 30 Tage wird gelöscht. Es gilt die Zeitzone des Containers: Das Add-on erhält sie von Home Assistant, in Docker/Podman mit `-e TZ=Europe/Vienna` setzen, sonst gilt UTC.
 
 ## Entitäten
 

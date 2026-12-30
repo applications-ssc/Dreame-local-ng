@@ -1,23 +1,12 @@
-"""Tests der Zeichen-Logik des Karteneditors (JS aus web.py, per Node ausgefuehrt)."""
-import json
-import re
-import shutil
-import subprocess
+"""Tests der Zeichen-Logik des Karteneditors (static/js/lib/zonedraw.js, per Node ausgefuehrt)."""
 import unittest
-from pathlib import Path
 
-WEB = Path(__file__).resolve().parent.parent / "dreame_local" / "app" / "web.py"
+from ui_source import read, run_module
 
-
-def _zd_js() -> str:
-    src = WEB.read_text(encoding="utf-8")
-    m = re.search(r"/\*ZD-BEGIN\*/.*?/\*ZD-END\*/", src, re.S)
-    assert m, "ZD-Block fehlt in web.py"
-    return m.group(0)
 
 
 HARNESS = r"""
-%s
+import {zdCreate,zdDefaultEnd,zdHandles,zdMoveHandle} from "./lib/zonedraw.js";
 function mk(){
   const list=[];let edit=null;
   const env={minLen:2,
@@ -83,17 +72,13 @@ out.handles=zdHandles([1,2,5,8],true).map(h=>h.id+':'+h.x+','+h.y);
 out.hw=zdHandles([1,2,5,8],false).length;
 out.mv=[zdMoveHandle([1,2,5,8],'c3',9,9),zdMoveHandle([1,2,5,8],'c4',9,9),zdMoveHandle([1,2,5,8],'p1',0,0)];
 out.defEdge=[zdDefaultEnd('nogo',[190,190],20,200,200),zdDefaultEnd('wall',[190,10],20,200,200)];
-console.log(JSON.stringify(out));
 """
 
 
-@unittest.skipUnless(shutil.which("node"), "Node fehlt")
 class ZoneDrawTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        r = subprocess.run(["node", "-e", HARNESS % _zd_js()], capture_output=True, text=True, timeout=30)
-        assert r.returncode == 0, r.stderr
-        cls.o = json.loads(r.stdout)
+        cls.o = run_module(HARNESS)
 
     def test_drag_creates_rect(self):
         o = self.o["drag"]
@@ -144,6 +129,15 @@ class ZoneDrawTest(unittest.TestCase):
         self.assertEqual(self.o["hw"], 2)
         self.assertEqual(self.o["mv"], [[9, 2, 5, 9], [1, 9, 9, 8], [0, 0, 5, 8]])
         self.assertEqual(self.o["defEdge"], [[170, 170], [170, 10]])
+
+
+class ZoneCleanDialogTests(unittest.TestCase):
+    def test_dialog_uses_existing_helpers(self):
+        # settings() gibt es seit 0.11.0 nicht mehr; der Aufruf brach den Klick ab
+        src = read("static/js/rooms.js")
+        self.assertNotIn("settings()", src)
+        handler = src.split("$('zoneClean').onclick", 1)[1].split("\n};", 1)[0]
+        self.assertIn("lbl('suction',robotState.suction)", handler)
 
 
 if __name__ == "__main__":

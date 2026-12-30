@@ -8,11 +8,7 @@ import unittest
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "app"))
-try:
-    import aiohttp  # noqa: F401
-    from web import Web
-except ImportError:  # aiohttp fehlt in manchen Umgebungen
-    Web = None
+from mapmodel import MapModel
 
 
 def encode(info, map_id=15):
@@ -29,15 +25,11 @@ class Dev:
     props: dict = {}
 
 
-@unittest.skipIf(Web is None, "aiohttp nicht installiert")
 class ObstacleSourceTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.w = object.__new__(Web)
-        self.w.data_dir = Path(self.tmp.name)
-        self.w.dev = Dev()
-        self.w._live_text = None
+        self.w = MapModel(Dev(), Path(self.tmp.name))
 
     def archive(self, slot, name, info, map_id=15):
         d = self.w.data_dir / "map_archive" / "d1" / slot
@@ -46,37 +38,37 @@ class ObstacleSourceTests(unittest.TestCase):
 
     def test_map_wins(self):
         info = {"ai_obstacle": [[1, 2, 130, 0.9]]}
-        self.assertIs(self.w._marker_info(info, 15), info)
-        self.assertEqual(self.w._obstacle_source, "map")
+        out, source = self.w.marker_info(info, 15)
+        self.assertIs(out, info)
+        self.assertEqual(source, "map")
 
     def test_archive_fallback_skips_empty_and_other_map(self):
         self.archive("0", "20260101T000000Z_00.bin", {"ai_obstacle": [[1, 2, 130, 0.9]]})
         self.archive("0", "20260102T000000Z_00.bin", {"ai_obstacle": []})
         self.archive("1", "20260103T000000Z_00.bin", {"ai_obstacle": [[9, 9, 131, 0.5]]}, map_id=3)
-        out = self.w._marker_info({}, 15)
+        out, source = self.w.marker_info({}, 15)
         self.assertEqual(out["ai_obstacle"], [[1, 2, 130, 0.9]])
-        self.assertTrue(self.w._obstacle_source.startswith("archive_0/"))
+        self.assertTrue(source.startswith("archive_0/"))
 
     def test_other_slot_in_upload_folder(self):
         from device import upload_root
         root = upload_root(self.w.data_dir, self.w.dev.uid, self.w.dev.did)
         root.mkdir(parents=True, exist_ok=True)
         (root / "3").write_text(encode({"ai_obstacle": [[5, 6, 133, 0.9]]}))
-        out = self.w._marker_info({}, 15)
+        out, source = self.w.marker_info({}, 15)
         self.assertEqual(out["ai_obstacle"], [[5, 6, 133, 0.9]])
-        self.assertEqual(self.w._obstacle_source, "frame_3")
+        self.assertEqual(source, "frame_3")
 
     def test_saved_list_used_when_frames_empty(self):
         import obstacles
         obstacles.save(self.w.data_dir, 15, [[7, 8, 130, 0.9]])
-        out = self.w._marker_info({}, 15)
+        out, source = self.w.marker_info({}, 15)
         self.assertEqual(out["ai_obstacle"], [[7, 8, 130, 0.9]])
-        self.assertTrue(self.w._obstacle_source.startswith("saved@"))
+        self.assertTrue(source.startswith("saved@"))
 
     def test_nothing_found(self):
         self.archive("0", "20260102T000000Z_00.bin", {"ai_obstacle": []})
-        self.assertEqual(self.w._marker_info({}, 15), {})
-        self.assertIsNone(self.w._obstacle_source)
+        self.assertEqual(self.w.marker_info({}, 15), ({}, None))
 
 
 if __name__ == "__main__":

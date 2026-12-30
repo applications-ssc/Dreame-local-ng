@@ -40,9 +40,9 @@ class PayloadTests(unittest.TestCase):
     def test_sources_use_payload(self):
         dev = (APP / "device.py").read_text(encoding="utf-8")
         self.assertIn('events.add("command", method=method, id=rid, params=events.payload(params))', dev)
-        self.assertIn('events.add("command_result", id=rid, result=events.payload(res))', dev)
+        self.assertIn('events.add("command_result", id=rid, result=events.payload(result))', dev)
         api = (APP / "api.py").read_text(encoding="utf-8")
-        self.assertIn("body=events.payload(body)", api)
+        self.assertIn("masked = events.payload(body)", api)
         self.assertIn("query=events.payload(request.query_string)", api)
 
 

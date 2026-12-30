@@ -6,7 +6,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "app"))
 import mapactions
 
-SRC = (Path(__file__).resolve().parents[1] / "dreame_local" / "app" / "web.py").read_text(encoding="utf-8")
+from ui_source import SRC
 # Reihenfolge aus dem HA-Trace des Nutzers (Raum-ID: Position)
 INFO = {"cleanareaorder": [{str(i): n} for n, i in enumerate(
     [18, 14, 24, 19, 20, 13, 23, 11, 10, 9, 7, 1, 3, 2, 8, 25, 12], 1)]}
@@ -36,7 +36,7 @@ class OrderPayloadTests(unittest.TestCase):
 class UiTests(unittest.TestCase):
     def test_drag_and_buttons(self):
         for s in ("function startOrderDrag(ev,li,id)", "function moveRoom(id,dir)", "action:'set_order'",
-                  'elif action == "set_order"', "can-order", "gr.onpointerdown=e=>startOrderDrag(e,li,r.id)"):
+                  "can-order", "gr.onpointerdown=e=>startOrderDrag(e,li,r.id)"):
             self.assertIn(s, SRC)
 
     def test_only_with_order_sort(self):

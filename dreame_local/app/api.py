@@ -6,12 +6,11 @@ unveraendert weiter – inklusive Karten/Kartenkarten.
 """
 from __future__ import annotations
 
-import base64
+import asyncio
 import json
 import logging
 import os
 import time
-import zlib
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -19,7 +18,9 @@ from urllib.parse import quote
 from aiohttp import web
 
 import events
+from apilog import ApiLog
 from device import Device, resolve_upload_alias, strip_tenant_prefix
+from mapblob import MapFrame
 from mapview import to_frame_map
 
 log = logging.getLogger("api")
@@ -49,7 +50,7 @@ def _is_targeted_clean(method: Any, params: Any) -> bool:
 
 @web.middleware
 async def api_log_middleware(request: web.Request, handler):
-    """Schreibt jeden API-Aufruf nach /data/api.log (Diagnose)."""
+    """Schreibt jeden API-Aufruf nach /data/api.log (Diagnose, siehe apilog)."""
     body = ""
     try:
         body = await request.text()
@@ -57,23 +58,19 @@ async def api_log_middleware(request: web.Request, handler):
         pass
     response = await handler(request)
     try:
+        masked = events.payload(body)  # ohne Passwort/Token, auch in der Datei
         events.add("api", method=request.method, path=request.path, query=events.payload(request.query_string),
-                   body=events.payload(body), status=response.status)
-        logfile = request.app["logfile"]
-        with open(logfile, "a") as f:
-            f.write(
-                json.dumps(
-                    {
-                        "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                        "method": request.method,
-                        "path": request.path,
-                        "body": body[:800],
-                        "status": response.status,
-                    },
-                    ensure_ascii=False,
-                )
-                + "\n"
-            )
+                   body=masked, status=response.status)
+        text = masked if isinstance(masked, str) else json.dumps(masked, ensure_ascii=False) if masked else ""
+        request.app["api_log"].write(
+            {
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                "method": request.method,
+                "path": request.path,
+                "body": text[:800],
+                "status": response.status,
+            }
+        )
     except Exception:
         pass
     return response
@@ -98,7 +95,7 @@ class DreameApi:
         self.public_host = public_host
         self.mac = mac
         self.app = web.Application(client_max_size=64 * 1024 * 1024, middlewares=[api_log_middleware])
-        self.app["logfile"] = str(data_dir / "api.log")
+        self.log = self.app["api_log"] = ApiLog(data_dir)
         self.app.add_routes(
             [
                 web.get("/files/{name:.*}", self.file),
@@ -129,6 +126,7 @@ class DreameApi:
     async def start(self) -> None:
         import ssl
 
+        self._log_task = asyncio.create_task(self.log.run(), name="api-log")
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.load_cert_chain(self.cert, self.key)
         runner = web.AppRunner(self.app)
@@ -256,34 +254,20 @@ class DreameApi:
         werden dessen Positions-Updates verworfen.
         """
         try:
-            text = blob.replace("_", "/").replace("-", "+")
-            raw = bytearray(zlib.decompress(base64.b64decode(text + "=" * (-len(text) % 4))))
-            width = int.from_bytes(raw[19:21], "little")
-            height = int.from_bytes(raw[21:23], "little")
-            image_end = 27 + width * height
-            info = json.loads(bytes(raw[image_end:]).decode("utf8"))
-
-            live_blob = self.dev.props.get("6.1")
-            if isinstance(live_blob, str) and live_blob:
-                lt = live_blob.replace("_", "/").replace("-", "+")
-                lraw = zlib.decompress(base64.b64decode(lt + "=" * (-len(lt) % 4)))
-                if len(lraw) >= 27:
-                    # Map-ID der gespeicherten Karte (24) beibehalten, aber
-                    # die Frame-ID des aktuellen Live-Frames setzen. Der
-                    # Broker schreibt die folgenden P-Frames ebenfalls auf
-                    # Map 24 um, sodass frame_id+1 jeweils passt.
-                    raw[2:4] = lraw[2:4]            # frame_id = live frame
-                    raw[5:7] = lraw[5:7]            # robot x
-                    raw[7:9] = lraw[7:9]            # robot y
-                    raw[9:11] = lraw[9:11]         # signed 16-bit robot angle
-                    lw = int.from_bytes(lraw[19:21], "little")
-                    lh = int.from_bytes(lraw[21:23], "little")
-                    try:
-                        linfo = json.loads(bytes(lraw[27 + lw * lh:]).decode("utf8"))
-                        if linfo.get("timestamp_ms"):
-                            info["timestamp_ms"] = linfo["timestamp_ms"]
-                    except Exception:
-                        pass
+            frame = MapFrame.parse(blob)
+            info = frame.info if frame else None
+            if frame is None or info is None:
+                return blob
+            live = MapFrame.parse(self.dev.props.get("6.1"))
+            if live:
+                # Map-ID der gespeicherten Karte beibehalten, aber Frame-ID und
+                # Position des aktuellen Live-Frames setzen. Der Broker schreibt
+                # die folgenden P-Frames ebenfalls auf diese Karte um, sodass
+                # frame_id+1 jeweils passt.
+                frame.follow(live)
+                stamp = (live.info or {}).get("timestamp_ms")
+                if stamp:
+                    info["timestamp_ms"] = stamp
 
             info["rpur"] = 1
             # Die Integration erlaubt Raum-/Kartenaktionen nur bei
@@ -299,13 +283,11 @@ class DreameApi:
             # werden: Raumpixel = segment_id << 2, Wand = 255, Boden = 248,
             # Unbekannt = 244.
             info["fsm"] = 1
-            if len(raw) >= image_end:
-                data = to_frame_map(bytes(raw[27:image_end]))
-                raw[27:image_end] = data
+            frame.pixels = to_frame_map(frame.pixels)
             if getattr(self.dev, "map_path", ""):
                 info["tr"] = self.dev.map_path
-            raw = bytes(raw[:image_end]) + json.dumps(info, separators=(",", ":")).encode("utf8")
-            return base64.b64encode(zlib.compress(raw, 9)).decode("ascii")
+            frame.info = info
+            return frame.encode()
         except Exception:
             return blob
 
@@ -315,27 +297,11 @@ class DreameApi:
         Der Roboter stellt im Docked-Zustand keine Live-Karte bereit. Die
         Integration braucht aber einen I-Frame, damit Kamera und Karten-Card
         verfuegbar werden. Wir nehmen deshalb die gespeicherte Karte
-        (Map-List 9 bzw. 9.frame), nicht den kleinen P-Frame, und markieren
+        (siehe ``MapStore.active``), nicht den kleinen P-Frame, und markieren
         sie als wiederhergestellte/aktuelle Karte.
         """
-        root = self.dev.upload_root()
-        frame = root / "9.frame"
-        try:
-            if frame.is_file() and frame.stat().st_size > 1000:
-                return self._as_current_map(frame.read_text().strip())
-        except OSError:
-            pass
-        list_file = root / "9"
-        try:
-            if list_file.is_file():
-                data = json.loads(list_file.read_text())
-                for entry in data.get("mapstr") or []:
-                    blob = entry.get("map")
-                    if isinstance(blob, str) and len(blob) > 1000:
-                        return self._as_current_map(blob)
-        except Exception:
-            pass
-        return ""
+        active = self.dev.maps.active()
+        return self._as_current_map(active.text) if active else ""
 
     async def props(self, request: web.Request) -> web.Response:
         body = await request.json()
@@ -495,13 +461,6 @@ class DreameApi:
         rid = data.get("id") or body.get("id")
         log.info("sendCommand %s %s", method, json.dumps(params)[:300] if params is not None else "")
         try:
-            if (
-                method == "action"
-                and isinstance(params, dict)
-                and str(params.get("siid")) == "2"
-                and str(params.get("aiid")) == "1"
-            ):
-                self.dev.clear_map_path()
             if _is_targeted_clean(method, params):
                 await self.dev.ensure_saved_map()
             result = await self.dev.send(str(method), params, timeout=15)
