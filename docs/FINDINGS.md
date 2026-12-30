@@ -468,7 +468,7 @@ Zugangsdaten stehen nicht in diesem Abschnitt.
 | 0, 1 | Karten-Frames (Typ `I`), Reinigungsprotokoll (`iscleanlog`), mit `tr`, `tl`, `cleanset` und eingebetteter gespeicherter Karte `rism` |
 | 2 bis 6 | P-Frames (Teil-Updates, Größe 0x0) |
 | 8 | JSON-Liste mit einem Eintrag |
-| 9 | Kartenliste `{curr_id, mapstr[]}`; hier genau eine Karte (`multi_map_cnt` 1, `ismultiple` 0) |
+| 9 | Kartenliste `{curr_id, mapstr[]}`; hier genau eine Karte (`multi_map_cnt` 1, `ismultiple` 0). `MAP_LIST` (siid 6 / piid 8) ist nur ein Zeiger `{object_name, md5}` auf diese Datei, `RECOVERY_MAP_LIST` (piid 9) auf Slot 8. |
 | 100 bis 102 | Kartensicherungen: bzip2-tar mit `<id>/…`, `ai/<id>/…`, `divide/<id>/*.png` (rund 8 MB entpackt) |
 
 * `RobotMultiMapEnable: 1` heißt nur, dass die Funktion aktiv ist. Mehrere Karten gibt es nur, wenn `mapstr` mehrere Einträge hat.
@@ -483,3 +483,92 @@ Zugangsdaten stehen nicht in diesem Abschnitt.
   `[Saugstufe, Wasser, Wiederholungen, Reihenfolge, Modus, mopEffect, mopTemperature]`.
   Tasshack speichert das Wasser um 1 erhöht (3 entspricht `water_volume` 2). `mopEffect` ist ein Bitfeld (gemessen 546 = `0x222`: Route 2, Wasserstufe 2, Wischeffekt 2); `mopTemperature` wird beim r9540h nicht unterstützt (gemessen 0).
 * Der Befehl zum Setzen der Werte ist hier nicht belegt (Tasshack baut die Liste `[Raum, Saugstufe, Wasser+1, Wiederholungen, Modus]`; der Sendeweg stand nicht im lesbaren Teil).
+
+## 13. Neue Karte / weitere Etage speichern (MOVA Z60 Ultra Roller, 29.12.2026)
+
+Quellen: MOVAhome-Plugin `mova.vacuum.r9540h` (`index.android.bundle`, gelesen), Tasshack
+`dreame-vacuum` v2.0.3 und v2.0.5 (gelesen, an den genannten Stellen inhaltsgleich) und ein
+Praxistest am r9540h. Was nur aus dem Code stammt, ist als „gelesen“ markiert.
+
+### Zustand der neuen Karte erkennen
+
+Nach dem Ende einer Kartierung lädt der Roboter alle Slots hoch. Der Live-Frame (Slot 0/1)
+trägt im JSON-Teil:
+
+| Feld | Bedeutung |
+|---|---|
+| `curid` | Karten-ID der aktuellen Karte (nicht die Map-ID im Frame-Kopf). Diese ID nutzen alle Kartenbefehle. |
+| `ris` | 2 = der Roboter führt die Karte als gespeicherte Karte und kennt seine Position darauf. Ungleich 2 = temporäre Karte (gelesen). |
+| `rism` | eingebettete Karte (Base64/zlib wie ein Frame) mit eigenem JSON-Teil |
+| `rism` → `suw` | **5** = neue Karte wartet auf das Speichern, Platz vorhanden. **6** = Limit erreicht, neue Karte wartet auf das Ersetzen (6 nur gelesen). Fehlt oder 0 = keine Entscheidung offen. |
+| `multi_map_cnt` | zählte im Test die wartende Karte schon mit (2 bei einer gespeicherten Karte) |
+| `completeFlag` | 1 = Lauf vollständig. Für das Speichern ohne Bedeutung (im Test 0). |
+
+`suw` steht **nicht** auf der obersten Ebene des Frames, sondern im JSON-Teil von `rism`.
+`api/mapcheck` zeigt es deshalb bisher nicht. In Slot 9 steht in diesem Zustand `curr_id` schon
+auf der neuen ID, `mapstr` enthält aber nur die alten Karten.
+
+Die HA-Meldung „Eine neue Karte wurde erstellt … maximale Anzahl speicherbarer Mehretagen-Karten
+ist erreicht“ kommt von Tasshack, nicht vom Roboter. Tasshack zeigt sie bei aktivem
+Mehretagen-Modus für `suw` 5 **und** 6 und sperrt so lange den Mehretagen-Schalter, die
+Kartendrehung und „Karte sichern“. Sie belegt kein volles Limit.
+
+### Befehle (alle siid 6 / aiid 2, JSON in piid 4; Antwort `piid 6` = 0 heißt nur „angenommen“)
+
+| Zweck | JSON | Wann | Beleg |
+|---|---|---|---|
+| Neue Karte als weitere speichern | `{"cw":5}` | `suw` 5 | **am Roboter bestätigt**; Plugin, Tasshack |
+| Neue Karte verwerfen | `{"cw":0}` | `suw` 5 oder 6 | gelesen |
+| Gespeicherte Karte durch die neue ersetzen | `{"cw":1,"mapid":<Karten-ID der zu ersetzenden Karte>}` | `suw` 6, Mehretagen-Modus an | gelesen. Die ersetzte Karte ist laut App nicht wiederherstellbar. |
+| Einzige gespeicherte Karte ersetzen | `{"cw":1}` | `suw` 6, Mehretagen-Modus aus | gelesen |
+| Temporäre Karte speichern | `{"hsm":{},"mapid":<curid>}` | nur bei `ris` ungleich 2 | gelesen. Bei `ris` 2 und `suw` 5 angenommen, aber wirkungslos (dreimal getestet). |
+| Temporäre Karte löschen | `{"cm":{},"mapid":-1}` | temporäre Karte vorhanden | gelesen |
+| Karte wechseln | `{"sm":{},"mapid":<id>}` | Roboter muss auf dieser Karte stehen | bestehend |
+
+Weitere Adressen: Mehretagen-Schalter siid 6 / piid 7 (1 = an). Kartenwechsel „manuell“ oder
+„intelligente Erkennung“ siid 4 / piid 49 (gelesen). Sicherung wiederherstellen: Property
+siid 6 / piid 10 mit `{"map_id":…,"map_url":…}`, Fortschritt in piid 11 (gelesen, nicht getestet).
+`stateAiPostDeal` liegt auf siid 27 / piid 7; Wert 2 öffnet in der App nur den Dialog zur
+Raumaufteilung und wird mit `{"confirm_sgm":1}` bestätigt (gelesen).
+
+Kartierung starten (siid 4 / aiid 1): Clean & Map mit piid 1 = 2 und piid 10 = `"3"`,
+Schnellkartierung mit piid 1 = 21. Laut App-Hinweis zum Haustyp „Mehrstöckig“ kehrt der Roboter
+auf einer Etage ohne Station nach Kartierung oder Reinigung zum Startpunkt zurück.
+
+Limit: Die Kartenliste der App rechnet mit höchstens 4 Karten, Tasshack mit 4 (Geräte mit
+WLAN-Karte) oder 3. Das Limit der Firmware selbst ist nicht belegt.
+
+### Praxistest 29.12.2026
+
+Ausgang: eine gespeicherte Karte, Mehretagen-Modus an. Clean & Map auf einer zweiten Etage ohne
+Station, Lauf wegen leeren Akkus abgebrochen (`completeFlag` 0), Roboter danach zur Station der
+ersten Etage getragen.
+
+1. Slot 0/1: `curid` = neue ID, `ris` 2, `rism`-Karten-ID = neue ID, `suw` 5. Slot 9: `curr_id` = neue ID, ein Eintrag (alte Karte).
+2. `{"hsm":{},"mapid":<neue ID>}`: `piid 6` = 0, keine Änderung.
+3. `{"cw":5}`: `piid 6` = 0. Binnen etwa einer Minute neue `md5` in `MAP_LIST` (siid 6 / piid 8) und neuer Slot 9.
+4. Slot 9 danach: zwei `mapstr`-Einträge, beide Karten vollständig (alte Karte unverändert, neue Karte mit Raumaufteilung), `curr_id` = neue ID.
+
+Belegt ist damit: `{"cw":5}` wirkt auch nach einem unvollständigen Lauf und auch dann, wenn der
+Roboter nicht mehr auf der neuen Etage steht. Die `id` der `mapstr`-Einträge ist nur ein
+Listenindex und wird neu vergeben (die neue Karte bekam 0, die alte 1).
+
+### Notizen für die Umsetzung in der Web-UI (noch nicht gebaut)
+
+Ablauf, wie ihn die App vorgibt:
+
+1. **Vorbedingungen prüfen:** Mehretagen-Modus an (siid 6 / piid 7), kein laufender Auftrag, Akku über 15 % (App und Tasshack sperren darunter). Hinweis anzeigen: Roboter auf die Zieletage in eine freie Fläche stellen, Station nicht bewegen.
+2. **Start:** Clean & Map oder Schnellkartierung. Die Cloud verwirft dabei schon die alte Fahrspur (`_starts_mapping`).
+3. **Während des Laufs:** Ansicht „Live Karte“. Die Raumnamen der gespeicherten Karte gehören nicht zur Live-Karte.
+4. **Nach dem Lauf:** `rism.suw` aus dem neuesten I-Frame in Slot 0/1 lesen.
+   * `suw` 5: Dialog „Neue Karte speichern?“ mit **Speichern** (`{"cw":5}`) und **Verwerfen** (`{"cw":0}`).
+   * `suw` 6: Dialog „Limit erreicht“ mit **Ersetzen** (Karte aus Slot 9 wählen, `{"cw":1,"mapid":<id>}`, deutliche Warnung) und **Verwerfen**.
+   * `ris` ungleich 2 ohne `suw`: temporäre Karte, **Speichern** über `hsm` mit `curid`.
+5. **Erfolg prüfen:** nach 3 s `MAP_LIST` lesen und wiederholen, bis sich die `md5` ändert (die App versucht es bis zu zehnmal). Danach Slot 9 neu einlesen; die neue Karte muss als `mapstr`-Eintrag vorhanden sein.
+6. **Danach:** Der Broker merkt sich die ID der gespeicherten Karte und muss sie neu lesen. Aktive Karte ist die neue; vor einer Reinigung auf einer anderen Etage ist `sm` nötig.
+
+Was dafür fehlt: `suw` (und `rism`-Karten-ID) in `api/mapcheck` und im Zustand der Kartenansicht;
+Nutzlasten `cw` 5/0/1 in `mapactions.py` mit Tests; Dialog und Abfrage der `md5` in `web.py`.
+Die Aktion `save_map` sendet `hsm` und passt nur zur temporären Karte. Nicht belegt und vor dem
+Bau zu klären: Verhalten bei `suw` 6, Rückfall auf die alte Karte nach `{"cw":0}`, und ob
+Tasshack die zweite Karte ohne Neuladen der Integration übernimmt.
