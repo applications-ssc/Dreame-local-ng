@@ -17,6 +17,10 @@ from fsutil import write_atomic
 from mapstore import MapStore
 from mapview import trim_path
 
+# Laengere Spur nur fuer die Anzeige (``map_path`` selbst bleibt auf PATH_LIMIT begrenzt, weil es an HA geht)
+FULL_PATH_LIMIT = 400000  # Zeichen
+FULL_PATH_KEEP = 360000
+
 log = logging.getLogger("device")
 
 MAP = json.loads((Path(__file__).parent / "mapping.json").read_text())
@@ -414,13 +418,19 @@ class Device:
         self.info: dict[str, Any] = {}
         self.map_info: str | None = None
         self.maps = MapStore(self.upload_root)
-        self.map_path = ""                       # gesammelte tr-Pfadsegmente
+        self.map_path = ""                       # gesammelte tr-Pfadsegmente (begrenzt, geht als ``tr`` an HA)
+        self.map_path_full = ""                  # laengere Spur nur fuer die Web-Anzeige
         try:
             path_file = self.data_dir / "map_path.txt"
             if path_file.is_file():
                 self.map_path = path_file.read_text().strip()
+            full_file = self.data_dir / "map_path_full.txt"
+            if full_file.is_file():
+                self.map_path_full = trim_path(full_file.read_text().strip(), FULL_PATH_LIMIT, FULL_PATH_KEEP)
         except OSError:
             pass
+        if not self.map_path_full:
+            self.map_path_full = self.map_path
         self.online = False
         # Firmware-Version aus dem letzten Lauf: Die Integration leitet daraus
         # Faehigkeiten ab (z. B. Fluffing Roller, Roller-Mop-Filter). Ohne sie
@@ -760,18 +770,30 @@ class Device:
         if not isinstance(segment, str) or not segment or self.map_path.endswith(segment):
             return
         self.map_path = trim_path(self.map_path + segment)
+        full = self.map_path_full + segment
+        trimmed = trim_path(full, FULL_PATH_LIMIT, FULL_PATH_KEEP)
+        self.map_path_full = trimmed
         try:
             write_atomic(self.data_dir / "map_path.txt", self.map_path)
+            if trimmed != full:
+                write_atomic(self.data_dir / "map_path_full.txt", trimmed)
+            elif not (self.data_dir / "map_path_full.txt").exists():
+                write_atomic(self.data_dir / "map_path_full.txt", full)
+            else:  # nur anhaengen, nicht die ganze Spur bei jedem Segment neu schreiben
+                with (self.data_dir / "map_path_full.txt").open("a") as f:
+                    f.write(segment)
         except OSError:
             pass
 
     def clear_map_path(self) -> None:
         """Gesammelte Spur verwerfen (neue Reinigung oder Kartierung, siehe ``starts_new_path``)."""
         self.map_path = ""
-        try:
-            (self.data_dir / "map_path.txt").unlink()
-        except OSError:
-            pass
+        self.map_path_full = ""
+        for name in ("map_path.txt", "map_path_full.txt"):
+            try:
+                (self.data_dir / name).unlink()
+            except OSError:
+                pass
 
     async def action(self, name: str, value: Any = None, piid: int | None = None) -> Any:
         a = ACTIONS.get(str(name).upper())

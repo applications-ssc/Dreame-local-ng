@@ -380,7 +380,7 @@ class MapModel:
         origin, grid, height = m["origin"], m["grid"] or 50, m["height"]
         live = self.dev.props.get("6.1")
         robot = robot_marker(mapblob.frame_robot(live) if isinstance(live, str) else None, origin, grid, height)
-        raw_path = getattr(self.dev, "map_path", "")
+        raw_path = getattr(self.dev, "map_path_full", "") or getattr(self.dev, "map_path", "")
         path = path_points(raw_path, origin, grid, height, rotated=bool(m.get("live"))) if isinstance(raw_path, str) else []
         return robot, path
 
@@ -400,7 +400,7 @@ class MapModel:
             return NO_MAP
         w, h = m["width"], m["height"]
         pixels = m["raw"][27:27 + w * h]
-        fit = path_fit(self.dev.map_path, pixels, w, h, m["origin"], m["grid"])
+        fit = path_fit(getattr(self.dev, "map_path_full", "") or self.dev.map_path, pixels, w, h, m["origin"], m["grid"])
         shift = path_shift(self._robot_and_path(m)[1], pixels, w, h)
         return {"ok": True, "view": view, **{k: m[k] for k in ("map_id", "width", "height", "origin", "grid")}, "shift": shift, "fit": fit}
 

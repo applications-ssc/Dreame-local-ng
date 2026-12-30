@@ -448,5 +448,12 @@ def path_points(raw_path: str, origin, grid: int, height: int, limit: int = 4000
     den Nullpunkt geht und nicht um die Bildmitte, ist aus dem dort sichtbaren Versatz abgeleitet.
     """
     grid = grid or 50
-    points = path_coords(raw_path)[-limit:]
+    points = path_coords(raw_path)
+    if len(points) > limit:
+        # gleichmaessig ausduennen statt den Anfang abzuschneiden; der letzte Punkt bleibt erhalten
+        step = -(-len(points) // limit)
+        last = points[-1]
+        points = points[::step]
+        if points[-1] != last:
+            points.append(last)
     return [list(_pt(-y, x, origin, grid, height) if rotated else _pt(x, y, origin, grid, height)) for x, y in points]

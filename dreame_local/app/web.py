@@ -143,7 +143,8 @@ class Web:
         """Prueft den zuletzt hochgeladenen Kartenblob (Format/Header)."""
         root = self.data_dir / "uploads"
         name = request.query.get("name") or str((self.dev.upload_root() / "9").relative_to(root))
-        return web.json_response(await asyncio.to_thread(mapcheck.check, root, name, self.dev.map_path))
+        return web.json_response(await asyncio.to_thread(mapcheck.check, root, name,
+                                                   getattr(self.dev, "map_path_full", "") or self.dev.map_path))
 
     async def backups_data(self, request: web.Request) -> web.Response:
         items = await asyncio.to_thread(backups.list_backups, self.data_dir, self.dev.did)
