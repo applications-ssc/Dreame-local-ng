@@ -117,6 +117,22 @@ class UploadLayoutTests(unittest.TestCase):
         asyncio.run(dev.on_message(f"/status/{DID}/{UID}/synthetic-model/eu/", payload))
         self.assertEqual(self.device(uid=UID).ver, "4.3.9_3300")
 
+    def test_configured_version_fills_gap_until_robot_reports(self):
+        dev = self.device(uid=UID)
+        self.assertTrue(dev.use_configured_version("4.3.9_4000"))
+        self.assertEqual(self.device(uid=UID).ver, "4.3.9_4000")
+        payload = json.dumps({"id": 1, "data": {"method": "dev_start", "params": {"ver": "4.3.9_4100"}}}).encode()
+        asyncio.run(dev.on_message(f"/pair/{DID}/{UID}/synthetic-model/eu/", payload))
+        again = self.device(uid=UID)
+        self.assertFalse(again.use_configured_version("4.3.9_4000"))
+        self.assertEqual(again.ver, "4.3.9_4100")
+
+    def test_configured_version_rejects_wrong_format(self):
+        dev = self.device(uid=UID)
+        for bad in ("", None, "4xxx", "4.3.9", "4.3.9_4xxx"):
+            self.assertFalse(dev.use_configured_version(bad))
+        self.assertIsNone(dev.ver)
+
     # -- presigned names -----------------------------------------------
     def presigned_names(self, dev):
         payload = json.dumps({"id": 1, "data": {"method": "_sync.gen_tmp_presigned_url",

@@ -505,6 +505,23 @@ class Device:
         except OSError as exc:
             log.warning("Geraete-Identitaet nicht speicherbar: %s", exc)
 
+    def use_configured_version(self, value: Any) -> bool:
+        """Firmware-Version aus der Konfiguration uebernehmen, solange der Roboter keine gemeldet hat.
+
+        Ein belegter Befehl, die Version beim Roboter abzufragen, ist nicht bekannt; er meldet sie
+        nur von sich aus (dev_start, _otc.info). Eine gemeldete oder gespeicherte Version hat Vorrang.
+        """
+        value = str(value or "").strip()
+        if not value or self.ver:
+            return False
+        if not re.fullmatch(r"[0-9.]+_[0-9]+", value):
+            log.warning("firmware_version %r ignoriert: erwartet wird die Form 4.3.9_1234", value)
+            return False
+        self.ver = value
+        self.save_identity()
+        log.info("Firmware-Version %s aus der Konfiguration uebernommen", value)
+        return True
+
     def _learn_identity(self, topic: str) -> None:
         """UID aus dem Topic des Roboters lernen (/query|status|recv/<did>/<uid>/<model>/<region>/).
 

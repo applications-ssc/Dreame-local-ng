@@ -60,6 +60,7 @@ def load_options() -> dict:
         "mac",
         "log_level",
         "map_archive_keep",
+        "firmware_version",
     ):
         env = os.environ.get(key.upper())
         if env:
@@ -293,6 +294,7 @@ async def amain() -> int:
 
     device = Device(did, uid, model, region, publish=None, upload_base=upload_base, data_dir=data_dir)  # type: ignore[arg-type]
     device.on_map_frame = lambda text: obstacles.remember_from_text(data_dir, text)
+    device.use_configured_version(opts.get("firmware_version"))
 
     # Map-ID der gespeicherten Karte (24) ermitteln. Die Live-P-Frames des
     # Roboters tragen eine temporaere Map-ID (z.B. 5); die Integration

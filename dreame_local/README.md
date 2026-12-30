@@ -83,8 +83,11 @@ api_port: 13267
 web_port: 8099
 upload_port: 8443
 map_archive_keep: 20           # Staende pro Kartenslot im Archiv (0 = aus)
+firmware_version: ""           # optional, z. B. 4.3.9_1234: gilt, bis der Roboter seine Version meldet
 log_level: "info"
 ```
+
+**Firmware-Version:** Der Roboter meldet seine Version nur von sich aus (beim Start über `dev_start`). Die Cloud speichert sie in `/data/device.json`. Die Tasshack-Integration schaltet Entitäten abhängig von der Build-Nummer frei (hinter dem Unterstrich) und löscht sie, wenn die Nummer zu niedrig ist. Ist noch keine Version bekannt, kann sie mit `firmware_version` (Umgebungsvariable `FIRMWARE_VERSION`) vorgegeben werden; eine vom Roboter gemeldete Version hat Vorrang.
 
 **Kartenarchiv:** Der Roboter überschreibt Slot 9 (Kartenliste) bei jedem Upload. Zusätzlich legt die Cloud jede geänderte Datei unter `/data/map_archive/<did>/<slot>/<UTC-Zeitstempel>_<nn>.bin` ab (je Slot die letzten `map_archive_keep` Stände, identische Uploads werden nicht doppelt gespeichert; Umgebungsvariable `MAP_ARCHIVE_KEEP`).
 
