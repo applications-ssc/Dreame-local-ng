@@ -49,6 +49,22 @@ Eine weitere Sprache braucht eine Datei unter `locales/` und einen Eintrag in `L
 
 Fehler liefert der Server mit einem Code (`problem.py`), den Werten dazu und einem deutschen Text. Die Oberfläche übersetzt den Code im Abschnitt `error`. Der Text des Servers erscheint nur, wenn der Code dort fehlt.
 
+## Mehrere Karten
+
+Angezeigte und aktive Karte sind zweierlei. Die **aktive Karte** ist die, auf der der Roboter arbeitet (`curr_id` in Slot 9). **Anzeigen** lässt sich jede gespeicherte Karte: Die Auswahl über der Karte sendet nichts an den Roboter, sie hängt nur `map=<Karten-ID>` an `api/rooms`, `api/robot` und `api/map.png`. Ohne `map` gilt wie bisher die Karte des Roboters. Zum **Aktivieren** (`select_map`) gibt es einen eigenen Knopf mit Rückfrage; der Roboter muss dafür auf dieser Karte stehen.
+
+Raum-IDs gelten nur innerhalb einer Karte. Deshalb schickt die Oberfläche die ID der angezeigten Karte (`map_id`) mit, und der Server prüft sie:
+
+| Aktionen | Karte |
+| --- | --- |
+| Karte umbenennen, drehen, sichern, aktivieren; Raum umbenennen, Raumtyp, Bodenart, zusammenführen, teilen | jede gespeicherte, sonst `unknown_map` |
+| Räume und Zonen reinigen, Reihenfolge, Raumwerte, ausblenden, Zonen speichern | nur die aktive, sonst `map_not_active`: Der Befehl nennt keine Karte, der Roboter wendet ihn auf seine eigene an |
+| Aktuelle Karte speichern, Karte anfordern, Schnellkartierung | die gerade geladene Karte des Roboters, unabhängig von der Anzeige |
+
+Position, Fahrspur, Hindernisse und Raumwerte erscheinen nur auf der aktiven Karte (`active` in der Antwort). Lokale Dateien (`room_names.json`, `obstacles.json`, `cleanset_edits.json`) sind nach Karten-ID getrennt. Ein lokaler Raumname überbrückt nur die Zeit, bis der Roboter die geänderte Karte hochlädt.
+
+**Annahme (gelesen, nicht am Roboter geprüft):** Der Roboter nimmt Raumänderungen mit `mapid` auch für eine nicht aktive Karte an. Dafür spricht das MOVA-Plugin: Es öffnet den Raumeditor aus der Kartenliste mit der Karten-ID des Listeneintrags, und `nrism` und `smra` sind dort nach Karten-ID geschlüsselt.
+
 ## Mehrere Roboter und Modelle
 
 `fleet.py` hält je Roboter ein `Device`, `web.py` je Roboter Karten, Räume und Raumlisten. Was sich zwischen Modellen unterscheidet (Betriebsarten, Wischfeuchte, CleanGenius), steht als `ModelProfile` in `models.py`. Unbekannte Modelle nutzen die Standardwerte. Neue Profile nur mit Beleg aus einem Mitschnitt oder Log eintragen.
