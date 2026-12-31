@@ -1,3 +1,11 @@
+# Web-UI bauen: Vite schreibt nach ../app/webui
+FROM node:24-alpine AS ui
+WORKDIR /build/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build-only
+
 FROM python:3.12-slim
 ENV LANG=C.UTF-8 \
     PYTHONUNBUFFERED=1
@@ -5,6 +13,7 @@ WORKDIR /app
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 COPY app/ /app/
+COPY --from=ui /build/app/webui /app/webui
 COPY --from=tools . /tools/
 EXPOSE 19973 13267 8443 8099
 CMD ["python", "/app/main.py"]

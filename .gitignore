@@ -22,3 +22,6 @@ docs/APK-ANALYSE-MOVA-HOME.md
 # Linter
 node_modules/
 .ruff_cache/
+
+# Gebaute Web-UI (Quellen: dreame_local/frontend)
+dreame_local/app/webui/

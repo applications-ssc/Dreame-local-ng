@@ -31,7 +31,7 @@ jobs:
       - run: python -m unittest discover -s tests
 
   lint:
-    name: Linter
+    name: Linter (Python)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -45,16 +45,31 @@ jobs:
           cache-dependency-path: |
             dreame_local/requirements.txt
             requirements-dev.txt
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: tools/lint/package-lock.json
       - run: pip install -r dreame_local/requirements.txt -r requirements-dev.txt
       - name: Ruff (Python)
         run: ruff check --output-format=github .
-      - name: ESLint (JavaScript der Web-UI)
+
+  frontend:
+    name: Web-UI
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: dreame_local/frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24" # wie in beiden Dockerfiles
+          cache: npm
+          cache-dependency-path: dreame_local/frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - name: Typen prüfen und bauen
         if: ${{ !cancelled() }}
-        run: |
-          npm --prefix tools/lint ci --no-audit --no-fund
-          npm --prefix tools/lint run lint
+        run: npm run build
+      - name: Tests
+        if: ${{ !cancelled() }}
+        run: npm test

@@ -9,6 +9,7 @@ from typing import Any
 
 from mapblob import HEADER, MapFrame
 from mapview import path_coords
+from problem import Problem, describe, failure
 
 # Werte, an denen sich Multi-Map-Zustand erkennen laesst.
 MULTI_MAP_KEYS = ("curid", "completeFlag", "ris", "fsm", "multi_map_cnt")
@@ -20,14 +21,14 @@ def check(root: Path, name: str, map_path: str = "") -> dict[str, Any]:
     if not target.is_file():
         candidates = [p for p in root.rglob("*") if p.is_file() and not p.name.startswith("__")] if root.exists() else []
         if not candidates:
-            return {"ok": False, "error": "keine Uploads vorhanden"}
+            return failure(Problem("no_uploads", "keine Uploads vorhanden"))
         target = max(candidates, key=lambda p: p.stat().st_mtime)
         name = str(target.relative_to(root))
     result: dict[str, Any] = {"ok": False, "name": name, "size": target.stat().st_size}
     try:
         _check_text(target.read_bytes().decode("utf-8", "replace").strip(), result, map_path)
     except Exception as exc:
-        result["error"] = str(exc)
+        result.update(describe(exc))
     return result
 
 
@@ -62,8 +63,7 @@ def _check_list(text: str, result: dict[str, Any]) -> None:
     data = json.loads(text)
     listed = data.get("mapstr")
     if not isinstance(listed, list) or not listed:
-        result["error"] = "JSON ohne Karten (mapstr fehlt oder ist leer)"
-        return
+        raise Problem("map_list_empty", "JSON ohne Karten (mapstr fehlt oder ist leer)")
     curr = data.get("curr_id")
     result["curr_id"] = curr
     frames, maps, errors = [], [], []
@@ -71,12 +71,9 @@ def _check_list(text: str, result: dict[str, Any]) -> None:
         frame: dict[str, Any] = {"ok": False}
         blob = entry.get("map") if isinstance(entry, dict) else None
         if isinstance(blob, str) and blob.strip():
-            try:
-                _check_frame(blob.strip(), frame)
-            except Exception as exc:
-                frame["error"] = str(exc)
+            _try_frame(blob.strip(), frame)
         else:
-            frame["error"] = "Eintrag ohne Kartendaten"
+            frame.update(describe(Problem("map_entry_empty", "Eintrag ohne Kartendaten")))
         summary = {k: frame[k] for k in ("ok", "map_id", "width", "height", "error") if k in frame}
         if isinstance(entry, dict):
             summary.update({k: entry[k] for k in ("name", "angle") if k in entry})
@@ -93,7 +90,14 @@ def _check_list(text: str, result: dict[str, Any]) -> None:
         result["current_listed"] = current is not None
     result["ok"] = not errors
     if errors:
-        result["error"] = "; ".join(errors)
+        result.update(describe(Problem("map_entries_unreadable", "; ".join(errors), count=len(errors), total=len(listed))))
+
+
+def _try_frame(text: str, frame: dict[str, Any]) -> None:
+    try:
+        _check_frame(text, frame)
+    except Exception as exc:
+        frame.update(describe(exc))
 
 
 def _check_frame(text: str, result: dict[str, Any]) -> None:
@@ -111,13 +115,12 @@ def _check_frame(text: str, result: dict[str, Any]) -> None:
     except zlib.error:
         result["zlib"] = False
         result["plain_len"] = len(raw)
-        result["error"] = ("kein zlib-Header – Blob ist vermutlich verschlüsselt "
-                           f"oder keine Karte (Magic {result['magic']})")
-        return
+        raise Problem("map_not_zlib", "kein zlib-Header – Blob ist vermutlich verschlüsselt "
+                      f"oder keine Karte (Magic {result['magic']})", magic=result["magic"]) from None
     result["plain_len"] = len(plain)
     if len(plain) < HEADER:
-        result["error"] = f"Frame zu kurz ({len(plain)} statt mindestens {HEADER} Bytes)"
-        return
+        raise Problem("map_frame_short", f"Frame zu kurz ({len(plain)} statt mindestens {HEADER} Bytes)",
+                      length=len(plain), min=HEADER)
     frame = MapFrame(plain)
     result.update(map_id=frame.map_id, frame_id=frame.frame_id, frame_type=frame.raw[4],
                   width=frame.width, height=frame.height, header=frame.geometry, image_size=frame.image_end)

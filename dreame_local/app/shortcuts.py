@@ -33,6 +33,8 @@ import base64
 import json
 from typing import Any, Iterable
 
+from problem import Problem, invalid
+
 SIID = 4
 AIID = 8
 PIID_DATA = 10
@@ -93,9 +95,9 @@ def decode_name(raw: Any) -> str:
 def clean_name(name: Any) -> str:
     text = str(name or "").strip()
     if not text:
-        raise ValueError("leerer Name")
+        raise Problem("name_empty", "leerer Name")
     if len(text) > MAX_NAME:
-        raise ValueError(f"Name zu lang (höchstens {MAX_NAME} Zeichen)")
+        raise Problem("name_too_long", f"Name zu lang (höchstens {MAX_NAME} Zeichen)", max=MAX_NAME)
     return text
 
 
@@ -204,38 +206,38 @@ def tasks_to_rooms(tasks: list[list[list[int]]]) -> dict:
     return {"rooms": rooms, "stages": len(tasks), "editable": editable and bool(rooms)}
 
 
-def _int(value: Any, what: str) -> int:
+def _int(value: Any, what: str, field: str) -> int:
     if isinstance(value, bool):
-        raise ValueError(f"ungültiger Wert für {what}")
+        raise invalid(field, f"ungültiger Wert für {what}")
     try:
         return int(value)
     except (TypeError, ValueError):
-        raise ValueError(f"ungültiger Wert für {what}") from None
+        raise invalid(field, f"ungültiger Wert für {what}") from None
 
 
 def room_item(room: dict, *, modes: Iterable[int], wetness: bool) -> list[int]:
     """Ein Raumeintrag ``[raum, saug, wasser, wdh, modus, wisch]`` aus UI-Werten."""
-    rid = _int(room.get("id"), "Raum-ID")
+    rid = _int(room.get("id"), "Raum-ID", "room")
     if rid <= 0:
-        raise ValueError("ungültige Raum-ID")
-    suction = _int(room.get("suction"), "Saugstufe")
+        raise invalid("room", "ungültige Raum-ID")
+    suction = _int(room.get("suction"), "Saugstufe", "suction")
     if suction not in SUCTION_RANGE:
-        raise ValueError("Saugstufe muss 0 bis 3 sein")
-    times = _int(room.get("times", 1), "Wiederholungen")
+        raise invalid("suction", "Saugstufe muss 0 bis 3 sein")
+    times = _int(room.get("times", 1), "Wiederholungen", "times")
     if times not in TIMES_RANGE:
-        raise ValueError("Wiederholungen müssen 1 bis 3 sein")
-    water = _int(room.get("water"), "Wasser")
+        raise invalid("times", "Wiederholungen müssen 1 bis 3 sein")
+    water = _int(room.get("water"), "Wasser", "water")
     if wetness:
         if water not in WETNESS_RANGE:
-            raise ValueError("Wasser muss 1 bis 32 sein")
+            raise invalid("water", "Wasser muss 1 bis 32 sein")
     elif water not in range(1, 5):
-        raise ValueError("Wasser außerhalb des bekannten Bereichs")
-    mode = _int(room.get("mode"), "Modus")
+        raise invalid("water", "Wasser außerhalb des bekannten Bereichs")
+    mode = _int(room.get("mode"), "Modus", "mode")
     if mode not in set(modes):
-        raise ValueError("unbekannter Reinigungsmodus")
+        raise invalid("mode", "unbekannter Reinigungsmodus")
     extra = room.get("extra")
     if isinstance(extra, list) and extra:
-        wisch = [_int(v, "Zusatzwert") for v in extra]
+        wisch = [_int(v, "Zusatzwert", "extra") for v in extra]
     else:
         wisch = [MOPPING_DEFAULT]
     return [rid, suction, water, times, mode, *wisch]
@@ -244,16 +246,16 @@ def room_item(room: dict, *, modes: Iterable[int], wetness: bool) -> list[int]:
 def build_tasks(rooms: list[dict], *, modes: Iterable[int], wetness: bool) -> list[list[list[int]]]:
     """Ein Durchgang mit den Raeumen in der gegebenen Reihenfolge (ohne Duplikate)."""
     if not isinstance(rooms, list) or not rooms:
-        raise ValueError("keine Räume ausgewählt")
+        raise Problem("no_rooms_selected", "keine Räume ausgewählt")
     if len(rooms) > MAX_ROOMS:
-        raise ValueError("zu viele Räume")
+        raise Problem("too_many_rooms", "zu viele Räume")
     modes = list(modes)
     items: list[list[int]] = []
     seen: set[int] = set()
     for room in rooms:
         item = room_item(room if isinstance(room, dict) else {}, modes=modes, wetness=wetness)
         if item[0] in seen:
-            raise ValueError(f"Raum {item[0]} doppelt")
+            raise invalid("room", f"Raum {item[0]} doppelt")
         seen.add(item[0])
         items.append(item)
     return [items]
@@ -264,13 +266,13 @@ def next_id(used: Iterable[int]) -> int:
     for sid in range(ID_FIRST, ID_LAST + 1):
         if sid not in taken:
             return sid
-    raise ValueError("keine freie Kurzbefehl-ID mehr")
+    raise Problem("no_free_shortcut", "keine freie Kurzbefehl-ID mehr")
 
 
 def check_id(value: Any) -> int:
-    sid = _int(value, "ID")
+    sid = _int(value, "ID", "id")
     if sid < ID_FIRST or sid > ID_LAST:
-        raise ValueError("ID außerhalb des Bereichs")
+        raise invalid("id", "ID außerhalb des Bereichs")
     return sid
 
 
@@ -319,7 +321,7 @@ def water_to_value(level: Any, wetness: dict[str, int] | None) -> int:
     """
     level = str(level or "").lower()
     if level not in WATER_LEVELS:
-        raise ValueError("Wasser muss low, medium oder high sein")
+        raise invalid("water", "Wasser muss low, medium oder high sein")
     if wetness:
         return int(wetness[level])
     return WATER_LEVELS.index(level) + 2
@@ -344,18 +346,18 @@ def rooms_from_ui(
     times: 1..3, mode: <Modusname klein>}``.
     """
     if not isinstance(rooms, list):
-        raise ValueError("keine Räume ausgewählt")
+        raise Problem("no_rooms_selected", "keine Räume ausgewählt")
     modes_lower = {k.lower(): v for k, v in mode_values.items()}
     converted = []
     for room in rooms:
         if not isinstance(room, dict):
-            raise ValueError("ungültiger Raum")
+            raise invalid("room", "ungültiger Raum")
         suction = str(room.get("suction") or "").lower()
         if suction not in SUCTION_LEVELS:
-            raise ValueError("unbekannte Saugstufe")
+            raise invalid("suction", "unbekannte Saugstufe")
         mode = str(room.get("mode") or "").lower()
         if mode not in modes_lower:
-            raise ValueError("unbekannter Reinigungsmodus")
+            raise invalid("mode", "unbekannter Reinigungsmodus")
         converted.append(
             {
                 "id": room.get("id"),

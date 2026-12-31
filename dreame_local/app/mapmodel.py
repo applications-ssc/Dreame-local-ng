@@ -19,9 +19,10 @@ from mapstore import MapStore
 from mapview import (floor_kinds, from_frame_map, map_markers, path_fit, path_points, path_shift, render_png, robot_marker,
                      room_bboxes)
 import obstacles
+from problem import Problem, failure
 import roomattrs
 
-NO_MAP = {"ok": False, "error": "keine Kartendaten gefunden"}
+NO_MAP = failure(Problem("no_map", "keine Kartendaten gefunden"))
 
 
 class MapModel:
@@ -329,6 +330,7 @@ class MapModel:
         hidden = set(mapactions.hidden_rooms(m.get("info")))
         rooms = []
         for rid, b in sorted(bboxes.items()):
+            name = names.get(str(rid)) or (attrs.get(rid) or {}).get("name")
             # Rohbild ist von unten nach oben gespeichert; die Integration
             # rendert mit y = height - 1 - raw_y. Fuer die Anzeige und die
             # Klickkoordinaten muessen wir genauso spiegeln.
@@ -338,7 +340,8 @@ class MapModel:
                 "attrs": attrs.get(rid) or {},
                 "hidden": rid in hidden,
                 "nei": mapactions.neighbor_ids(m.get("info"), rid),
-                "name": names.get(str(rid)) or (attrs.get(rid) or {}).get("name") or f"Raum {rid}",
+                "name": name or f"Raum {rid}",
+                "named": bool(name),  # sonst benennt die Oberflaeche den Raum in ihrer Sprache
                 "color": palette[(rid - 1) % len(palette)],
                 "bbox": display_bbox,
                 "center": [(display_bbox[0] + display_bbox[2]) / 2, (display_bbox[1] + display_bbox[3]) / 2],
@@ -407,7 +410,7 @@ class MapModel:
 
     def room_names_view(self) -> list[dict[str, Any]]:
         m = self.load()
-        return [{k: r[k] for k in ("id", "name", "color", "hidden")} for r in self.room_list(m)] if m else []
+        return [{k: r[k] for k in ("id", "name", "named", "color", "hidden")} for r in self.room_list(m)] if m else []
 
     def rooms_view(self, view: str | None) -> dict[str, Any]:
         """Alles fuer die Seite „Karte & Raeume“."""

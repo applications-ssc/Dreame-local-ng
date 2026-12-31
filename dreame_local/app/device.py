@@ -18,6 +18,7 @@ from fsutil import write_atomic
 from mapstore import MapStore
 from mapview import trim_path
 from models import ModelProfile, profile
+from problem import Problem, RobotOffline, RobotTimeout, invalid
 
 # Laengere Spur nur fuer die Anzeige (``map_path`` selbst bleibt auf PATH_LIMIT begrenzt, weil es an HA geht)
 FULL_PATH_LIMIT = 400000  # Zeichen
@@ -54,6 +55,9 @@ ERROR_IMAGE_DIR = Path(__file__).parent / "error_images"
 ERROR_IMAGES: set[int] = {int(p.stem) for p in ERROR_IMAGE_DIR.glob("*.png") if p.stem.isdigit()}
 
 
+ERROR_LANGUAGES = ("de", "en")
+
+
 def error_text(code: Any, lang: str = "de") -> dict[str, Any]:
     """Anzeigetexte zu einem Fehlercode: title (App-Name oder Ersatz), desc, known.
 
@@ -67,6 +71,14 @@ def error_text(code: Any, lang: str = "de") -> dict[str, Any]:
     tech = ERROR_NAMES.get(code)
     title = f"Unbekannte Meldung ({tech})" if tech else "Unbekannte Meldung"
     return {"title": title, "desc": None, "known": False}
+
+
+def known_error_texts(code: Any) -> dict[str, dict[str, Any]]:
+    """App-Texte zu einem Fehlercode je Sprache; ohne App-Eintrag leer, den Ersatz formuliert die Oberflaeche."""
+    texts = {lang: error_text(code, lang) for lang in ERROR_LANGUAGES}
+    return {lang: {"title": t["title"], "desc": t["desc"]} for lang, t in texts.items() if t["known"]}
+
+
 SUCTION_NAMES = _rev(SUCTION)
 WATER_NAMES = _rev(WATER)
 MODE_NAMES = _rev(MODE)
@@ -752,12 +764,12 @@ class Device:
         events.add("command", did=self.did, method=method, id=rid, params=events.payload(params))
         try:
             if not await self._publish(self.ctrl_topic, json.dumps(body)):
-                raise RuntimeError("Roboter nicht verbunden")
+                raise RobotOffline()
             if method == "action" and starts_new_path(params):
                 self.clear_map_path()
             return await asyncio.wait_for(fut, timeout)
         except asyncio.TimeoutError:
-            raise TimeoutError(f"Keine Antwort auf {method}") from None
+            raise RobotTimeout(method) from None
         finally:
             self._pending.pop(rid, None)  # auch bei Abbruch der Aufgabe
 
@@ -815,7 +827,7 @@ class Device:
     async def action(self, name: str, value: Any = None, piid: int | None = None) -> Any:
         a = ACTIONS.get(str(name).upper())
         if not a:
-            raise ValueError(f"Unbekannte Action {name}")
+            raise invalid("action", f"Unbekannte Action {name}")
         params: dict[str, Any] = {"did": self.did, "siid": a["siid"], "aiid": a["aiid"]}
         params["in"] = [] if piid is None else [{"piid": piid, "value": value}]
         return await self.send("action", params)
@@ -874,19 +886,19 @@ class Device:
         """Property per Namen (z. B. "sweeping") oder Zahl setzen, modellabhaengig codiert."""
         if prop == "CUSTOMIZED_CLEANING":
             if self.cleangenius_active():
-                raise ValueError("Individuelle Reinigung ist bei eingeschaltetem CleanGenius nicht verfügbar")
+                raise Problem("cleangenius_active", "Individuelle Reinigung ist bei eingeschaltetem CleanGenius nicht verfügbar")
             if isinstance(value, str):
                 value = {"true": 1, "false": 0, "1": 1, "0": 0}.get(value.lower())
             if value is None or int(value) not in (0, 1):
-                raise ValueError("Individuelle Reinigung: nur Ein oder Aus")
+                raise invalid("CUSTOMIZED_CLEANING", "Individuelle Reinigung: nur Ein oder Aus")
             return await self.set_property(prop, int(value))
         if prop == "WETNESS_LEVEL" and self.profile.wetness:
             try:
                 level = int(value)
             except (TypeError, ValueError):
-                raise ValueError("Feuchtigkeit muss eine Zahl von 1 bis 32 sein") from None
+                raise invalid("WETNESS_LEVEL", "Feuchtigkeit muss eine Zahl von 1 bis 32 sein") from None
             if not 1 <= level <= WETNESS_MAX:
-                raise ValueError("Feuchtigkeit nur von 1 bis 32")
+                raise invalid("WETNESS_LEVEL", "Feuchtigkeit nur von 1 bis 32")
             res = await self.set_property("WETNESS_LEVEL", level)
             # WATER_VOLUME (1..3) bleibt konsistent, wie bei den benannten Stufen.
             await self.set_property("WATER_VOLUME", {"low": 1, "medium": 2, "high": 3}[wetness_name(level)])
@@ -915,11 +927,11 @@ class Device:
         """CleanGenius wie Tasshack setzen: AUTO_SWITCH_SETTINGS {"k":"SmartHost","v":n}."""
         if isinstance(value, str) and not value.isdigit():
             if value.lower() not in CLEANGENIUS_VALUES:
-                raise ValueError(f"Unbekannter CleanGenius-Wert {value}")
+                raise invalid("CLEANGENIUS", f"Unbekannter CleanGenius-Wert {value}")
             value = CLEANGENIUS_VALUES[value.lower()]
         value = int(value)
         if value not in CLEANGENIUS_NAMES:
-            raise ValueError(f"Unbekannter CleanGenius-Wert {value}")
+            raise invalid("CLEANGENIUS", f"Unbekannter CleanGenius-Wert {value}")
         payload = json.dumps({"k": CLEANGENIUS_KEY, "v": value}, separators=(",", ":"))
         res = await self.set_property("AUTO_SWITCH_SETTINGS", payload)
         results = res if isinstance(res, list) else [res]
@@ -930,7 +942,7 @@ class Device:
     async def set_property(self, prop: str, value: Any) -> Any:
         p = PROPS.get(prop)
         if not p:
-            raise ValueError(f"Unbekannte Property {prop}")
+            raise invalid("property", f"Unbekannte Property {prop}")
         return await self.send(
             "set_properties", [{"did": self.did, "siid": p["siid"], "piid": p["piid"], "value": value}]
         )
@@ -1019,6 +1031,7 @@ class Device:
             "error": ERROR_NAMES.get(error_code) if error_code else None,
             "error_title": error_text(error_code)["title"],
             "error_desc": error_text(error_code)["desc"],
+            "error_texts": known_error_texts(error_code),
             "error_image": f"api/error_image/{error_code}" if error_code in ERROR_IMAGES else None,
             "battery": self.get("BATTERY_LEVEL"),
             "charging": self.get("CHARGING_STATUS"),
