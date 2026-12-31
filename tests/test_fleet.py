@@ -20,7 +20,6 @@ from models import profile
 from test_broker import Client
 from test_map_layer import frame, write_list
 import test_process
-from ui_source import run_module
 from web import Web
 
 A, B = "1001", "1002"
@@ -203,32 +202,6 @@ class HttpTests(unittest.IsolatedAsyncioTestCase, Base):
             res = await getattr(c, method)(path + "?did=77", **({"json": {"action": "start"}} if method == "post" else {}))
             self.assertEqual((res.status, (await res.json())["code"]), (404, "unknown_robot"), path)
         self.assertEqual((self.a.sent, self.b.sent), ([], []))
-
-
-class UiTests(unittest.TestCase):
-    def test_every_request_names_the_chosen_robot(self):
-        out = run_module("""
-import * as api from './lib/api.js';
-const urls=[];globalThis.fetch=async u=>{urls.push(String(u).replace(/t=\\d+/,'T'));return {ok:true,text:async()=>'{"ok":true,"state":1}'}};
-api.useRobot('1 2');
-await api.getState();await api.getRooms('live');await api.command({});await api.roomAction({});await api.getShortcuts();
-await api.shortcutAction({});await api.getBackups();await api.checkMap();
-urls.push(api.mapImageUrl('1','live',false),api.backupImageUrl('100','f','m'));
-globalThis.fetch=async()=>({ok:false,status:404,text:async()=>'{"ok":false,"code":"unknown_robot","error":"weg"}'});
-const err=await api.getRooms('live').catch(e=>[e.message,e.code]);
-const out={urls,err};
-""")
-        self.assertEqual([u for u in out["urls"] if not u.endswith("did=1%202")], [])
-        self.assertEqual(out["urls"][0], "api/state?T&props=0&did=1%202")
-        self.assertEqual(out["err"], ["weg", "unknown_robot"])
-
-    def test_results_of_two_robots_with_the_same_id_stay_apart(self):
-        out = run_module("""
-import {groupEvents} from './lib/events.js';
-const ev=[{kind:'command_result',did:'B',id:7},{kind:'command_result',did:'A',id:7},{kind:'command',did:'B',id:7},{kind:'command',did:'A',id:7}];
-const out=groupEvents(ev).map(g=>[g.e.did,g.res.map(r=>r.did)]);
-""")
-        self.assertEqual(out, [["B", ["B"]], ["A", ["A"]]])
 
 
 class TwoRobotProcessTests(test_process.AppProcess):

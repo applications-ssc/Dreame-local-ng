@@ -300,7 +300,8 @@ Mehr Hintergrund, Messungen und die Reverse-Engineering-Notizen:
 │   ├── Dockerfile
 │   ├── run.sh
 │   ├── requirements.txt
-│   └── app/                 # Broker, Protokoll, HA-Bridge, Web-UI, Mapping
+│   ├── app/                 # Broker, Protokoll, HA-Bridge, REST-API, Mapping
+│   └── frontend/            # Web-UI (Vue, Pinia, vue-i18n, Vite)
 ├── docs/FINDINGS.md         # Reverse-Engineering-Notizen
 ├── docs/WEB-UI.md           # Aufbau der Web-UI
 └── tools/                   # Forschungs-Skripte (Capture, eMudhra, MQTT-Observer)
@@ -319,12 +320,13 @@ python tools/bump_version.py minor   # oder major
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r dreame_local/requirements.txt
+(cd dreame_local/frontend && npm ci && npm run build)   # Web-UI, braucht Node.js 24
 DEVICE_DID=909669328 DEVICE_UID=VB847569 DEVICE_MODEL=dreame.vacuum.r2469a \
 REGION=eu LAN_IP=<deine-ip> DATA_DIR=./data \
 python dreame_local/app/main.py
 ```
 
-Ohne `MQTT_HOST` startet nur Broker + Web-UI (Port 8099), ohne Discovery.
+Ohne `MQTT_HOST` startet nur Broker + Web-UI (Port 8099), ohne Discovery. An der Oberfläche arbeitet man am besten mit dem Vite-Server, siehe `docs/WEB-UI.md`.
 
 **Tests und Linter** laufen bei jedem Pull Request über GitHub Actions (`.github/workflows/ci.yml`). Lokal:
 
@@ -332,7 +334,7 @@ Ohne `MQTT_HOST` startet nur Broker + Web-UI (Port 8099), ohne Discovery.
 pip install -r dreame_local/requirements.txt -r requirements-dev.txt
 python -m unittest discover -s tests
 ruff check .
-npm --prefix tools/lint ci && npm --prefix tools/lint run lint
+cd dreame_local/frontend && npm ci && npm run lint && npm run build && npm test
 ```
 
 ---

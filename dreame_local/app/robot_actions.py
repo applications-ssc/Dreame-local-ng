@@ -1,7 +1,7 @@
 """Befehle der Oberflaeche an den Roboter: Karte und Raeume, Raumlisten, Einzelbefehle.
 
 Kennt kein HTTP: Jede Aktion bekommt den JSON-Koerper der Anfrage als Dict und liefert das Dict der
-Antwort (``ok``, bei Ablehnung ``error``). Nutzlasten entstehen in ``mapactions`` und ``shortcuts``.
+Antwort (``ok``, bei Ablehnung ``error`` mit ``code`` und ``params``, siehe ``problem``). Nutzlasten entstehen in ``mapactions`` und ``shortcuts``.
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ import events
 from fsutil import write_atomic
 import mapactions
 from mapmodel import MapModel
+from problem import Problem, RobotRejected, describe, failure, invalid
 import shortcuts
 
 log = logging.getLogger("actions")
@@ -30,7 +31,7 @@ def _rejected(result: Any) -> bool:
 
 def _answer(result: Any) -> dict[str, Any]:
     if _rejected(result):
-        return {"ok": False, "error": str(result), "result": result}
+        return failure(RobotRejected("den Befehl", result["code"]), result=result)
     return {"ok": True, "result": result}
 
 
@@ -47,13 +48,13 @@ async def command(dev: Device, body: dict[str, Any]) -> tuple[dict[str, Any], in
         elif "get" in body:
             res = await dev.get_properties(list(body["get"]))
         else:
-            return {"ok": False, "error": "action|method|set|get fehlt"}, 400
+            return failure(invalid("action", "action|method|set|get fehlt")), 400
         failed = next((r for r in (res if isinstance(res, list) else [res]) if _rejected(r)), None)
         if failed:
-            return {"ok": False, "error": f"Roboter hat den Befehl abgelehnt (Code {failed['code']})", "result": res}, 200
+            return failure(RobotRejected("den Befehl", failed["code"]), result=res), 200
         return {"ok": True, "result": res}, 200
     except Exception as exc:
-        return {"ok": False, "error": str(exc)}, 500
+        return failure(exc), 500
 
 
 class RoomActions:
@@ -83,24 +84,24 @@ class RoomActions:
                 return await self._direct[action](body)
             if action == "set_cleanset":
                 if self.dev.snapshot().get("ha_state") in ("cleaning", "returning"):
-                    raise ValueError("Raumwerte lassen sich nicht während einer Reinigung ändern")
+                    raise Problem("cleaning_active", "Raumwerte lassen sich nicht während einer Reinigung ändern")
                 # Nacheinander: jede Nutzlast baut auf den bestaetigten Werten der vorigen auf.
                 async with self._cleanset_lock:
                     return await self._run_on_map(action, body)
             return await self._run_on_map(action, body)
         except Exception as exc:
             log.warning("Raum-Aktion fehlgeschlagen: %s", exc)
-            return {"ok": False, "error": str(exc)}
+            return failure(exc)
 
     async def _run_on_map(self, action: str, body: dict[str, Any]) -> dict[str, Any]:
         m = await asyncio.to_thread(self.maps.load)
         if not m:
-            return {"ok": False, "error": "keine Karte geladen"}
+            return failure(Problem("no_map", "keine Karte geladen"))
         map_id = int(body.get("map_id") or m["map_id"])
         if action in self._commands:
             return await self._commands[action](body, map_id)
         if action not in self._edits:
-            raise ValueError("unbekannte Aktion")
+            raise invalid("action", "unbekannte Aktion")
         payload = await asyncio.to_thread(self._edits[action], action, body, m.get("info") or {}, map_id)
         return await self._send_edit(action, body, map_id, payload)
 
@@ -113,9 +114,9 @@ class RoomActions:
         result = await self.dev.send("action", params, timeout=20)
         events.add("room_edit", action=action, map_id=map_id, payload=events.payload(payload), result=result)
         answer = _answer(result)
-        refused = mapactions.rejection_message(result) if answer["ok"] else None
+        refused = mapactions.rejection(result) if answer["ok"] else None
         if refused:
-            answer = {"ok": False, "error": refused, "result": result}
+            answer = failure(refused, result=result)
         if answer["ok"] and action == "rename":
             await asyncio.to_thread(self.maps.save_room_name, int(body["id"]), str(body["name"]).strip())
         elif answer["ok"] and action == "set_cleanset":
@@ -152,7 +153,7 @@ class RoomActions:
     async def _clean(self, body: dict[str, Any], _map_id: int) -> dict[str, Any]:
         ids = [int(v) for v in (body.get("ids") or [])]
         if not ids:
-            raise ValueError("keine Räume ausgewählt")
+            raise Problem("no_rooms_selected", "keine Räume ausgewählt")
         payload = {"selects": self._selects(ids, body.get("times"), body.get("params"))}
         log.info("Raumreinigung %s", payload)
         result = await self._start_custom(MODE_ROOMS, payload)
@@ -185,7 +186,7 @@ class RoomActions:
         areas = [[int(round(float(v))) for v in area[:4]] for area in (body.get("areas") or [])]
         areas = [a for a in areas if len(a) == 4]
         if not areas:
-            raise ValueError("keine Reinigungszone ausgewählt")
+            raise Problem("no_zones_selected", "keine Reinigungszone ausgewählt")
         payload = {"areas": areas}
         log.info("Zonenreinigung %s", payload)
         result = await self._start_custom(MODE_ZONES, payload)
@@ -270,7 +271,7 @@ class ShortcutActions:
         """Liste und Details vom Roboter (GET_COMMANDS, GET_COMMAND_BY_ID)."""
         res = await self._call("GET_COMMANDS")
         if _rejected(res):
-            raise RuntimeError(f"Roboter hat GET_COMMANDS abgelehnt (Code {res.get('code')})")
+            raise RobotRejected("GET_COMMANDS", res["code"])
         value = shortcuts.out_value(res)
         if value is None:
             value = self.dev.props.get(f"{shortcuts.SIID}.{shortcuts.PROP_PIID}")
@@ -285,7 +286,7 @@ class ShortcutActions:
                 item["editable"] = view["editable"]
                 item["extra"] = any(r["extra"] for r in item["rooms"])
             except Exception as exc:
-                item.update(rooms=[], stages=0, editable=False, detail_error=str(exc))
+                item.update(rooms=[], stages=0, editable=False, detail_problem=describe(exc))
         return items
 
     async def overview(self) -> dict[str, Any]:
@@ -303,24 +304,24 @@ class ShortcutActions:
         except Exception as exc:
             log.warning("Raumlisten lesen fehlgeschlagen: %s", exc)
             cached = await asyncio.to_thread(self._load_snapshot)
-            return {"ok": False, "error": str(exc), "cached": bool(cached), "items": cached, "options": options}
+            return failure(exc, cached=bool(cached), items=cached, options=options)
 
     async def run(self, body: dict[str, Any]) -> dict[str, Any]:
         action = str(body.get("action") or "")
         try:
             if action not in self._actions:
-                raise ValueError("unbekannte Aktion")
+                raise invalid("action", "unbekannte Aktion")
             sid, result = await self._actions[action](body)
             events.add(f"shortcut_{action}", id=sid, result=result)
             if action == "start":
                 if _rejected(result):
-                    return {"ok": False, "error": f"Roboter hat den Start abgelehnt (Code {result.get('code')})", "result": result}
+                    return failure(RobotRejected("den Start", result["code"]), result=result)
             elif not shortcuts.result_ok(result):
-                return {"ok": False, "error": "Roboter hat die Änderung nicht bestätigt", "result": result}
+                return failure(Problem("shortcut_unconfirmed", "Roboter hat die Änderung nicht bestätigt"), result=result)
             return {"ok": True, "result": result}
         except Exception as exc:
             log.warning("Raumlisten-Aktion %s fehlgeschlagen: %s", action, exc)
-            return {"ok": False, "error": str(exc)}
+            return failure(exc)
 
     async def _start(self, body: dict[str, Any]) -> tuple[int, Any]:
         sid = shortcuts.check_id(body.get("id"))
@@ -337,9 +338,10 @@ class ShortcutActions:
         sid = shortcuts.check_id(body.get("id"))
         old = next((i for i in await self.read() if i["id"] == sid), None)
         if old is None:
-            raise ValueError("Raumliste nicht mehr auf dem Roboter")
+            raise Problem("shortcut_gone", "Raumliste nicht mehr auf dem Roboter")
         if not old.get("editable"):
-            raise ValueError("Dieser Kurzbefehl enthält Zonen oder mehrere Durchgänge und wird nicht überschrieben")
+            raise Problem("shortcut_not_editable",
+                          "Dieser Kurzbefehl enthält Zonen oder mehrere Durchgänge und wird nicht überschrieben")
         result = await self._call("EDIT_COMMAND", shortcuts.edit_tasks(sid, tasks, map_id))
         if shortcuts.result_ok(result) and old["name"] != name:
             result = await self._call("EDIT_COMMAND", shortcuts.edit_rename(sid, name))

@@ -8,7 +8,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "a
 import mapactions as ma
 import roomattrs
 
-from ui_source import SRC
 B64 = base64.b64encode("Küche".encode()).decode()
 
 
@@ -33,29 +32,6 @@ class RoomTypeTests(unittest.TestCase):
     def test_all_known_types_accepted(self):
         for code in roomattrs.SEGMENT_TYPES:
             ma.build_map_payload("set_room_type", id=1, type=code, index=0, name=B64, map_id=1)
-
-    def test_ui_wiring(self):
-        self.assertIn("function typeSelect(r,name)", SRC)
-        self.assertNotIn("chip('Typ'", SRC)
-        self.assertIn("action:'set_room_type',id:r.id,type:v", SRC)
-        self.assertIn("'set_floor','set_room_type'", SRC)
-
-    def test_icons_for_every_type_and_label_changes(self):
-        for code in roomattrs.SEGMENT_TYPES:
-            self.assertIn('id="i-rt-%d"' % code, SRC)
-        self.assertEqual(roomattrs.SEGMENT_TYPES[6], "Badezimmer / WC")
-        self.assertNotIn("'Typ · '", SRC)
-        self.assertEqual(dict((k, l) for k, l, _ in roomattrs.CLEANSET_FIELDS)["water"], "Wischfeuchtigkeit")
-
-    def test_attribute_order_in_list(self):
-        # Typ, Bodenbelag, dann Reinigungsart, Saugstufe, Wischfeuchtigkeit (Wischeffekt folgt in der Liste)
-        self.assertLess(SRC.index("typeSelect(r,name);d.append(ts)"), SRC.index("floorSelect(r,name);d.append(fs)"))
-        self.assertLess(SRC.index("for(const k of ['times','mode','suction','wetness','route']){d.append(csControl(r,k,name));"), SRC.index("if(rest.length)"))
-
-    def test_room_button_has_no_check_mark(self):
-        self.assertNotIn("class=\"ic chk\"", SRC)
-        self.assertNotIn(".rbtn .chk", SRC)
-        self.assertIn("grid-template-columns:auto 1fr auto;", SRC)
 
 
 if __name__ == "__main__":

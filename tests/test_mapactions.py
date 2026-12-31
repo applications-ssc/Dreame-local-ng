@@ -104,10 +104,10 @@ class ResultTest(unittest.TestCase):
         self.assertIsNone(ma.result_code({"out": [{"piid": 6, "value": "x"}]}))
 
     def test_rejection(self):
-        self.assertIsNone(ma.rejection_message(self.ok(0)))
-        self.assertIsNone(ma.rejection_message({"code": 0}))
-        self.assertIn("abgelehnt", ma.rejection_message(self.ok(1)))
-        self.assertIn("15", ma.rejection_message(self.ok(15)))
+        self.assertIsNone(ma.rejection(self.ok(0)))
+        self.assertIsNone(ma.rejection({"code": 0}))
+        self.assertIn("abgelehnt", str(ma.rejection(self.ok(1))))
+        self.assertEqual(ma.rejection(self.ok(15)).params, {"result": 15})
 
 
 

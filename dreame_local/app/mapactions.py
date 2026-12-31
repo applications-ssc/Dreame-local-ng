@@ -13,6 +13,7 @@ import json
 from typing import Any, Iterable
 
 import mapblob
+from problem import Problem, invalid
 import roomattrs
 
 SIID = 6
@@ -35,13 +36,13 @@ def _room_ids(values: Iterable[Any]) -> list[int]:
     out: list[int] = []
     for v in values:
         if isinstance(v, bool):
-            raise ValueError(f"ungueltige Raum-ID: {v!r}")
+            raise invalid("room", f"ungueltige Raum-ID: {v!r}")
         try:
             n = int(v)
         except (TypeError, ValueError):
-            raise ValueError(f"ungueltige Raum-ID: {v!r}") from None
+            raise invalid("room", f"ungueltige Raum-ID: {v!r}") from None
         if n <= 0:
-            raise ValueError(f"ungueltige Raum-ID: {v!r}")
+            raise invalid("room", f"ungueltige Raum-ID: {v!r}")
         if n not in out:
             out.append(n)
     return out
@@ -49,13 +50,13 @@ def _room_ids(values: Iterable[Any]) -> list[int]:
 
 def _map_id(value: Any) -> int:
     if isinstance(value, bool):
-        raise ValueError("ungueltige Karten-ID")
+        raise invalid("map", "ungueltige Karten-ID")
     try:
         n = int(value)
     except (TypeError, ValueError):
-        raise ValueError("ungueltige Karten-ID") from None
+        raise invalid("map", "ungueltige Karten-ID") from None
     if n <= 0:
-        raise ValueError("ungueltige Karten-ID")
+        raise invalid("map", "ungueltige Karten-ID")
     return n
 
 
@@ -148,30 +149,30 @@ def build_map_payload(action: str, **args: Any) -> dict:
     if action == "rename_map":
         name = str(args.get("name") or "").strip()
         if not name:
-            raise ValueError("leerer Kartenname")
+            raise Problem("name_empty", "leerer Kartenname")
         return {"nrism": {str(_map_id(args.get("map_id"))): {"name": name}}}
     if action == "rotate_map":
         try:
             angle = int(args.get("angle"))
         except (TypeError, ValueError):
-            raise ValueError("ungueltiger Drehwinkel") from None
+            raise invalid("angle", "ungueltiger Drehwinkel") from None
         if angle not in ROTATIONS:
-            raise ValueError("Drehwinkel nur 0, 90, 180 oder 270")
+            raise invalid("angle", "Drehwinkel nur 0, 90, 180 oder 270")
         return {"smra": {str(_map_id(args.get("map_id"))): {"ra": angle}}}
     if action == "set_floor":
         rid = _room_ids([args.get("id")])[0]
         try:
             material = int(args.get("material"))
         except (TypeError, ValueError):
-            raise ValueError("ungueltige Bodenart") from None
+            raise invalid("floor", "ungueltige Bodenart") from None
         map_id = _map_id(args.get("map_id"))
         if material in MATERIALS:
             try:
                 direction = int(args.get("direction"))
             except (TypeError, ValueError):
-                raise ValueError("ungueltige Bodenart") from None
+                raise invalid("floor", "ungueltige Bodenart") from None
             if direction not in DIRECTIONS:
-                raise ValueError("Richtung nur 0 oder 1")
+                raise invalid("direction", "Richtung nur 0 oder 1")
             return {"nsm": {str(rid): {"material": material, "direction": direction}}, "mapid": map_id}
         if material == MATERIAL_NONE:
             return {"nsm": {str(rid): {"material": 0}}, "mapid": map_id}
@@ -190,7 +191,7 @@ def build_map_payload(action: str, **args: Any) -> dict:
                 return {"nsm": {str(rid): {"material": 7}}, "mapid": map_id}
             return {"nsm": {str(rid): {"material": sent}}, "carpetmaterial": {"roomcpt": [[rid, carpet]]},
                     "mapid": map_id}
-        raise ValueError("Bodenart nur 0, 1, 2, 5, 6 oder 7")
+        raise invalid("floor", "Bodenart nur 0, 1, 2, 5, 6 oder 7")
     if action == "set_room_type":
         # Repo-Form von nsr (wie beim Umbenennen): der bisherige Name und Index werden mitgesendet,
         # damit nur der Typ wechselt. Wirkung am Roboter noch nicht belegt.
@@ -198,32 +199,32 @@ def build_map_payload(action: str, **args: Any) -> dict:
         try:
             rtype, index = int(args.get("type")), int(args.get("index") or 0)
         except (TypeError, ValueError):
-            raise ValueError("ungueltiger Raumtyp") from None
+            raise invalid("type", "ungueltiger Raumtyp") from None
         if rtype not in ROOM_TYPES:
-            raise ValueError("Raumtyp nur 0 bis 15")
+            raise invalid("type", "Raumtyp nur 0 bis 15")
         if index < 0:
-            raise ValueError("ungueltiger Index")
+            raise invalid("index", "ungueltiger Index")
         name = name_b64(args.get("name"))
         if not name:
-            raise ValueError("Raum hat keinen Namen; zuerst benennen")
+            raise Problem("room_without_name", "Raum hat keinen Namen; zuerst benennen")
         return {"nsr": {str(rid): {"name": name, "type": rtype, "index": index}},
                 "mapid": _map_id(args.get("map_id"))}
     if action == "merge":
         ids = _room_ids(args.get("ids") or [])
         if len(ids) != 2:
-            raise ValueError("genau zwei Räume auswählen")
+            raise Problem("two_rooms_required", "genau zwei Räume auswählen")
         return {"msr": ids, "mapid": _map_id(args.get("map_id"))}
     if action == "split":
         line = [int(round(float(v))) for v in (args.get("line") or [])]
         if len(line) != 4:
-            raise ValueError("Teilungslinie fehlt")
+            raise invalid("line", "Teilungslinie fehlt")
         rid = _room_ids([args.get("id")])[0]
         return {"dsrid": line + [rid], "mapid": _map_id(args.get("map_id"))}
     if action == "rename":
         # nsr mit Typ und Index 0 wie bisher; der Name geht als Base64.
         name = str(args.get("name") or "").strip()
         if not name:
-            raise ValueError("leerer Raumname")
+            raise Problem("name_empty", "leerer Raumname")
         rid = _room_ids([args.get("id")])[0]
         return {"nsr": {str(rid): {"name": base64.b64encode(name.encode("utf-8")).decode("ascii"), "type": 0, "index": 0}},
                 "mapid": _map_id(args.get("map_id"))}
@@ -235,7 +236,7 @@ def build_map_payload(action: str, **args: Any) -> dict:
         if isinstance(extras, dict):
             vw.update({k: extras[k] for k in ("nocpt", "addcpt") if isinstance(extras.get(k), list)})
         return {"vw": vw}
-    raise ValueError(f"unbekannte Karten-Aktion: {action}")
+    raise invalid("action", f"unbekannte Karten-Aktion: {action}")
 
 
 SUCTION_RANGE = (0, 3)
@@ -246,13 +247,13 @@ MODE_MOP = 1
 MODE_CODES = (0, 1, 2)  # je Raum: 0 nur Saugen, 1 nur Wischen, 2 Wischen und Saugen (roomattrs.MODE)
 
 
-def _int_in(value: Any, low: int, high: int, what: str) -> int:
+def _int_in(value: Any, low: int, high: int, what: str, field: str) -> int:
     try:
         v = int(value)
     except (TypeError, ValueError):
-        raise ValueError(f"{what}: Zahl erwartet") from None
+        raise invalid(field, f"{what}: Zahl erwartet") from None
     if not low <= v <= high:
-        raise ValueError(f"{what}: nur {low} bis {high}")
+        raise invalid(field, f"{what}: nur {low} bis {high}")
     return v
 
 
@@ -267,14 +268,14 @@ def build_cleanset(frame_cleanset: Any, changes: dict[Any, dict]) -> dict:
     """
     current = roomattrs.parse_cleanset(frame_cleanset)
     if not current:
-        raise ValueError("Keine Raumwerte vom Roboter bekannt: zuerst die Karte aktualisieren")
+        raise Problem("room_values_unknown", "Keine Raumwerte vom Roboter bekannt: zuerst die Karte aktualisieren")
     rows = {}
     for rid, v in current.items():
         if len(v) < 5 or not all(isinstance(x, (int, float)) for x in v[:5]):
-            raise ValueError(f"Raum {rid}: Raumwerte unvollstaendig")
+            raise Problem("room_values_incomplete", f"Raum {rid}: Raumwerte unvollstaendig", room=rid)
         wet = roomattrs.effective_wetness(v)
         if wet is None:
-            raise ValueError(f"Raum {rid}: Feuchtigkeit nicht lesbar")
+            raise Problem("room_values_incomplete", f"Raum {rid}: Feuchtigkeit nicht lesbar", room=rid)
         row = [int(rid), int(v[0]), wet, int(v[2]), int(v[4])]
         if len(v) > 5 and isinstance(v[5], (int, float)):
             row.append(int(v[5]))
@@ -282,26 +283,26 @@ def build_cleanset(frame_cleanset: Any, changes: dict[Any, dict]) -> dict:
     for key, ch in (changes or {}).items():
         rid = int(key)
         if rid not in rows:
-            raise ValueError(f"Raum {rid} hat keine Raumwerte am Roboter")
+            raise Problem("room_values_incomplete", f"Raum {rid} hat keine Raumwerte am Roboter", room=rid)
         row = rows[rid]
         if ch.get("suction") is not None:
-            row[1] = _int_in(ch["suction"], *SUCTION_RANGE, "Saugstufe")
+            row[1] = _int_in(ch["suction"], *SUCTION_RANGE, "Saugstufe", "suction")
         if ch.get("wetness") is not None:
-            row[2] = _int_in(ch["wetness"], *WETNESS_RANGE, "Feuchtigkeit")
+            row[2] = _int_in(ch["wetness"], *WETNESS_RANGE, "Feuchtigkeit", "wetness")
             if len(row) > 5 and row[5] > 0:
                 # Tasshack ``set_segment_wetness_level``: Wasser- und Effekt-Halbbyte der Wischeinstellung auf 0,
                 # nur die Route (unterstes Halbbyte) bleibt.
                 row[5] &= 0x0F
         if ch.get("times") is not None:
-            row[3] = _int_in(ch["times"], *TIMES_RANGE, "Wiederholungen")
+            row[3] = _int_in(ch["times"], *TIMES_RANGE, "Wiederholungen", "times")
         if ch.get("mode") is not None:
-            row[4] = _int_in(ch["mode"], MODE_CODES[0], MODE_CODES[-1], "Modus")
+            row[4] = _int_in(ch["mode"], MODE_CODES[0], MODE_CODES[-1], "Modus", "mode")
         if ch.get("route") is not None:
-            route = _int_in(ch["route"], ROUTES[0], ROUTES[-1], "Route")
+            route = _int_in(ch["route"], ROUTES[0], ROUTES[-1], "Route", "route")
             if row[4] != MODE_MOP:
-                raise ValueError("Route gibt es je Raum nur im Modus Wischen")
+                raise Problem("route_only_mopping", "Route gibt es je Raum nur im Modus Wischen")
             if len(row) < 6:
-                raise ValueError(f"Raum {rid}: keine Wischeinstellung am Roboter bekannt")
+                raise Problem("room_values_incomplete", f"Raum {rid}: keine Wischeinstellung am Roboter bekannt", room=rid)
             # Tasshack ``set_segment_cleaning_route``: oberstes Halbbyte 0, unterstes = Route.
             row[5] = (row[5] & 0x0F0) | route
     # Reihenfolge wie im Frame (so sendet sie auch die HA-Integration, am Trace belegt), nicht nach ID sortiert
@@ -357,11 +358,11 @@ def build_order(info: dict | None, ids: Any) -> dict:
     """
     current = order_ids(info)
     if not current:
-        raise ValueError("Keine Reinigungsreihenfolge am Roboter bekannt: zuerst die Karte aktualisieren")
+        raise Problem("order_unknown", "Keine Reinigungsreihenfolge am Roboter bekannt: zuerst die Karte aktualisieren")
     raw = list(ids or [])
     new = _room_ids(raw)
     if len(new) != len(raw) or sorted(new) != sorted(current):
-        raise ValueError("Die Reihenfolge muss genau die Räume der bisherigen Reihenfolge enthalten")
+        raise Problem("order_mismatch", "Die Reihenfolge muss genau die Räume der bisherigen Reihenfolge enthalten")
     return {"cleanareaorder": [{str(rid): pos} for pos, rid in enumerate(new, 1)]}
 
 
@@ -392,12 +393,13 @@ def result_code(result: Any) -> int | None:
     return None
 
 
-def rejection_message(result: Any) -> str | None:
-    """Fehlertext, wenn der Roboter die Aenderung abgelehnt hat, sonst None."""
+def rejection(result: Any) -> Problem | None:
+    """Fehler, wenn der Roboter die Aenderung abgelehnt hat, sonst None."""
     code = result_code(result)
     if code is None or code == 0:
         return None
-    return f"Der Roboter hat die Änderung abgelehnt (Ergebnis {code}). Es folgt keine neue Karte."
+    return Problem("map_change_rejected",
+                   f"Der Roboter hat die Änderung abgelehnt (Ergebnis {code}). Es folgt keine neue Karte.", result=code)
 
 
 def saved_maps(slot9_text: str) -> tuple[list[int], int | None]:

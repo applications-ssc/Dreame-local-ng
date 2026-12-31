@@ -7,7 +7,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "a
 import mapactions
 from mapview import hide_rooms, render_png
 
-from ui_source import SRC
 INFO = {"seg_inf": {"1": {"nei_id": [2]}, "2": {"nei_id": [1, 3]}, "3": {"nei_id": [2]}, "4": {}}}
 
 
@@ -42,24 +41,6 @@ class HiddenRoomsTests(unittest.TestCase):
     def test_one_sided_entry_counts(self):
         info = {"seg_inf": {"1": {"nei_id": [2]}, "2": {}}}
         self.assertTrue(mapactions.merge_adjacency(info, 2, 1))
-
-    def test_ui_wiring(self):
-        self.assertIn("function visibleRooms()", SRC)
-        self.assertIn('id="showHidden"', SRC)
-        self.assertIn('id="mapName"', SRC)
-        self.assertIn("nicht benachbart", SRC)
-
-    def test_listhead_buttons_compact(self):
-        for b in ("showHidden", "selAll", "selNone"):
-            self.assertIn('class="btn sm" id="%s"' % b, SRC)
-        # Folgezustand: ausgeblendet = offenes Auge, sichtbar = geschlossenes
-        self.assertIn("ICON(showHidden?'eye-off':'eye')", SRC)
-
-    def test_map_title_format(self):
-        self.assertIn("function mapTitle(id,name,w,h){return '#'+id+': '+(name||'ohne Namen')+(w&&h?' ('+w+' x '+h+')':'')}", SRC)
-        self.assertIn("' - aktiv'", SRC)
-        self.assertNotIn("Räume geladen", SRC)
-        self.assertNotIn("' · '+it.angle", SRC)
 
 
 if __name__ == "__main__":

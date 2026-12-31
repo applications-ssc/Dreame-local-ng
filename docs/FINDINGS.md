@@ -372,7 +372,7 @@ dreame-local/
   app/device.py    Protokoll: Properties, Actions, Queries, Upload-URLs
   app/ha.py        MQTT-Discovery: vacuum, 15 Sensoren, 3 Selects, 3 Buttons
   app/web.py       Ingress-UI + REST (/api/state, /api/command, /upload)
-  app/webui/       Seiten, CSS und JavaScript (siehe WEB-UI.md)
+  frontend/        Web-UI in Vue (siehe WEB-UI.md)
   app/mapping.json 371 Properties + 45 Actions + Enums (aus der Referenz)
   app/certs/       Dreame-Serverkette + Key (aus der App)
 ```

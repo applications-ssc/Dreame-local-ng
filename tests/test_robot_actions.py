@@ -94,7 +94,7 @@ class ActionTests(Base):
 
     def test_without_map(self):
         (self.root / "9").unlink()
-        self.assertEqual(self.run_action(action="merge", ids=[1, 2]), {"ok": False, "error": "keine Karte geladen"})
+        self.assertEqual(self.run_action(action="merge", ids=[1, 2]), {"ok": False, "error": "keine Karte geladen", "code": "no_map", "params": {}})
         self.assertTrue(self.run_action(action="request_map", frame="{}")["ok"])
         self.assertEqual(self.sent(), (6, 1, {2: "{}"}))
 

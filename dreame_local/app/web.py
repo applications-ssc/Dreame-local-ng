@@ -18,6 +18,7 @@ import backups
 from fleet import Fleet
 import mapcheck
 from mapmodel import MapModel
+from problem import Problem, failure
 import robot_actions
 import uploads
 import webui
@@ -36,14 +37,13 @@ async def ingress_middleware(request: web.Request, handler):
     return await handler(request)
 
 
-@web.middleware
-async def no_cache(request: web.Request, handler):
-    response = await handler(request)
-    # Dateien der Oberflaeche darf der Browser behalten, muss aber jedes Mal nachfragen (ETag, 304):
-    # nach einem Update passen Seite und Module sofort zusammen.
-    static = request.path.startswith("/static/")
-    response.headers["Cache-Control"] = "no-cache" if static else "no-store, max-age=0"
-    return response
+async def cache_header(request: web.Request, response: web.StreamResponse) -> None:
+    """Dateien unter /static tragen einen Hash im Namen und aendern sich nie; index.html nennt immer die aktuellen.
+
+    Erst beim Senden, weil aiohttp fehlende Dateien erst dann als 404 meldet.
+    """
+    static = request.path.startswith("/static/") and response.status < 400
+    response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if static else "no-store, max-age=0"
 
 
 class Robot:
@@ -73,11 +73,15 @@ class Web:
         self.data_dir = data_dir or Path("/data")
         self.app = web.Application(
             client_max_size=512 * 1024 * 1024,
-            middlewares=[ingress_middleware, no_cache],
+            middlewares=[ingress_middleware],
         )
-        for page, (path, *_) in webui.PAGES.items():
-            self.app.router.add_get(path, self._page_handler(webui.render(page)))
-        self.app.router.add_static("/static", webui.STATIC)
+        self.app.on_response_prepare.append(cache_header)
+        for path in webui.PATHS:
+            self.app.router.add_get(path, self.page)
+        if webui.STATIC.is_dir():
+            self.app.router.add_static("/static", webui.STATIC)
+        else:
+            log.error("Web-UI fehlt: %s", webui.MISSING.splitlines()[0])
         self.app.add_routes(
             [
                 web.get("/api/state", self.state),
@@ -106,18 +110,18 @@ class Web:
         await site.start()
         log.info("Web-UI auf :%d", self.port)
 
-    @staticmethod
-    def _page_handler(html: str):
-        async def handler(_request: web.Request) -> web.Response:
-            return web.Response(text=html, content_type="text/html")
-        return handler
+    async def page(self, _request: web.Request) -> web.Response:
+        html = webui.index()
+        if html is None:
+            return web.Response(status=503, text=webui.MISSING)
+        return web.Response(text=html, content_type="text/html")
 
     def robot(self, did: str = "") -> Robot:
         """Roboter zur ID, ohne ID der erste. Eine unbekannte ID gilt nie als der erste (404)."""
         dev = self.fleet.get(did) if did else self.fleet.default
         if dev is None:
             raise web.HTTPNotFound(content_type="application/json", text=json.dumps(
-                {"ok": False, "code": "unknown_robot", "error": f"Roboter {did} ist nicht bekannt"}))
+                failure(Problem("unknown_robot", f"Roboter {did} ist nicht bekannt", did=did))))
         if dev not in self._robots:
             self._robots[dev] = Robot(dev, self.data_dir)
         return self._robots[dev]
