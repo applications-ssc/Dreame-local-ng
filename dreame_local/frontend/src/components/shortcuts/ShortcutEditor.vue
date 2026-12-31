@@ -2,6 +2,7 @@
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, useTemplateRef } from 'vue'
 import AppButton from '@/components/base/AppButton.vue'
+import AppSelect from '@/components/base/AppSelect.vue'
 import CardBox from '@/components/base/CardBox.vue'
 import FormField from '@/components/base/FormField.vue'
 import SortableList from '@/components/base/SortableList.vue'
@@ -17,7 +18,8 @@ const { draft } = storeToRefs(shortcuts)
 const nameInput = useTemplateRef('nameInput')
 onMounted(() => nameInput.value?.focus())
 
-const nameOf = ({ id }: DraftRoom) => text(shortcuts.nameOf(id))
+const nameOf = ({ id }: DraftRoom) => text(shortcuts.nameOf(id, draft.value?.mapId ?? null))
+const mapOptions = computed(() => shortcuts.mapIds.map((id) => ({ value: id, label: text(shortcuts.mapNameOf(id)) })))
 const choices = <T extends string>(group: string, values: T[]) =>
   values.map((value) => ({ value, label: label(group, value) }))
 const suctionOptions = computed(() => choices('enum.suction', shortcuts.options.suction))
@@ -35,13 +37,16 @@ const labelFor = (param: string, room: DraftRoom) => t('roomParam.ofRoom', { par
       <FormField v-slot="{ id }" :label="t('shortcuts.name', { n: MAX_NAME })">
         <TextInput :id="id" ref="nameInput" v-model="draft.name" :maxlength="MAX_NAME" />
       </FormField>
+      <FormField v-if="draft.id === null && shortcuts.hasSeveralMaps" v-slot="{ id }" :label="t('shortcuts.map')">
+        <AppSelect :id="id" :model-value="draft.mapId" :options="mapOptions" @update:model-value="shortcuts.setDraftMap" />
+      </FormField>
       <h3>{{ t('shortcuts.rooms') }}</h3>
       <SortableList :items="draft.rooms" :name-of="nameOf" @reorder="shortcuts.reorderDraft">
         <template #default="{ item: room }">
           <div class="room" :class="{ excluded: !room.included }">
             <label class="name">
               <input v-model="room.included" type="checkbox" :aria-label="t('shortcuts.include', { name: nameOf(room) })" />
-              <span class="dot" :style="{ background: shortcuts.roomOf(room.id)?.color }" />
+              <span class="dot" :style="{ background: shortcuts.roomOf(room.id, draft.mapId)?.color }" />
               {{ nameOf(room) }}
             </label>
             <div class="values">

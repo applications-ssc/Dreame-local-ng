@@ -6,7 +6,7 @@ import AppButton from '@/components/base/AppButton.vue'
 import CardBox from '@/components/base/CardBox.vue'
 import { useText } from '@/composables/useText'
 import { reasonOf } from '@/i18n/reason'
-import { msg } from '@/lib/text'
+import { msg, type Text } from '@/lib/text'
 import { useShortcutsStore } from '@/stores/shortcuts'
 import { useUiStore } from '@/stores/ui'
 
@@ -17,7 +17,8 @@ const ui = useUiStore()
 const shortcuts = useShortcutsStore()
 
 const name = computed(() => shortcut.name || t('shortcuts.unnamed'))
-const roomNames = computed(() => shortcut.rooms.map((room) => text(shortcuts.nameOf(room.id))))
+const mapId = computed(() => shortcuts.mapOf(shortcut))
+const roomNames = computed(() => shortcut.rooms.map((room) => text(shortcuts.nameOf(room.id, mapId.value))))
 const content = computed(() => {
   if (shortcut.detail_problem) {
     return t('shortcuts.detailError', { reason: text(reasonOf(ApiError.from(shortcut.detail_problem))) })
@@ -27,9 +28,13 @@ const content = computed(() => {
 })
 
 async function start() {
+  const body: Text[] = [roomNames.value.join(', ')]
+  if (mapId.value !== null && mapId.value !== shortcuts.currentMap) {
+    body.push(msg('shortcuts.startOtherMap', { map: shortcuts.mapNameOf(mapId.value) }))
+  }
   const confirmed = await ui.confirm({
     title: msg('shortcuts.startTitle', { name: name.value }),
-    body: [roomNames.value.join(', ')],
+    body,
     confirm: msg('dialog.startCleaning'),
   })
   if (confirmed) await shortcuts.start(shortcut.id)
@@ -55,7 +60,10 @@ async function remove() {
 
 <template>
   <CardBox class="shortcut">
-    <p class="head"><b>{{ name }}</b> <small>#{{ shortcut.id }}</small></p>
+    <p class="head">
+      <b>{{ name }}</b> <small>#{{ shortcut.id }}</small>
+      <small v-if="shortcuts.hasSeveralMaps && mapId !== null">{{ text(shortcuts.mapNameOf(mapId)) }}</small>
+    </p>
     <p class="rooms">{{ content }}</p>
     <div class="actions">
       <AppButton @click="start">{{ t('shortcuts.start') }}</AppButton>

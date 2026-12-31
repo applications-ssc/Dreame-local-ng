@@ -21,7 +21,7 @@ class ActionTests(Base):
     def setUp(self):
         super().setUp()
         self.root.mkdir(parents=True)
-        (self.root / "9").write_text(json.dumps({"mapstr": [{"map": frame(24, info=INFO)}], "curr_id": 24}))
+        (self.root / "9").write_text(json.dumps({"mapstr": [{"map": frame(24, info=INFO)}, {"map": frame(7)}], "curr_id": 24}))
         (self.root / "0").write_text(frame(24, info={"cleanset": {"1": [1, 16, 1, 1, 2, 34]}}))
         self.dev.send = mock.AsyncMock(return_value={"code": 0})
         self.dev.ensure_saved_map = mock.AsyncMock()
@@ -90,7 +90,8 @@ class ActionTests(Base):
         self.assertFalse((self.data / "room_names.json").exists())
         self.dev.send.return_value = {"code": 0}
         self.run_action(action="rename", id=1, name="Neu")
-        self.assertEqual(json.loads((self.data / "room_names.json").read_text()), {"1": "Neu"})
+        names = json.loads((self.data / "room_names.json").read_text())
+        self.assertEqual({m: {r: e["name"] for r, e in rooms.items()} for m, rooms in names.items()}, {"24": {"1": "Neu"}})
 
     def test_without_map(self):
         (self.root / "9").unlink()

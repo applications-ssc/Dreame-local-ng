@@ -193,18 +193,27 @@ class Web:
         return web.Response(body=body, content_type="image/png")
 
     # ------------------------------------------------------------ Karte und Raeume
+    @staticmethod
+    def _view(request: web.Request) -> tuple[str | None, int | None]:
+        """Ansicht und gewaehlte Karte (``map``); ein unlesbarer Wert gilt als unbekannte Karte."""
+        wanted = request.query.get("map")
+        try:
+            return request.query.get("view"), int(wanted) if wanted else None
+        except ValueError:
+            return request.query.get("view"), -1
+
     async def rooms_data(self, request: web.Request) -> web.Response:
-        return web.json_response(await asyncio.to_thread(self._of(request).maps.rooms_view, request.query.get("view")))
+        return web.json_response(await asyncio.to_thread(self._of(request).maps.rooms_view, *self._view(request)))
 
     async def robot_data(self, request: web.Request) -> web.Response:
-        return web.json_response(await asyncio.to_thread(self._of(request).maps.robot_view, request.query.get("view")))
+        return web.json_response(await asyncio.to_thread(self._of(request).maps.robot_view, *self._view(request)))
 
     async def pathfit(self, request: web.Request) -> web.Response:
-        return web.json_response(await asyncio.to_thread(self._of(request).maps.path_fit_view, request.query.get("view")))
+        return web.json_response(await asyncio.to_thread(self._of(request).maps.path_fit_view, *self._view(request)))
 
     async def map_png(self, request: web.Request) -> web.Response:
-        q = request.query
-        body = await asyncio.to_thread(self._of(request).maps.png, q.get("view"), q.get("hidden") == "1")
+        view, map_id = self._view(request)
+        body = await asyncio.to_thread(self._of(request).maps.png, view, request.query.get("hidden") == "1", map_id)
         if body is None:
             raise web.HTTPNotFound()
         return web.Response(body=body, content_type="image/png")
@@ -214,8 +223,8 @@ class Web:
 
     async def shortcuts_data(self, request: web.Request) -> web.Response:
         robot = self._of(request)
-        rooms = await asyncio.to_thread(robot.maps.room_names_view)
-        return web.json_response({**await robot.shortcuts.overview(), "rooms": rooms})
+        rooms = await asyncio.to_thread(robot.maps.shortcuts_view)
+        return web.json_response({**await robot.shortcuts.overview(), **rooms})
 
     async def shortcuts_action(self, request: web.Request) -> web.Response:
         return web.json_response(await self._of(request).shortcuts.run(await request.json()))

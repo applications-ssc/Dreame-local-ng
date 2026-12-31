@@ -14,8 +14,8 @@ const ui = useUiStore()
 const map = useMapStore()
 const editor = useEditorStore()
 
-const angle = computed(() => angleOf(map.data?.maps.items ?? [], map.savedMapId))
-const isLocked = computed(() => map.busy || map.pending !== null || map.savedMapId === null)
+const angle = computed(() => angleOf(map.data?.maps.items ?? [], map.mapId))
+const isLocked = computed(() => map.busy || map.pending !== null || map.mapId === null)
 
 async function fastMap() {
   const confirmed = await ui.confirm({
@@ -26,15 +26,7 @@ async function fastMap() {
   if (confirmed) await map.run({ action: 'fast_map' }, msg('job.fastMap'))
 }
 async function reload() {
-  const confirmed =
-    !editor.dirty ||
-    (await ui.confirm({
-      title: msg('dialog.discardTitle'),
-      body: [msg('dialog.discardBody')],
-      confirm: msg('dialog.discardConfirm'),
-      danger: true,
-    }))
-  if (confirmed) await editor.reload()
+  if (await editor.confirmDiscard()) await editor.reload()
 }
 async function save() {
   const confirmed = await ui.confirm({
@@ -47,7 +39,7 @@ async function save() {
 const backup = () => map.run({ action: 'backup_map' }, msg('job.backup'))
 
 async function rotate(next: number) {
-  const id = map.savedMapId
+  const id = map.mapId
   if (id === null) return
   const confirmed = await ui.confirm({
     title: msg('dialog.rotateTitle', { id, angle: next }),
@@ -57,11 +49,11 @@ async function rotate(next: number) {
   if (confirmed) await map.run({ action: 'rotate_map', map_id: id, angle: next }, msg('job.rotateMap'))
 }
 async function rename() {
-  const id = map.savedMapId
+  const id = map.mapId
   if (id === null) return
   const name = await ui.prompt({
     title: msg('dialog.renameMapTitle', { id }),
-    input: { label: msg('dialog.renameMapLabel'), value: '' },
+    input: { label: msg('dialog.renameMapLabel'), value: map.data?.map_name ?? '' },
     confirm: msg('common.rename'),
   })
   if (name) await map.run({ action: 'rename_map', map_id: id, name }, msg('job.renameMap'))
@@ -98,7 +90,7 @@ const options = computed(() => [
     </div>
   </div>
   <div class="option">
-    <AppButton :disabled="map.busy || map.savedMapId === null" @click="rename">{{ t('mapPanel.rename') }}</AppButton>
+    <AppButton :disabled="map.busy || map.mapId === null" @click="rename">{{ t('mapPanel.rename') }}</AppButton>
   </div>
 </template>
 

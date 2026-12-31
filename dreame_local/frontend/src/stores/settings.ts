@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { computed } from 'vue'
 import { isLocale, preferredLocale, type Locale } from '@/i18n'
 import { SORT_DEFAULTS, SORT_KEYS, type SortDirection, type SortKey } from '@/lib/rooms'
+import { useRobotStore } from './robot'
 
 export const MARKER_LAYERS = ['charger', 'carpet', 'furn', 'obs', 'pt', 'dir'] as const
 export type MarkerLayer = (typeof MARKER_LAYERS)[number]
@@ -30,6 +31,17 @@ export const useSettingsStore = defineStore('settings', () => {
 
   // ---- Karte und Räume
   const mapView = useLocalStorage<'auto' | 'live' | 'saved'>('mapView', 'auto')
+  // Karten-IDs gelten nur für einen Roboter.
+  const robot = useRobotStore()
+  const mapIds = useLocalStorage<Record<string, number>>('dl-map-ids', {})
+  /** Angezeigte gespeicherte Karte; null: die Karte des Roboters */
+  const mapId = computed<number | null>({
+    get: () => mapIds.value[robot.robotId] ?? null,
+    set: (value) => {
+      const { [robot.robotId]: _previous, ...others } = mapIds.value
+      mapIds.value = value === null ? others : { ...others, [robot.robotId]: value }
+    },
+  })
   const showHiddenRooms = useLocalStorage('dl-show-hidden-rooms', false)
   const hiddenMarkers = useLocalStorage<MarkerLayer[]>('dl-mk-off', [])
   function toggleMarker(layer: MarkerLayer) {
@@ -57,7 +69,7 @@ export const useSettingsStore = defineStore('settings', () => {
     chosenLocale, locale,
     chosenTheme, theme, toggleTheme,
     rawJson,
-    mapView, showHiddenRooms, hiddenMarkers, toggleMarker,
+    mapView, mapIds, mapId, showHiddenRooms, hiddenMarkers, toggleMarker,
     storedSort, roomSort, sortDirections, sortDirection, toggleSortDirection,
     eventLimit, autoRefreshEvents,
   }

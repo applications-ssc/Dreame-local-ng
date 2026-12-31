@@ -149,7 +149,7 @@ def parse_list(value: Any) -> list[dict]:
             "running": state in ("0", "1", 0, 1) if state is not None else False,
         }
         if entry.get("mapId") is not None:
-            item["map_id"] = entry["mapId"]
+            item["map_id"] = map_id_value(entry["mapId"])
         items.append(item)
     items.sort(key=lambda x: x["id"])
     return items

@@ -117,7 +117,6 @@ export const useEditorStore = defineStore('editor', () => {
     zones.value = { nogo: lines(raw.rect), nomop: lines(raw.mop), wall: lines(raw.line), clean: zones.value.clean }
     extras = { nocpt: raw.nocpt ?? [], addcpt: raw.addcpt ?? [] }
   }
-  watch([() => map.data, () => map.pending], syncZones, { immediate: true })
 
   function touched(kind: ZoneKind) {
     // Reinigungszonen gelten nur für die nächste Fahrt und werden nicht gespeichert.
@@ -150,6 +149,8 @@ export const useEditorStore = defineStore('editor', () => {
       defaultEnd(kind, a, DEFAULT_ZONE_MM / map.data!.grid, map.data!.width, map.data!.height),
     changed: (next) => (phase.value = next),
   })
+  // Erst hier, weil der erste Durchlauf `drawing` schon braucht, wenn die Karte bereits geladen ist
+  watch([() => map.data, () => map.pending], syncZones, { immediate: true })
 
   /** Griff an die Stelle (Bildpixel) ziehen */
   function dragHandle(id: HandleId, point: Point) {
@@ -185,15 +186,38 @@ export const useEditorStore = defineStore('editor', () => {
     zones.value = noZones()
     dirty.value = false
   }
-  /** Karte und Zonen neu laden, lokale Änderungen verwerfen. */
-  function reload() {
+  function discardZones() {
     setTool(null)
     editing.value = null
     zones.value.clean = []
     dirty.value = false
     known = ''
+  }
+  /** Karte und Zonen neu laden, lokale Änderungen verwerfen. */
+  function reload() {
+    discardZones()
     return map.load()
   }
+  /** Rückfrage, falls Zonen noch nicht gesendet sind; false, wenn sie bleiben sollen. */
+  const confirmDiscard = async () =>
+    !dirty.value ||
+    ui.confirm({
+      title: msg('dialog.discardTitle'),
+      body: [msg('dialog.discardBody')],
+      confirm: msg('dialog.discardConfirm'),
+      danger: true,
+    })
+  // Auswahl und Zonen gehören zur bisherigen Karte und dürfen nie an eine andere gehen.
+  watch(
+    () => map.shownMap,
+    (_next, previous) => {
+      if (previous === null) return
+      discardZones()
+      zones.value = noZones()
+      selected.value = []
+    },
+    { flush: 'sync' },
+  )
 
   /** Escape: erst das offene Segment verwerfen, danach das Werkzeug weglegen. */
   function escape() {
@@ -205,6 +229,6 @@ export const useEditorStore = defineStore('editor', () => {
     tool, zoneTool, byKeyboard, setTool, escape,
     splitPoints, splitRoom, addSplitPoint,
     zones, zoneCount, dirty, editing, isEditing, phase, drawing,
-    dragHandle, toggleEditing, deleteZone, finishEditing, saveZones, clearZones, reload,
+    dragHandle, toggleEditing, deleteZone, finishEditing, saveZones, clearZones, reload, confirmDiscard,
   }
 })

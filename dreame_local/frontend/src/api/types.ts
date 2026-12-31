@@ -102,6 +102,13 @@ export interface MapItem {
   angle: number | null
 }
 
+export interface SavedMaps {
+  ids: number[]
+  /** Karte des Roboters; steht nicht in `ids`, solange sie ungespeichert ist */
+  current: number | null
+  items: MapItem[]
+}
+
 export interface RobotMarker {
   px: number
   py: number
@@ -156,27 +163,29 @@ export interface MapData extends MapGeometry {
   map_name: string
   map_angle: number | null
   view: MapView
+  /** Der Roboter arbeitet auf dieser Karte; nur dann gibt es Position, Spur und Raumwerte. */
+  active: boolean
   mtime: number
   live: { available: boolean; curid?: number | null; complete?: number | null }
   rooms: Room[]
   room_types: Record<string, string>
-  maps: { ids: number[]; current: number | null; items: MapItem[] }
+  maps: SavedMaps
   zones: RawZones
   robot: RobotMarker | null
   markers: MapMarkers | null
   path: Point[]
 }
 
-export interface MissingMap {
+export interface MissingMap extends ServerProblem {
   ok: false
-  error: string
 }
 
 export type RobotPosition = { ok: true; map_id: number; robot: RobotMarker | null; path: Point[] } | MissingMap
 
 export type RoomValueKey = 'suction' | 'wetness' | 'times' | 'mode' | 'route'
 
-export type RoomAction =
+/** `map_id`: Karte, auf die sich die Raum-IDs beziehen; ohne Angabe die Karte des Roboters */
+export type RoomAction = { map_id?: number } & (
   | {
       action: 'clean'
       ids: number[]
@@ -204,6 +213,7 @@ export type RoomAction =
   | { action: 'rotate_map'; map_id: number; angle: number }
   | { action: 'select_map'; map_id: number }
   | { action: 'save_map' | 'backup_map' | 'fast_map' }
+)
 
 // ---- Raumlisten
 export interface ShortcutRoom {
@@ -224,6 +234,8 @@ export interface ServerProblem {
 export interface Shortcut {
   id: number
   name: string
+  /** Karte der Raum-IDs; fehlt oder -1: unbekannt */
+  map_id?: number
   rooms: ShortcutRoom[]
   stages: number
   editable: boolean
@@ -235,14 +247,17 @@ export interface ShortcutOverview extends ServerProblem {
   ok: boolean
   cached?: boolean
   items: Shortcut[]
+  /** Räume der aktiven Karte */
   rooms: RoomName[]
+  rooms_by_map: Record<string, RoomName[]>
+  maps: SavedMaps
   options: { suction: SuctionLevel[]; water: WaterLevel[]; modes: string[] }
 }
 
 export type ShortcutAction =
   | { action: 'start' | 'delete'; id: number }
   | { action: 'rename'; id: number; name: string }
-  | { action: 'save'; id: number | null; name: string; rooms: ShortcutRoom[] }
+  | { action: 'save'; id: number | null; name: string; rooms: ShortcutRoom[]; map_id?: number }
 
 // ---- Sicherungen und Diagnose
 export interface Backup {

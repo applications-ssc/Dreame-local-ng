@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import TabGroup from '@/components/base/TabGroup.vue'
+import InactiveMapNotice from '@/components/map/InactiveMapNotice.vue'
 import MapPanel from '@/components/map/MapPanel.vue'
 import MapStage from '@/components/map/MapStage.vue'
 import ZonePanel from '@/components/map/ZonePanel.vue'
@@ -46,6 +47,7 @@ const tabs = computed(() => [
     <MapStage />
     <aside class="side" :aria-label="t('rooms.tools')">
       <ConnectionAlerts />
+      <InactiveMapNotice />
       <TabGroup v-model="tab" :tabs="tabs" :label="t('rooms.tabs')">
         <template #rooms><RoomPanel /></template>
         <template #zones><ZonePanel /></template>

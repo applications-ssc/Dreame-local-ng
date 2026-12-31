@@ -114,6 +114,12 @@ export const ROTATIONS = [0, 90, 180, 270]
 export const BLOCKED_ON_LIVE_MAP = new Set<RoomAction['action']>([
   'clean', 'merge', 'split', 'rename', 'hide_room', 'set_room_type', 'set_floor', 'zones', 'rotate_map', 'rename_map',
 ])
+/** Der Roboter wendet sie auf seine eigene Karte an, weil der Befehl keine Karte nennt (`CURRENT_MAP_ONLY` im Server). */
+export const NEEDS_ACTIVE_MAP = new Set<RoomAction['action']>([
+  'clean', 'zone_clean', 'hide_room', 'zones', 'set_order', 'set_cleanset',
+])
+/** Betreffen die Karte, die der Roboter gerade geladen hat, nicht die angezeigte */
+export const IGNORES_VIEWED_MAP = new Set<RoomAction['action']>(['request_map', 'save_map', 'fast_map'])
 /** Aktionen, nach denen der Roboter eine neue Karte schickt */
 export const CHANGES_MAP = new Set<RoomAction['action']>([
   'merge', 'split', 'rename', 'hide_room', 'select_map', 'save_map', 'rename_map', 'rotate_map', 'set_floor',

@@ -22,6 +22,8 @@ import shortcuts
 log = logging.getLogger("actions")
 
 START_CUSTOM = (4, 1)
+# Die Nutzlast nennt keine Karte: Der Roboter wendet sie auf die Karte an, auf der er arbeitet.
+CURRENT_MAP_ONLY = {"hide_room", "zones", "set_order", "set_cleanset", "clean", "zone_clean"}
 MODE_ROOMS, MODE_ZONES, MODE_FAST_MAP = 18, 19, 21
 
 
@@ -94,10 +96,15 @@ class RoomActions:
             return failure(exc)
 
     async def _run_on_map(self, action: str, body: dict[str, Any]) -> dict[str, Any]:
-        m = await asyncio.to_thread(self.maps.load)
+        wanted = int(body.get("map_id") or 0) or None
+        # save_map darf eine noch ungespeicherte Karte nennen (siehe _from_body)
+        listed = None if action == "save_map" else wanted
+        m = await asyncio.to_thread(self.maps.load, "saved", listed)
         if not m:
-            return failure(Problem("no_map", "keine Karte geladen"))
-        map_id = int(body.get("map_id") or m["map_id"])
+            raise await asyncio.to_thread(self.maps.missing, listed)
+        if listed and action in CURRENT_MAP_ONLY and not self.maps.is_current(m):
+            raise Problem("map_not_active", f"Karte {listed} ist nicht die aktive Karte des Roboters", id=listed)
+        map_id = wanted or m["map_id"]
         if action in self._commands:
             return await self._commands[action](body, map_id)
         if action not in self._edits:
@@ -111,6 +118,7 @@ class RoomActions:
             # Vorschau: Nutzlast zeigen, nichts an den Roboter senden.
             return {"ok": True, "dry_run": True, "sent": False, "params": params}
         log.info("Raum-Aktion %s: %s", action, payload)
+        cleanset_key = self.maps.cleanset_key()  # vor dem Senden: die Karte kann waehrenddessen wechseln
         result = await self.dev.send("action", params, timeout=20)
         events.add("room_edit", action=action, map_id=map_id, payload=events.payload(payload), result=result)
         answer = _answer(result)
@@ -118,9 +126,9 @@ class RoomActions:
         if refused:
             answer = failure(refused, result=result)
         if answer["ok"] and action == "rename":
-            await asyncio.to_thread(self.maps.save_room_name, int(body["id"]), str(body["name"]).strip())
+            await asyncio.to_thread(self.maps.save_room_name, map_id, int(body["id"]), str(body["name"]).strip())
         elif answer["ok"] and action == "set_cleanset":
-            self.maps.edits.remember(self.maps.cleanset_key(), self._room_values(body))
+            self.maps.edits.remember(cleanset_key, self._room_values(body))
         return answer
 
     # ---- ohne Karte
@@ -267,15 +275,18 @@ class ShortcutActions:
     async def _call(self, cmd: str, params: dict | None = None) -> Any:
         return await self.dev.send("action", shortcuts.action_params(self.dev.did, cmd, params), timeout=15)
 
-    async def read(self) -> list[dict]:
-        """Liste und Details vom Roboter (GET_COMMANDS, GET_COMMAND_BY_ID)."""
+    async def _list(self) -> list[dict]:
         res = await self._call("GET_COMMANDS")
         if _rejected(res):
             raise RobotRejected("GET_COMMANDS", res["code"])
         value = shortcuts.out_value(res)
         if value is None:
             value = self.dev.props.get(f"{shortcuts.SIID}.{shortcuts.PROP_PIID}")
-        items = shortcuts.parse_list(value)
+        return shortcuts.parse_list(value)
+
+    async def read(self) -> list[dict]:
+        """Liste und Details vom Roboter (GET_COMMANDS, GET_COMMAND_BY_ID)."""
+        items = await self._list()
         wet, modes = self._wetness(), self.dev.profile.mode_values
         for item in items:
             try:
@@ -325,14 +336,38 @@ class ShortcutActions:
 
     async def _start(self, body: dict[str, Any]) -> tuple[int, Any]:
         sid = shortcuts.check_id(body.get("id"))
-        await self.dev.ensure_saved_map()
+        await self.dev.ensure_saved_map(await self._map_of(sid))
         return sid, await self.dev.send("action", shortcuts.start_params(self.dev.did, sid), timeout=20)
+
+    async def _map_of(self, sid: int) -> int | None:
+        """Karte der Raumliste; None, wenn sie keine nennt. Ohne Antwort zaehlt der letzte bekannte Stand."""
+        try:
+            items = await self._list()
+        except Exception as exc:
+            log.warning("Karte der Raumliste %s nicht gelesen: %s", sid, exc)
+            items = await asyncio.to_thread(self._load_snapshot)
+        return self._known_map(next((i for i in items if i.get("id") == sid), {}))
+
+    @staticmethod
+    def _known_map(item: dict) -> int | None:
+        map_id = shortcuts.map_id_value(item.get("map_id"))
+        return map_id if map_id > 0 else None
+
+    def _new_map(self, wanted: Any) -> int | None:
+        """Karte fuer eine neue Raumliste: die gewuenschte (muss in der Kartenliste stehen), sonst die des Roboters."""
+        if wanted in (None, ""):
+            return self.dev.saved_map_id()
+        map_id = shortcuts.map_id_value(wanted)
+        ids = {e["id"] for e in self.dev.maps.listing()[0]}
+        if map_id <= 0 or (ids and map_id not in ids):
+            raise Problem("unknown_map", f"Karte {wanted} steht nicht in der Kartenliste", id=wanted)
+        return map_id
 
     async def _save(self, body: dict[str, Any]) -> tuple[int, Any]:
         tasks = shortcuts.rooms_from_ui(body.get("rooms"), mode_values=self.dev.profile.mode_values, wetness=self._wetness())
         name = shortcuts.clean_name(body.get("name"))
-        map_id = self.dev.saved_map_id()
         if body.get("id") in (None, ""):
+            map_id = self._new_map(body.get("map_id"))
             sid = shortcuts.next_id(i["id"] for i in await self.read())
             return sid, await self._call("EDIT_COMMAND", shortcuts.edit_create(sid, name, tasks, map_id))
         sid = shortcuts.check_id(body.get("id"))
@@ -342,7 +377,7 @@ class ShortcutActions:
         if not old.get("editable"):
             raise Problem("shortcut_not_editable",
                           "Dieser Kurzbefehl enthält Zonen oder mehrere Durchgänge und wird nicht überschrieben")
-        result = await self._call("EDIT_COMMAND", shortcuts.edit_tasks(sid, tasks, map_id))
+        result = await self._call("EDIT_COMMAND", shortcuts.edit_tasks(sid, tasks, self._known_map(old) or self.dev.saved_map_id()))
         if shortcuts.result_ok(result) and old["name"] != name:
             result = await self._call("EDIT_COMMAND", shortcuts.edit_rename(sid, name))
         return sid, result

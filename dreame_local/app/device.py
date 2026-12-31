@@ -963,8 +963,8 @@ class Device:
             pass
         return None
 
-    async def ensure_saved_map(self) -> None:
-        """Vor Raum-/Zonenreinigung die gespeicherte Karte aktiv setzen.
+    async def ensure_saved_map(self, map_id: int | None = None) -> None:
+        """Vor Raum-/Zonenreinigung die gespeicherte Karte (oder ``map_id``) aktiv setzen.
 
         Der Roboter verliert gelegentlich die Kartenauswahl und startet dann
         jede Reinigung auf einer neuen, leeren Karte (Live-Frame: curid != 24,
@@ -972,7 +972,7 @@ class Device:
         ~15 s mit Fehler "route". Die Auswahl (siid 6/aiid 2, {"sm":{},
         "mapid":id}) ist idempotent und wird deshalb immer vorher gesendet.
         """
-        map_id = self.saved_map_id()
+        map_id = map_id or self.saved_map_id()
         if not map_id:
             return
         value = json.dumps({"sm": {}, "mapid": map_id}, separators=(",", ":"))

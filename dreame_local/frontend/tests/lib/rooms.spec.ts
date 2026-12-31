@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
-  adjacent, floorValue, moveInOrder, orderedIds, orderRanks, orderValue, parseFloor, roomValue, sortRooms, wetnessBand,
+  adjacent, floorValue, moveInOrder, NEEDS_ACTIVE_MAP, orderedIds, orderRanks, orderValue, parseFloor, roomValue, sortRooms, wetnessBand,
 } from '@/lib/rooms'
 import { room } from '../helpers'
 
@@ -50,4 +51,9 @@ describe('Raumwerte', () => {
 it('kennt Nachbarschaft auch, wenn sie nur einseitig eingetragen ist', () => {
   const rooms = [room(1, {}, { nei: [2] }), room(2), room(3)]
   expect([adjacent(rooms, 2, 1), adjacent(rooms, 1, 3), adjacent(rooms, 2, 3)]).toEqual([true, false, null])
+})
+
+it('sperrt auf fremden Karten dieselben Aktionen wie der Server', () => {
+  const server = readFileSync('../app/robot_actions.py', 'utf-8').match(/CURRENT_MAP_ONLY = \{(.*?)\}/)![1]!
+  expect([...NEEDS_ACTIVE_MAP].sort()).toEqual([...server.matchAll(/"(\w+)"/g)].map(([, name]) => name).sort())
 })

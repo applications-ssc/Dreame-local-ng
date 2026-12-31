@@ -57,7 +57,8 @@ class MapStore:
 
     def __init__(self, root: Callable[[], Path]) -> None:
         self._root = root  # als Funktion: UID/DID stehen erst nach dem Verbinden fest
-        self._cache: tuple[Any, tuple[list[dict], int | None], ActiveMap | None] | None = None
+        # Signatur, Kartenliste, aktive Karte, Zeit von Slot 9, bereits decodierte Eintraege je ID
+        self._cache: tuple[Any, tuple[list[dict], int | None], ActiveMap | None, float, dict[int, ActiveMap | None]] | None = None
         self._robot: tuple[Any, RobotMap | None, bool] | None = None
 
     def listing(self) -> tuple[list[dict], int | None]:
@@ -76,6 +77,24 @@ class MapStore:
         oder die Liste keine aktive Karte nennt.
         """
         return self._load()[2]
+
+    def current_id(self) -> int | None:
+        """Karte, auf der der Roboter arbeitet: ``curr_id``, sonst die aktive Karte.
+
+        Kann eine noch ungespeicherte Karte sein, die :meth:`saved` nicht liefert.
+        """
+        _, (entries, curr), active, *_ = self._load()
+        return curr if active is None or (curr and entries) else active.map_id
+
+    def saved(self, map_id: int) -> ActiveMap | None:
+        """Beliebige gespeicherte Karte nach ID; None, wenn sie nicht in der Liste steht."""
+        _, (entries, _curr), active, mtime, decoded = self._load()
+        if active is not None and active.map_id == map_id:
+            return active
+        blobs = [e["blob"] for e in entries if e["id"] == map_id]
+        if blobs and map_id not in decoded:
+            decoded[map_id] = next(filter(None, (_decode(blob, "9", mtime) for blob in blobs)), None)
+        return decoded.get(map_id)
 
     def robot_map(self, active: ActiveMap, live_map_id: int | None) -> RobotMap | None:
         """Frame aus Slot 0/1, den die Integration unveraendert zeigen kann, sonst None.
@@ -146,7 +165,7 @@ class MapStore:
             except OSError:
                 continue
         listing = mapblob.map_list(texts.get("9"))
-        cache = self._cache = (sig, listing, self._pick(listing, texts, mtimes))
+        cache = self._cache = (sig, listing, self._pick(listing, texts, mtimes), mtimes.get("9", 0.0), {})
         return cache
 
     @staticmethod
