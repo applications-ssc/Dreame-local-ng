@@ -177,8 +177,8 @@ def render_png(img: bytes, width: int, height: int, scale: int = 4, level: int =
 def _frame_map_table() -> bytes:
     table = bytearray(256)
     for v in range(256):
-        if 1 <= v <= 6:
-            table[v] = (v << 2) & 0xFF
+        if 1 <= v <= 60:  # 61 bis 63 sind in der frame_map-Kodierung belegt (unbekannt, Boden, Wand)
+            table[v] = v << 2
         elif v == 0:
             table[v] = 0
         elif v in (249, 250, 251, 254):

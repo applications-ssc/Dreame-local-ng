@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 import events
 from mapblob import MapFrame
-from mapstore import ActiveMap
+from mapstore import ActiveMap, shows_map
 from mapview import to_frame_map
 
 if TYPE_CHECKING:
@@ -105,20 +105,24 @@ class LiveMap:
 
 
 async def live_map_blob(dev: Device) -> str:
-    """Vollstaendigen I-Frame aus der gespeicherten Map-List liefern.
+    """Vollstaendiger I-Frame fuer die Integration.
 
-    Der Roboter stellt im Docked-Zustand keine Live-Karte bereit. Die
-    Integration braucht aber einen I-Frame, damit Kamera und Karten-Card
-    verfuegbar werden. Wir nehmen deshalb die gespeicherte Karte
-    (siehe ``MapStore.active``), nicht den kleinen P-Frame, und markieren
-    sie als wiederhergestellte/aktuelle Karte.
+    Bevorzugt der neueste Frame, den der Roboter selbst hochgeladen hat: Er enthaelt Raeume,
+    Hindernisse und Spur, und die folgenden P-Frames schliessen mit Karten- und Frame-ID an ihn an.
+    Fehlt ein brauchbarer (siehe ``MapStore.robot_map``), wird die gespeicherte Karte
+    (``MapStore.active``) als aktuelle Karte aufbereitet, damit Kamera und Karten-Card auch
+    im Docked-Zustand verfuegbar sind.
     """
     # Zustand im Event-Loop lesen, gerechnet wird im Thread
     live, path = dev.props.get("6.1"), dev.map_path
 
     def build() -> str:
         active = dev.maps.active()
-        return dev.live_map.blob(active.text, live, path) if active else ""
+        if active is None:
+            return ""
+        frame = MapFrame.parse(live)
+        robot = dev.maps.robot_map(active, frame.map_id if frame else None)
+        return robot.text if robot else dev.live_map.blob(active.text, live, path)
 
     return await asyncio.to_thread(build)
 
@@ -129,15 +133,18 @@ def _parse(value: Any) -> tuple[MapFrame | None, dict[str, Any]]:
 
 
 class FrameRelay:
-    """Schreibt die Kartenframes in den Statusmeldungen eines Roboters auf die gespeicherte Karte um.
+    """Reicht die Kartenframes in den Statusmeldungen eines Roboters weiter, wenn noetig umgeschrieben.
 
-    Die Live-P-Frames des Roboters tragen eine temporaere Map-ID (z. B. 5); die Integration verwirft
-    sie dann. Beim Weiterleiten wird nur die Map-ID auf die gespeicherte Karte umgeschrieben, Frame-ID
-    und Position bleiben die des Live-Frames.
+    Die Live-Frames tragen eine laufende Map-ID (z. B. 1), nicht die der gespeicherten Karte. Kennt die
+    Integration den I-Frame des Roboters mit derselben ID (``MapStore.robot_map``), bleiben sie
+    unveraendert: Eine andere ID wuerde sie zwingen, die Karte bei jedem Frame neu anzufordern.
+    Sonst hat sie die aufbereitete gespeicherte Karte, und nur die Map-ID wird auf diese
+    umgeschrieben. Frame-ID und Position bleiben die des Live-Frames.
     """
 
     def __init__(self, device: Device) -> None:
         self.dev = device
+        self._map_text = ""  # gespeicherte Karte beim letzten Live-Frame
         self._noted: tuple = ()
         self._noted_at = 0.0
 
@@ -169,6 +176,9 @@ class FrameRelay:
                 # (gespeicherte Karte) enthaelt keinen Pfad; ohne diese Sammlung
                 # wuerde die Action-Antwort die gefahrene Spur immer wieder leeren.
                 self.dev.add_map_path(info.get("tr"))
+                if await asyncio.to_thread(self._robot_shown, live, info, active):
+                    self._note(live, active.map_id, "passed")
+                    continue
                 self._note(live, active.map_id, "restored" if live.kind == "I" else "id_rewritten")
                 param["value"] = await asyncio.to_thread(
                     self._rewrite, live, active, self.dev.props.get("6.1"), self.dev.map_path)
@@ -181,6 +191,18 @@ class FrameRelay:
         # Neue, ungespeicherte Etage: Live-Frames gehoeren zu einer anderen Karte als der
         # gespeicherten. Umschreiben oder Ersetzen wuerde sie mit der alten ueberdecken.
         return self.dev.maps.active() if self.dev.maps.current_is_saved() else None
+
+    def _robot_shown(self, live: MapFrame, info: dict[str, Any], active: ActiveMap) -> bool:
+        """True, wenn die Integration mit dem unveraenderten Frame arbeiten kann."""
+        if live.kind == "I":
+            return shows_map(info, active) is not None
+        known, self._map_text = self._map_text, active.text
+        if known and known != active.text:
+            # Gespeicherte Karte geaendert (z. B. Raumname): einmal umschreiben, dann fordert die
+            # Integration die Karte neu an und bekommt den neuen Stand.
+            return False
+        robot = self.dev.maps.robot_map(active, live.map_id)
+        return robot is not None and robot.map_id == live.map_id
 
     def _rewrite(self, live: MapFrame, active: ActiveMap, live_text: Any, path: str) -> str:
         """I-Frame durch die aufbereitete gespeicherte Karte ersetzen, sonst nur die Karten-ID umschreiben.

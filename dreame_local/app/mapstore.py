@@ -20,6 +20,29 @@ class ActiveMap:
         return int.from_bytes(self.decoded[0][0:2], "little")
 
 
+@dataclass(frozen=True)
+class RobotMap:
+    """Neuester vollstaendiger Frame, den der Roboter selbst hochgeladen hat (Slot 0/1)."""
+    text: str
+    map_id: int  # laufende ID aus dem Kopf; nicht die ID der gespeicherten Karte
+
+
+def shows_map(info: dict[str, Any], active: ActiveMap) -> bool | None:
+    """Kann die Integration einen I-Frame des Roboters unveraendert als aktuelle Karte zeigen?
+
+    True: ``ris`` = 2 und die eingebettete Karte (``rism``) ist die aktive gespeicherte Karte.
+    False: Der Frame gehoert laut ``curid`` zu einer anderen Karte (neue Etage, Kartierung).
+    None: Raeume fehlen im Frame (z. B. L10s), er muss durch die gespeicherte Karte ersetzt werden.
+    """
+    try:
+        if info.get("curid") not in (None, "") and int(info["curid"]) != active.map_id:
+            return False
+    except (TypeError, ValueError):
+        return None
+    saved = mapblob.MapFrame.parse(info.get("rism")) if info.get("ris") == 2 else None
+    return True if saved is not None and saved.map_id == active.map_id else None
+
+
 def _decode(text: Any, source: str, mtime: float) -> ActiveMap | None:
     if not isinstance(text, str) or text.lstrip().startswith("{"):
         return None
@@ -35,6 +58,7 @@ class MapStore:
     def __init__(self, root: Callable[[], Path]) -> None:
         self._root = root  # als Funktion: UID/DID stehen erst nach dem Verbinden fest
         self._cache: tuple[Any, tuple[list[dict], int | None], ActiveMap | None] | None = None
+        self._robot: tuple[Any, RobotMap | None, bool] | None = None
 
     def listing(self) -> tuple[list[dict], int | None]:
         """Eintraege der Kartenliste und ``curr_id`` (siehe ``mapblob.map_list``)."""
@@ -52,6 +76,53 @@ class MapStore:
         oder die Liste keine aktive Karte nennt.
         """
         return self._load()[2]
+
+    def robot_map(self, active: ActiveMap, live_map_id: int | None) -> RobotMap | None:
+        """Frame aus Slot 0/1, den die Integration unveraendert zeigen kann, sonst None.
+
+        ``live_map_id`` ist die Karten-ID des letzten Live-Frames. Der Frame einer anderen als der
+        aktiven Karte zaehlt nur, wenn der Roboter gerade auf dieser Karte arbeitet.
+        """
+        root = self._root()
+        newest: tuple[int, Path] | None = None
+        for name in ("0", "1"):
+            try:
+                found = ((root / name).stat().st_mtime_ns, root / name)
+            except OSError:
+                continue
+            newest = found if newest is None else max(newest, found)
+        if newest is None:
+            return None
+        sig = (*newest, active.text, active.mtime)
+        cache = self._robot
+        if cache is None or cache[0] != sig:
+            cache = self._robot = (sig, *self._read_robot(newest[1], newest[0] / 1e9, active))
+        _, item, other = cache
+        return None if item is None or (other and item.map_id != live_map_id) else item
+
+    @staticmethod
+    def _read_robot(path: Path, mtime: float, active: ActiveMap) -> tuple[RobotMap | None, bool]:
+        """(Frame, gehoert er zu einer anderen Karte?)"""
+        try:
+            text = path.read_text(errors="replace").strip()
+        except OSError:
+            return None, False
+        frame = mapblob.MapFrame.parse(text)
+        info = frame.info if frame else None
+        if frame is None or info is None or frame.kind != "I":
+            return None, False
+        shown = shows_map(info, active)
+        if shown is None:
+            return None, False
+        if shown and active.mtime > mtime:
+            # Die gespeicherte Karte wurde danach geaendert (z. B. Raumname): neuen Stand einbetten.
+            # Bei anderer Raumaufteilung passen auch die Pixel des Frames nicht mehr.
+            old, new = mapblob.MapFrame.parse(info["rism"]), mapblob.MapFrame(active.decoded[0])
+            if old is None or (old.width, old.height, old.pixels) != (new.width, new.height, new.pixels):
+                return None, False
+            frame.info = {**info, "rism": active.text}
+            text = frame.encode()
+        return RobotMap(text, frame.map_id), not shown
 
     def _load(self):
         root = self._root()
