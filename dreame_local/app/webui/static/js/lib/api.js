@@ -28,8 +28,9 @@ async function send(url,body,fallback){
   return r;
 }
 
-export async function getState(){
-  const s=await fresh('api/state');
+// props: auch alle Roboterwerte (props) liefern; nur die Diagnose braucht sie.
+export async function getState(props=false){
+  const s=await fresh('api/state',props?{}:{props:0});
   if(s.state===undefined)throw new Error('ungültige Antwort');
   return s;
 }

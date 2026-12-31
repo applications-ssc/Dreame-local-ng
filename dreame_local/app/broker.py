@@ -141,7 +141,7 @@ class MqttBroker:
         on_connect: EventCb | None = None,
         on_disconnect: EventCb | None = None,
         device_ip: str = "",
-        transform: Callable[[str, bytes], bytes] | None = None,
+        transform: Callable[[str, bytes], Awaitable[bytes]] | None = None,
     ) -> None:
         self.port = port
         self.on_publish = on_publish
@@ -290,7 +290,7 @@ class MqttBroker:
                     forwarded = payload
                     if self.transform is not None:
                         try:
-                            forwarded = self.transform(topic, payload)
+                            forwarded = await self.transform(topic, payload)
                         except Exception:
                             forwarded = payload
                     await self.publish(topic, forwarded, qos=1, exclude=sess)

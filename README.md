@@ -194,7 +194,7 @@ dig +short 10000.mt.eu.iot.dreame.tech @10.10.48.3
 Über das Add-on-Panel (Ingress) oder `http://<HA-IP>:8099`:
 
 ```
-GET  /api/state
+GET  /api/state              (mit ?props=0 ohne die einzelnen Roboterwerte)
 POST /api/command   {"action":"start"}
 POST /api/command   {"set":"SUCTION_LEVEL","value":"turbo"}
 POST /api/command   {"method":"get_properties","params":[{"did":"…","siid":3,"piid":1}]}

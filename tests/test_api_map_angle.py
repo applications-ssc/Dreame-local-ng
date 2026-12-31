@@ -3,12 +3,11 @@ import base64
 import json
 from pathlib import Path
 import sys
-from types import SimpleNamespace
 import unittest
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "app"))
-from frames import as_current_map
+from frames import LiveMap
 
 
 def frame(angle, *, frame_id=1, x=100, y=-50):
@@ -31,7 +30,7 @@ def decode(blob):
 
 class MapAngleTests(unittest.TestCase):
     def current(self, live, saved):
-        return as_current_map(SimpleNamespace(props={"6.1": live} if live else {}, map_path=""), saved)
+        return LiveMap().blob(saved, live, "")
 
     def test_signed_angle_and_large_positive_preserve_both_bytes(self):
         for angle in (-32768, -360, -180, -30, -1, 0, 90, 255, 256, 300, 359, 32767):

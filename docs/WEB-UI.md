@@ -20,7 +20,7 @@ Auf der Serverseite nimmt `web.py` nur Anfragen an. Kartendaten liefert `mapmode
 - **URLs sind relativ** (`static/…`, `api/…`), sonst funktionieren HA-Ingress und Reverse-Proxys nicht.
 - **Nur `lib/api.js` spricht mit dem Server.**
 - **`lib/` bleibt frei von DOM und Oberfläche.** ESLint meldet Verstöße.
-- **`api/state` wird je Seite einmal abgefragt.** Teile der Seite melden sich mit `robot.subscribe()` an; `pollState()` startet die Abfrage.
+- **`api/state` wird je Seite einmal abgefragt.** Teile der Seite melden sich mit `robot.subscribe()` an; `pollState()` startet die Abfrage. Die Roboterwerte (`props`) kommen nur mit, wenn die Seite `robot.withProps=true` setzt, wie die Diagnose.
 
 - **Der Roboter wird an einer Stelle gewählt.** `shell.js` ruft `useRobot(did)` auf, `lib/api.js` hängt `did` an jede Anfrage. Auch Bild- und Download-URLs kommen deshalb aus `lib/api.js`. Die Auswahl gilt je Tab.
 

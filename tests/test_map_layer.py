@@ -82,7 +82,7 @@ class ActiveMapTests(Base):
 
     def everyone(self):
         return {self.dev.saved_map_id(), self.dev.maps.active().map_id, Web(self.dev, data_dir=self.data).robot().maps.load()["map_id"],
-                MapFrame.parse(live_map_blob(self.dev)).map_id}
+                MapFrame.parse(asyncio.run(live_map_blob(self.dev))).map_id}
 
     def test_current_map_need_not_be_first(self):
         write_list(self.root, [24, 26, 27], curr=26)
