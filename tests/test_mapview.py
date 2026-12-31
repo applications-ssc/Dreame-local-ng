@@ -67,7 +67,7 @@ def ref_png(img, width, height, level=6):
 def ref_frame_map(pixels):
     data = bytearray(pixels)
     for i, value in enumerate(data):
-        if 1 <= value <= 6:
+        if 1 <= value <= 60:
             data[i] = (value << 2) & 0xFF
         elif value == 0:
             data[i] = 0

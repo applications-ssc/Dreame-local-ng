@@ -429,7 +429,7 @@ liefert das Add-on den I-Frame jetzt im **frame_map-Format** aus:
 - JSON-Flag `fsm = 1` → der Decoder nimmt den `frame_map`-Zweig, der
   Segment-IDs erhält.
 - Rohpixel werden auf diese Kodierung umgestellt:
-  - Raum 1–6: `segment_id << 2`
+  - Raum 1–60: `segment_id << 2` (bis 0.13.1 nur 1–6, höhere Räume wurden zu Wand)
   - Wand: `252` (Segment 63)
   - Boden: `248` (Segment 62)
   - Unbekannt: `244` (Segment 61)
@@ -443,6 +443,9 @@ Ergebnis mit **unveränderter** Integration:
 camera.l10s_ultra_gen2_map
   rooms: 1,2,3,4,5,6  (alle mit x0/y0/x1/y1)
 ```
+
+Seit der Umstellung in Abschnitt 14 gilt das nur noch, wenn der Roboter selbst keinen
+brauchbaren I-Frame geliefert hat.
 
 Der frühere `map.py`-Patch (Backup `map.py.bak`) ist damit **nicht mehr
 nötig**. Die Originaldatei kann aus dem Backup wiederhergestellt werden;
@@ -572,3 +575,32 @@ Nutzlasten `cw` 5/0/1 in `mapactions.py` mit Tests; Dialog und Abfrage der `md5`
 Die Aktion `save_map` sendet `hsm` und passt nur zur temporären Karte. Nicht belegt und vor dem
 Bau zu klären: Verhalten bei `suw` 6, Rückfall auf die alte Karte nach `{"cw":0}`, und ob
 Tasshack die zweite Karte ohne Neuladen der Integration übernimmt.
+
+## 14. Wechselnde und verzögerte Karte in HA (MOVA Z60 Ultra Roller, 31.12.2026)
+
+Gemessen am Diagnose-Log vom 28.12.2026 (14 Minuten, 68 Kartenanfragen) und nachgestellt mit dem
+echten Kartencode von Tasshack v2.0.3 und v2.0.5 und einer künstlichen Karte mit 20 Räumen.
+
+Der Roboter nummeriert seine Live-Frames mit einer laufenden Map-ID (gemessen: 1 und 4), die
+gespeicherte Karte hat eine andere (15). Bis 0.13.1 bekam HA beides:
+
+1. P-Frame des Roboters, vom Broker auf ID 15 umgeschrieben. HA kennt diese Karte nicht (mehr) und
+   sendet `REQUEST_MAP`.
+2. Antwort mit unserer aufbereiteten gespeicherten Karte (ID 15): keine Hindernisse, alle Räume mit
+   ID über 6 als Wand. Das ist die Ansicht mit wenigen blauen Räumen.
+3. Der Roboter lädt auf die Anfrage hin Slot 0/1 hoch (im Mittel 1 s nach der Anfrage von HA abgeholt).
+   Dieser Frame ist vollständig (`ris` 2, `fsm` 1, `rism`, `ai_obstacle`), trägt aber ID 1.
+   Das ist die bunte Ansicht.
+4. Nächster P-Frame mit ID 15, weiter bei 1. Im Log alle 5 s.
+
+P-Frames wurden also nie direkt angewendet; jede Positionsmeldung kostete eine Anfrage, zwei
+vollständige Karten und zweimal komplettes Zeichnen. `rpur` = 1 hat dieselbe Wirkung auf unsere Karte,
+ist aber nicht die einzige Ursache: Ohne `rpur` bliebe der Wechsel der Map-ID.
+
+Jetzt gilt: Hat der Roboter einen vollständigen I-Frame der aktiven Karte hochgeladen, antwortet die
+Cloud mit genau diesem und leitet die P-Frames unverändert weiter (`map_frame` mit `action: passed`).
+Auch Frames einer anderen Etage (`curid` ungleich aktive Karte) gehen unverändert durch, solange der
+Roboter dort arbeitet. Nur ohne brauchbaren I-Frame gilt weiter der Weg aus Abschnitt 11.
+
+Annahme: Der Roboter sendet P-Frames von sich aus, ohne `REQUEST_MAP`. Dafür spricht, dass sie im Log
+fest im Sekundenraster liegen. Bleiben sie aus, fordert Tasshack die Karte nach 15 s selbst an.
