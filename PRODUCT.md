@@ -16,13 +16,13 @@ Dreame Local NG ist ein lokaler Ersatz für die Dreame-Cloud und die Dreame-App.
 
 ## Positioning
 
-Vollständiger lokaler Betrieb statt Herstellercloud: Steuerung, Karte, Räume, Kurzbefehle, Sicherungen und Diagnose laufen im eigenen Netz.
+Vollständiger lokaler Betrieb statt Herstellercloud: Steuerung, Karte, Räume, Raumlisten, Sicherungen und Diagnose laufen im eigenen Netz.
 
 ## Operating Context
 
 - Läuft als Home-Assistant-Add-on oder eigener Container, auch hinter HA-Ingress und Reverse-Proxys (relative URLs).
 - Roboter und Nutzer können in getrennten Netzen sitzen.
-- Bereiche der UI: Home, Räume, Kurzbefehle, Sicherungen, Diagnose; Karte mit Zonen, Wänden, Fahrspur und Raumaktionen.
+- Bereiche der UI: Übersicht, Karte & Räume, Raumlisten, Sicherungen, Diagnose; Karte mit Zonen, Wänden, Fahrspur und Raumaktionen.
 - Sprachen: Deutsch und Englisch, Browsersprache beim ersten Aufruf.
 
 ## Capabilities and Constraints

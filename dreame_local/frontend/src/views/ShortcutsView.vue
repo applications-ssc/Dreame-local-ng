@@ -7,7 +7,6 @@ import ShortcutEditor from '@/components/shortcuts/ShortcutEditor.vue'
 import { useText } from '@/composables/useText'
 import { useShortcutsStore } from '@/stores/shortcuts'
 
-const HA_ATTRIBUTE = 'shortcuts'
 const HA_SERVICE = 'dreame_vacuum.vacuum_start_shortcut'
 
 const { t, text } = useText()
@@ -19,7 +18,6 @@ onMounted(shortcuts.load)
   <PageLayout :title="t('shortcuts.title')">
     <template #hint>
       <i18n-t keypath="shortcuts.hint" scope="global">
-        <template #attribute><code>{{ HA_ATTRIBUTE }}</code></template>
         <template #service><code>{{ HA_SERVICE }}</code></template>
       </i18n-t>
     </template>
