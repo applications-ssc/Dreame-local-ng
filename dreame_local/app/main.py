@@ -30,7 +30,7 @@ from web import Web
 
 HERE = Path(__file__).resolve().parent
 OPTIONS = Path(os.environ.get("OPTIONS_FILE", "/data/options.json"))
-VERSION = "0.14.4"
+VERSION = "0.14.5"
 DEFAULT_MODEL = "dreame.vacuum.r2469a"
 
 
