@@ -32,6 +32,7 @@ const swept = computed(() => strokesPath(props.strokes, 'sweep', 'both'))
 }
 .line {
   stroke-width: 2px;
+  stroke-opacity: 0.7;
   vector-effect: non-scaling-stroke;
 }
 .moved {
