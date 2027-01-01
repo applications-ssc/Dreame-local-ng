@@ -601,6 +601,13 @@
     "properties": "Properties",
     "propertiesTitle": "Properties",
     "property": "Property",
+    "filter": "Filter properties",
+    "noMatch": "No property matches the filter.",
+    "sortNext": {
+      "asc": "Sort ascending",
+      "desc": "Sort descending",
+      "none": "Turn sorting off"
+    },
     "value": "Value",
     "valueLabel": "{value} ({label})",
     "events": "Events",

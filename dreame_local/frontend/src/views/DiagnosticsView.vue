@@ -53,7 +53,7 @@ const refresh = () => Promise.all([robot.refresh(), diagnostics.load()])
 </script>
 
 <template>
-  <PageLayout :title="t('diagnostics.title')">
+  <PageLayout :title="t('diagnostics.title')" :class="{ fitted: tab === 'properties' }">
     <template #title><small>{{ summary }}</small></template>
     <div class="tools" role="toolbar" :aria-label="t('diagnostics.toolbar')">
       <RobotCommands size="sm" @sent="diagnostics.load" />
@@ -91,6 +91,18 @@ main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.8rem;
+}
+/* Fensterhoch: In den Eigenschaften scrollt nur die Tabelle. */
+.fitted {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  padding-bottom: 1rem;
+}
+.fitted :deep([role='tabpanel']) {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
 }
 small {
   margin-left: 0.6rem;

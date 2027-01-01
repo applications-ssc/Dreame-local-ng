@@ -601,6 +601,13 @@
     "properties": "Eigenschaften",
     "propertiesTitle": "Eigenschaften (Properties)",
     "property": "Eigenschaft",
+    "filter": "Eigenschaften filtern",
+    "noMatch": "Keine Eigenschaft passt zum Filter.",
+    "sortNext": {
+      "asc": "Aufsteigend sortieren",
+      "desc": "Absteigend sortieren",
+      "none": "Sortierung ausschalten"
+    },
     "value": "Wert",
     "valueLabel": "{value} ({label})",
     "events": "Ereignisse",
