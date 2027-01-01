@@ -1,0 +1,654 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2027-01-01T22:01:51+00:00",
+  "title": "Design System: Dreame Local NG",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Papiergrau",
+        "canonical": "#f3f1ec",
+        "tonalRamp": [
+          "oklch(15% 0.007 89)",
+          "oklch(26% 0.007 89)",
+          "oklch(38% 0.007 89)",
+          "oklch(49% 0.007 89)",
+          "oklch(61% 0.007 89)",
+          "oklch(72% 0.007 89)",
+          "oklch(84% 0.007 89)",
+          "oklch(95% 0.007 89)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Weiß",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(26% 0.000 0)",
+          "oklch(38% 0.000 0)",
+          "oklch(49% 0.000 0)",
+          "oklch(61% 0.000 0)",
+          "oklch(72% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "surface-sunken": {
+        "role": "neutral",
+        "displayName": "Vertieftes Grau",
+        "canonical": "#ebe8e1",
+        "tonalRamp": [
+          "oklch(15% 0.010 87)",
+          "oklch(26% 0.010 87)",
+          "oklch(38% 0.010 87)",
+          "oklch(49% 0.010 87)",
+          "oklch(61% 0.010 87)",
+          "oklch(72% 0.010 87)",
+          "oklch(84% 0.010 87)",
+          "oklch(95% 0.010 87)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Haarlinie",
+        "canonical": "#d9d5ca",
+        "tonalRamp": [
+          "oklch(15% 0.016 90)",
+          "oklch(26% 0.016 90)",
+          "oklch(38% 0.016 90)",
+          "oklch(49% 0.016 90)",
+          "oklch(61% 0.016 90)",
+          "oklch(72% 0.016 90)",
+          "oklch(84% 0.016 90)",
+          "oklch(95% 0.016 90)"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Kräftige Linie",
+        "canonical": "#7d786c",
+        "tonalRamp": [
+          "oklch(15% 0.019 88)",
+          "oklch(26% 0.019 88)",
+          "oklch(38% 0.019 88)",
+          "oklch(49% 0.019 88)",
+          "oklch(61% 0.019 88)",
+          "oklch(72% 0.019 88)",
+          "oklch(84% 0.019 88)",
+          "oklch(95% 0.019 88)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Tinte",
+        "canonical": "#1d2125",
+        "tonalRamp": [
+          "oklch(15% 0.010 248)",
+          "oklch(26% 0.010 248)",
+          "oklch(38% 0.010 248)",
+          "oklch(49% 0.010 248)",
+          "oklch(61% 0.010 248)",
+          "oklch(72% 0.010 248)",
+          "oklch(84% 0.010 248)",
+          "oklch(95% 0.010 248)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Gedämpfte Tinte",
+        "canonical": "#565b61",
+        "tonalRamp": [
+          "oklch(15% 0.012 253)",
+          "oklch(26% 0.012 253)",
+          "oklch(38% 0.012 253)",
+          "oklch(49% 0.012 253)",
+          "oklch(61% 0.012 253)",
+          "oklch(72% 0.012 253)",
+          "oklch(84% 0.012 253)",
+          "oklch(95% 0.012 253)"
+        ]
+      },
+      "petrol": {
+        "role": "primary",
+        "displayName": "Werkstatt-Petrol",
+        "canonical": "#0b5f73",
+        "tonalRamp": [
+          "oklch(15% 0.078 220)",
+          "oklch(26% 0.078 220)",
+          "oklch(38% 0.078 220)",
+          "oklch(49% 0.078 220)",
+          "oklch(61% 0.078 220)",
+          "oklch(72% 0.078 220)",
+          "oklch(84% 0.078 220)",
+          "oklch(95% 0.078 220)"
+        ]
+      },
+      "petrol-deep": {
+        "role": "primary",
+        "displayName": "Tiefes Petrol",
+        "canonical": "#094d5f",
+        "tonalRamp": [
+          "oklch(15% 0.068 222)",
+          "oklch(26% 0.068 222)",
+          "oklch(38% 0.068 222)",
+          "oklch(49% 0.068 222)",
+          "oklch(61% 0.068 222)",
+          "oklch(72% 0.068 222)",
+          "oklch(84% 0.068 222)",
+          "oklch(95% 0.068 222)"
+        ]
+      },
+      "petrol-soft": {
+        "role": "primary",
+        "displayName": "Petrol-Schleier",
+        "canonical": "#d6eaf0",
+        "tonalRamp": [
+          "oklch(15% 0.023 218)",
+          "oklch(26% 0.023 218)",
+          "oklch(38% 0.023 218)",
+          "oklch(49% 0.023 218)",
+          "oklch(61% 0.023 218)",
+          "oklch(72% 0.023 218)",
+          "oklch(84% 0.023 218)",
+          "oklch(95% 0.023 218)"
+        ]
+      },
+      "ok": {
+        "role": "tertiary",
+        "displayName": "Betriebsgrün",
+        "canonical": "#1b6e3c",
+        "tonalRamp": [
+          "oklch(15% 0.111 152)",
+          "oklch(26% 0.111 152)",
+          "oklch(38% 0.111 152)",
+          "oklch(49% 0.111 152)",
+          "oklch(61% 0.111 152)",
+          "oklch(72% 0.111 152)",
+          "oklch(84% 0.111 152)",
+          "oklch(95% 0.111 152)"
+        ]
+      },
+      "warn": {
+        "role": "tertiary",
+        "displayName": "Bernstein",
+        "canonical": "#7a4f00",
+        "tonalRamp": [
+          "oklch(15% 0.099 73)",
+          "oklch(26% 0.099 73)",
+          "oklch(38% 0.099 73)",
+          "oklch(49% 0.099 73)",
+          "oklch(61% 0.099 73)",
+          "oklch(72% 0.099 73)",
+          "oklch(84% 0.099 73)",
+          "oklch(95% 0.099 73)"
+        ]
+      },
+      "warn-soft": {
+        "role": "tertiary",
+        "displayName": "Bernstein-Schleier",
+        "canonical": "#f6e8c8",
+        "tonalRamp": [
+          "oklch(15% 0.045 87)",
+          "oklch(26% 0.045 87)",
+          "oklch(38% 0.045 87)",
+          "oklch(49% 0.045 87)",
+          "oklch(61% 0.045 87)",
+          "oklch(72% 0.045 87)",
+          "oklch(84% 0.045 87)",
+          "oklch(95% 0.045 87)"
+        ]
+      },
+      "danger": {
+        "role": "tertiary",
+        "displayName": "Warnrot",
+        "canonical": "#b3261e",
+        "tonalRamp": [
+          "oklch(15% 0.178 29)",
+          "oklch(26% 0.178 29)",
+          "oklch(38% 0.178 29)",
+          "oklch(49% 0.178 29)",
+          "oklch(61% 0.178 29)",
+          "oklch(72% 0.178 29)",
+          "oklch(84% 0.178 29)",
+          "oklch(95% 0.178 29)"
+        ]
+      },
+      "danger-soft": {
+        "role": "tertiary",
+        "displayName": "Warnrot-Schleier",
+        "canonical": "#f7dcd9",
+        "tonalRamp": [
+          "oklch(15% 0.030 25)",
+          "oklch(26% 0.030 25)",
+          "oklch(38% 0.030 25)",
+          "oklch(49% 0.030 25)",
+          "oklch(61% 0.030 25)",
+          "oklch(72% 0.030 25)",
+          "oklch(84% 0.030 25)",
+          "oklch(95% 0.030 25)"
+        ]
+      },
+      "map-ground": {
+        "role": "neutral",
+        "displayName": "Kartengrund",
+        "canonical": "#e4e1d9",
+        "tonalRamp": [
+          "oklch(15% 0.011 90)",
+          "oklch(26% 0.011 90)",
+          "oklch(38% 0.011 90)",
+          "oklch(49% 0.011 90)",
+          "oklch(61% 0.011 90)",
+          "oklch(72% 0.011 90)",
+          "oklch(84% 0.011 90)",
+          "oklch(95% 0.011 90)"
+        ]
+      },
+      "zone-no-go": {
+        "role": "secondary",
+        "displayName": "Sperrzonen-Rot",
+        "canonical": "#c0182b",
+        "tonalRamp": [
+          "oklch(15% 0.197 23)",
+          "oklch(26% 0.197 23)",
+          "oklch(38% 0.197 23)",
+          "oklch(49% 0.197 23)",
+          "oklch(61% 0.197 23)",
+          "oklch(72% 0.197 23)",
+          "oklch(84% 0.197 23)",
+          "oklch(95% 0.197 23)"
+        ]
+      },
+      "zone-no-mop": {
+        "role": "secondary",
+        "displayName": "Wischverbot-Blau",
+        "canonical": "#1f4eb4",
+        "tonalRamp": [
+          "oklch(15% 0.170 263)",
+          "oklch(26% 0.170 263)",
+          "oklch(38% 0.170 263)",
+          "oklch(49% 0.170 263)",
+          "oklch(61% 0.170 263)",
+          "oklch(72% 0.170 263)",
+          "oklch(84% 0.170 263)",
+          "oklch(95% 0.170 263)"
+        ]
+      },
+      "zone-clean": {
+        "role": "secondary",
+        "displayName": "Reinigungszonen-Grün",
+        "canonical": "#0f7a35",
+        "tonalRamp": [
+          "oklch(15% 0.138 149)",
+          "oklch(26% 0.138 149)",
+          "oklch(38% 0.138 149)",
+          "oklch(49% 0.138 149)",
+          "oklch(61% 0.138 149)",
+          "oklch(72% 0.138 149)",
+          "oklch(84% 0.138 149)",
+          "oklch(95% 0.138 149)"
+        ]
+      },
+      "night": {
+        "role": "neutral",
+        "displayName": "Nachtgrund",
+        "canonical": "#14181c",
+        "tonalRamp": [
+          "oklch(15% 0.010 248)",
+          "oklch(26% 0.010 248)",
+          "oklch(38% 0.010 248)",
+          "oklch(49% 0.010 248)",
+          "oklch(61% 0.010 248)",
+          "oklch(72% 0.010 248)",
+          "oklch(84% 0.010 248)",
+          "oklch(95% 0.010 248)"
+        ]
+      },
+      "night-surface": {
+        "role": "neutral",
+        "displayName": "Nachtfläche",
+        "canonical": "#1c2127",
+        "tonalRamp": [
+          "oklch(15% 0.014 253)",
+          "oklch(26% 0.014 253)",
+          "oklch(38% 0.014 253)",
+          "oklch(49% 0.014 253)",
+          "oklch(61% 0.014 253)",
+          "oklch(72% 0.014 253)",
+          "oklch(84% 0.014 253)",
+          "oklch(95% 0.014 253)"
+        ]
+      },
+      "night-surface-sunken": {
+        "role": "neutral",
+        "displayName": "Vertiefte Nachtfläche",
+        "canonical": "#262c33",
+        "tonalRamp": [
+          "oklch(15% 0.015 252)",
+          "oklch(26% 0.015 252)",
+          "oklch(38% 0.015 252)",
+          "oklch(49% 0.015 252)",
+          "oklch(61% 0.015 252)",
+          "oklch(72% 0.015 252)",
+          "oklch(84% 0.015 252)",
+          "oklch(95% 0.015 252)"
+        ]
+      },
+      "night-line": {
+        "role": "neutral",
+        "displayName": "Nacht-Haarlinie",
+        "canonical": "#333b44",
+        "tonalRamp": [
+          "oklch(15% 0.019 251)",
+          "oklch(26% 0.019 251)",
+          "oklch(38% 0.019 251)",
+          "oklch(49% 0.019 251)",
+          "oklch(61% 0.019 251)",
+          "oklch(72% 0.019 251)",
+          "oklch(84% 0.019 251)",
+          "oklch(95% 0.019 251)"
+        ]
+      },
+      "night-line-strong": {
+        "role": "neutral",
+        "displayName": "Kräftige Nachtlinie",
+        "canonical": "#78838e",
+        "tonalRamp": [
+          "oklch(15% 0.021 248)",
+          "oklch(26% 0.021 248)",
+          "oklch(38% 0.021 248)",
+          "oklch(49% 0.021 248)",
+          "oklch(61% 0.021 248)",
+          "oklch(72% 0.021 248)",
+          "oklch(84% 0.021 248)",
+          "oklch(95% 0.021 248)"
+        ]
+      },
+      "night-ink": {
+        "role": "neutral",
+        "displayName": "Nachttinte",
+        "canonical": "#eceff2",
+        "tonalRamp": [
+          "oklch(15% 0.005 248)",
+          "oklch(26% 0.005 248)",
+          "oklch(38% 0.005 248)",
+          "oklch(49% 0.005 248)",
+          "oklch(61% 0.005 248)",
+          "oklch(72% 0.005 248)",
+          "oklch(84% 0.005 248)",
+          "oklch(95% 0.005 248)"
+        ]
+      },
+      "night-muted": {
+        "role": "neutral",
+        "displayName": "Gedämpfte Nachttinte",
+        "canonical": "#a4adb6",
+        "tonalRamp": [
+          "oklch(15% 0.016 248)",
+          "oklch(26% 0.016 248)",
+          "oklch(38% 0.016 248)",
+          "oklch(49% 0.016 248)",
+          "oklch(61% 0.016 248)",
+          "oklch(72% 0.016 248)",
+          "oklch(84% 0.016 248)",
+          "oklch(95% 0.016 248)"
+        ]
+      },
+      "night-petrol": {
+        "role": "primary",
+        "displayName": "Helles Türkis",
+        "canonical": "#5cc4dc",
+        "tonalRamp": [
+          "oklch(15% 0.102 215)",
+          "oklch(26% 0.102 215)",
+          "oklch(38% 0.102 215)",
+          "oklch(49% 0.102 215)",
+          "oklch(61% 0.102 215)",
+          "oklch(72% 0.102 215)",
+          "oklch(84% 0.102 215)",
+          "oklch(95% 0.102 215)"
+        ]
+      },
+      "night-petrol-soft": {
+        "role": "primary",
+        "displayName": "Türkis-Schleier",
+        "canonical": "#1d3b44",
+        "tonalRamp": [
+          "oklch(15% 0.039 220)",
+          "oklch(26% 0.039 220)",
+          "oklch(38% 0.039 220)",
+          "oklch(49% 0.039 220)",
+          "oklch(61% 0.039 220)",
+          "oklch(72% 0.039 220)",
+          "oklch(84% 0.039 220)",
+          "oklch(95% 0.039 220)"
+        ]
+      },
+      "night-petrol-ink": {
+        "role": "primary",
+        "displayName": "Türkis-Schrift",
+        "canonical": "#8fdcee",
+        "tonalRamp": [
+          "oklch(15% 0.080 214)",
+          "oklch(26% 0.080 214)",
+          "oklch(38% 0.080 214)",
+          "oklch(49% 0.080 214)",
+          "oklch(61% 0.080 214)",
+          "oklch(72% 0.080 214)",
+          "oklch(84% 0.080 214)",
+          "oklch(95% 0.080 214)"
+        ]
+      },
+      "night-on-petrol": {
+        "role": "primary",
+        "displayName": "Schrift auf Türkis",
+        "canonical": "#06242c",
+        "tonalRamp": [
+          "oklch(15% 0.038 219)",
+          "oklch(26% 0.038 219)",
+          "oklch(38% 0.038 219)",
+          "oklch(49% 0.038 219)",
+          "oklch(61% 0.038 219)",
+          "oklch(72% 0.038 219)",
+          "oklch(84% 0.038 219)",
+          "oklch(95% 0.038 219)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "title": {
+        "displayName": "Titel",
+        "purpose": "Seitenüberschrift."
+      },
+      "panel-title": {
+        "displayName": "Panel-Titel",
+        "purpose": "Kartenüberschrift."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Fließtext und Felder."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Knöpfe, Tabs, Navigation."
+      },
+      "hint": {
+        "displayName": "Hinweis",
+        "purpose": "Kurze Erklärung, gedämpft."
+      },
+      "data": {
+        "displayName": "Rohwert",
+        "purpose": "Diagnose und JSON."
+      },
+      "display": {
+        "displayName": "Zustand",
+        "purpose": "Aktueller Roboterzustand auf der Übersicht."
+      }
+    },
+    "shadows": [
+      {
+        "name": "abgehoben",
+        "value": "0 1px 2px rgb(20 24 28/.06),0 6px 18px rgb(20 24 28/.08)",
+        "purpose": "Gewähltes Tab und Meldungen."
+      },
+      {
+        "name": "gegriffen",
+        "value": "0 4px 14px rgb(0 0 0 / 0.3)",
+        "purpose": "Listeneintrag beim Ziehen."
+      },
+      {
+        "name": "dialog",
+        "value": "0 24px 64px rgb(0 0 0 / 0.35)",
+        "purpose": "Dialog."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-fade",
+        "value": "0.15s",
+        "purpose": "Hintergrund, Rand und Farbe bei Zustandswechsel; bei reduzierter Bewegung praktisch aus."
+      },
+      {
+        "name": "rise",
+        "value": "0.2s cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Dialog erscheint, Meldungen mit 0.24s."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "narrow",
+        "value": "30rem"
+      },
+      {
+        "name": "event-row",
+        "value": "34rem"
+      },
+      {
+        "name": "compact",
+        "value": "40rem"
+      },
+      {
+        "name": "map-split",
+        "value": "60rem"
+      },
+      {
+        "name": "single-row-header",
+        "value": "94rem"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primärer Knopf",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Hauptaktion einer Karte.",
+      "html": "<button class=\"ds-btn-primary\">Reinigung starten</button>",
+      "css": ".ds-btn-primary{font:inherit;font-weight:600;font-size:.9375rem;min-height:2.5rem;padding:.45rem .95rem;border-radius:8px;cursor:pointer;transition:background-color .15s,border-color .15s;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent)}.ds-btn-primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}.ds-btn-primary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.ds-btn-primary:active{transform:translateY(1px)}"
+    },
+    {
+      "name": "Standardknopf",
+      "kind": "button",
+      "refersTo": "button-default",
+      "description": "Nebenaktion.",
+      "html": "<button class=\"ds-btn\">Zur Basis</button>",
+      "css": ".ds-btn{font:inherit;font-weight:600;font-size:.9375rem;min-height:2.5rem;padding:.45rem .95rem;border-radius:8px;cursor:pointer;transition:background-color .15s,border-color .15s;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink)}.ds-btn:hover{background:var(--surface-2)}.ds-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
+    },
+    {
+      "name": "Gefahrknopf",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Zerstörerische Aktion.",
+      "html": "<button class=\"ds-btn-danger\">Karte löschen</button>",
+      "css": ".ds-btn-danger{font:inherit;font-weight:600;font-size:.9375rem;min-height:2.5rem;padding:.45rem .95rem;border-radius:8px;cursor:pointer;transition:background-color .15s,border-color .15s;border:1px solid var(--danger);background:var(--danger);color:var(--on-danger)}.ds-btn-danger:hover{filter:brightness(.92)}.ds-btn-danger:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
+    },
+    {
+      "name": "Karte (Container)",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Weiße Karte mit Haarlinie.",
+      "html": "<section class=\"ds-card\"><h2>Roboter</h2><p>Lädt an der Basis.</p></section>",
+      "css": ".ds-card{padding:1rem 1.1rem;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font-family:ui-sans-serif,system-ui,sans-serif}.ds-card h2{margin:0 0 .8rem;font-size:.9375rem;font-weight:650}.ds-card p{margin:0}"
+    },
+    {
+      "name": "Eingabefeld",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Textfeld.",
+      "html": "<input class=\"ds-input\" value=\"Wohnzimmer\">",
+      "css": ".ds-input{width:100%;min-height:2.5rem;padding:.45rem .75rem;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;caret-color:var(--accent)}.ds-input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
+    },
+    {
+      "name": "Navigationspille",
+      "kind": "nav",
+      "refersTo": "nav-current",
+      "description": "Aktuelle Seite in der Kopfzeile.",
+      "html": "<nav class=\"ds-nav\"><a>Start</a><a aria-current=\"page\">Räume</a><a>Diagnose</a></nav>",
+      "css": ".ds-nav{display:flex;gap:.15rem;font-family:ui-sans-serif,system-ui,sans-serif}.ds-nav a{display:inline-flex;align-items:center;min-height:2.5rem;padding:.4rem .75rem;border-radius:999px;color:var(--muted);font-size:.9375rem;font-weight:600;cursor:pointer}.ds-nav a:hover{background:var(--surface-2);color:var(--ink)}.ds-nav a[aria-current=page]{background:var(--accent-soft);color:var(--accent-ink)}"
+    },
+    {
+      "name": "Tabs",
+      "kind": "custom",
+      "refersTo": "tab-selected",
+      "description": "Umschalter in Pillenleiste.",
+      "html": "<div class=\"ds-tabs\"><button aria-selected=\"true\">Karten</button><button aria-selected=\"false\">Räume</button></div>",
+      "css": ".ds-tabs{display:flex;gap:.25rem;padding:.25rem;border-radius:999px;background:var(--surface-2)}.ds-tabs button{flex:1;min-height:2.5rem;border:0;border-radius:999px;background:transparent;color:var(--muted);font:inherit;font-weight:650;font-size:.9375rem;cursor:pointer}.ds-tabs button:hover{color:var(--ink)}.ds-tabs button[aria-selected=true]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}"
+    },
+    {
+      "name": "Statuspille",
+      "kind": "chip",
+      "refersTo": "status-pill",
+      "description": "Zustand mit Punkt.",
+      "html": "<span class=\"ds-pill\"><i></i>Bereit</span>",
+      "css": ".ds-pill{display:inline-flex;align-items:center;gap:.45rem;padding:.3rem .75rem;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:600 .8125rem ui-sans-serif,system-ui,sans-serif}.ds-pill i{width:.6rem;height:.6rem;border-radius:50%;background:var(--ok)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Das Werkstatt-Pult",
+    "overview": "Die Oberfläche ist ein ruhiges Pult, an dem man den Roboter steuert und wartet. Alles Nötige liegt in Reichweite, nichts drängt sich vor. Warmes Papiergrau trägt weiße Karten, Petrol zeigt, was ausgewählt und was zu tun ist. Wo es um Karte, Diagnose und Sicherungen geht, kommt etwas vom Kontrollbuch dazu: präzise, mit echten Werten, aber verständlich beschriftet.\n\nDie Dichte ist kompakt, ohne überladen zu wirken. Auf einen Bildschirm gehören Zustand, Karte und Aktionen, nicht Erklärungen dazu. Ein Hinweistext steht nur, wo eine Funktion nicht offensichtlich ist oder sich ähnliche Aktionen unterscheiden. Vorbild sind die kurzen Sätze unter den Aktionen in „Karte & Räume“, Bereich „Karte“.",
+    "keyCharacteristics": [
+      "Warmes Papiergrau als Grund, weiße Karten mit feiner Linie.",
+      "Ein Akzent: Petrol für Handlung, Auswahl, Karte und laufende Vorgänge.",
+      "Flach im Ruhezustand, Schatten nur für Schwebendes und das gewählte Tab.",
+      "Kompakt am Mauszeiger, größere Zielflächen bei Touch.",
+      "Hell und dunkel gleichwertig, nach Systemeinstellung oder eigener Wahl."
+    ],
+    "rules": [
+      {
+        "name": "The Working Accent Rule",
+        "body": "Petrol ist der einzige Akzent und trägt immer Bedeutung. Auf der Karte und im Status darf er mehr Raum einnehmen als heute, etwa für Auswahl, Bearbeitung und laufende Vorgänge. Als reine Verzierung kommt er nicht vor.",
+        "section": "colors"
+      },
+      {
+        "name": "The Signal Keeps Its Color Rule",
+        "body": "Grün, Bernstein und Rot melden Zustände und werden nicht durch Petrol ersetzt. Ein Text oder Symbol sagt dasselbe noch einmal.",
+        "section": "colors"
+      },
+      {
+        "name": "The Short Hint Rule",
+        "body": "Ein Hinweis ist ein Satz, höchstens zwei, und nennt die Folge oder den Unterschied. Beispiel: „Der Roboter fährt los und erstellt die Karte neu.“ Was die Beschriftung schon sagt, bekommt keinen Hinweis.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "Karten ruhen ohne Schatten. Ein Schatten heißt: gewählt, gegriffen oder über der Seite.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do Petrol für Handlung, Auswahl, Bearbeitung und laufende Vorgänge einsetzen, auf Karte und im Status auch kräftiger.",
+      "Do Zustände zusätzlich zur Farbe mit Text, Symbol oder Form zeigen.",
+      "Do kurze Hinweise setzen, wo Folgen oder Unterschiede nicht offensichtlich sind, wie im Bereich „Karte“.",
+      "Do Werte und Aktionen kompakt halten und bei Touch auf 2.75rem vergrößern.",
+      "Do jede Änderung in Hell und Dunkel prüfen und reduzierte Bewegung respektieren.",
+      "Do in der Du-Form schreiben, freundlich und knapp."
+    ],
+    "donts": [
+      "Don't erklären, was Beschriftung oder Symbol schon sagen.",
+      "Don't Kürzel, CamelCase oder durchgehende Großschreibung in Oberflächentexten verwenden. Rohbezeichner gehören in die Diagnose.",
+      "Don't einen zweiten Akzent oder dekorative Farbverläufe einführen.",
+      "Don't ruhende Karten mit Schatten versehen.",
+      "Don't Schriften oder andere Dateien aus dem Internet laden."
+    ]
+  }
+}
