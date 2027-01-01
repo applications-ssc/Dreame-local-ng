@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '@/components/base/AppIcon.vue'
 import AppSelect, { type SelectOption } from '@/components/base/AppSelect.vue'
-import { msg } from '@/lib/text'
 import { useEditorStore } from '@/stores/editor'
 import { useMapStore } from '@/stores/map'
 import { useSettingsStore } from '@/stores/settings'
 
-/** Wechselt zwischen gespeicherten Karten und der Live Karte. */
+/** Wählt die angezeigte Karte: eine gespeicherte oder die Live Karte. */
 const LIVE = 'live'
 
 const { t } = useI18n()
@@ -31,27 +30,19 @@ const options = computed<SelectOption<number | typeof LIVE>[]>(() => {
   return [...saved, { value: LIVE, label: live.complete === 0 ? t('map.liveIncomplete', { title }) : title }]
 })
 
-/** Gewählte Karte, bis der Roboter den Wechsel bestätigt */
-const requested = ref<number | null>(null)
-const current = computed(() => {
-  if (map.isLive) return LIVE
-  return (map.pending && requested.value) || map.savedMapId
-})
+const current = computed(() => (map.isLive ? LIVE : map.mapId))
 const title = computed(() => {
   if (!map.data) return undefined
   const { map_id: id, width, height } = map.data
   return map.isLive ? t('map.liveTitle', { id, width, height }) : titleOf(id)
 })
 
+/** Wechselt nur die Ansicht; der Roboter bleibt auf seiner Karte. */
 async function choose(value: number | typeof LIVE) {
-  if (value === LIVE || map.isLive) {
-    // Nur die Ansicht wechselt; ein Befehl ist erst nötig, wenn die Karte nicht aktiv ist.
-    settings.mapView = value === LIVE ? 'live' : 'saved'
-    await editor.reload()
-  }
-  if (value === LIVE || value === map.savedMapId) return
-  requested.value = value
-  await map.run({ action: 'select_map', map_id: value }, msg('job.selectMap'))
+  if (!(await editor.confirmDiscard())) return
+  settings.mapView = value === LIVE ? 'live' : 'saved'
+  if (value !== LIVE) settings.mapId = value === map.data?.maps.current ? null : value
+  await editor.reload()
 }
 </script>
 

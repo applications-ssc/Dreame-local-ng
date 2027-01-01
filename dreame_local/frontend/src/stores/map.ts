@@ -1,9 +1,11 @@
 import { defineStore } from 'pinia'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { getMap, getRobotPosition, mapImageUrl, sendRoomAction } from '@/api'
-import type { MapData, Point, RobotMarker, Room, RoomAction, RoomName, RoomValueKey } from '@/api/types'
+import type { MapData, MapItem, Point, RobotMarker, Room, RoomAction, RoomName, RoomValueKey } from '@/api/types'
 import { reasonOf } from '@/i18n/reason'
-import { BLOCKED_ON_LIVE_MAP, CHANGES_MAP, mapRequestFrame, orderValue, roomValue } from '@/lib/rooms'
+import {
+  BLOCKED_ON_LIVE_MAP, CHANGES_MAP, IGNORES_VIEWED_MAP, mapRequestFrame, NEEDS_ACTIVE_MAP, orderValue, roomValue,
+} from '@/lib/rooms'
 import { msg, type Text } from '@/lib/text'
 import { useSettingsStore } from './settings'
 import { useUiStore } from './ui'
@@ -13,6 +15,9 @@ const MAP_TIMEOUT_MS = 25_000
 
 export const roomLabel = (room: Pick<RoomName, 'id' | 'name' | 'named'>): Text =>
   room.named ? room.name : msg('room.unnamed', { id: room.id })
+
+export const mapLabel = (items: MapItem[], id: number): Text =>
+  items.find((item) => item.id === id)?.name || msg('map.number', { id })
 
 /** Karte, Räume und Aktionen daran. Große Kartendaten liegen in `shallowRef`. */
 export const useMapStore = defineStore('map', () => {
@@ -27,14 +32,20 @@ export const useMapStore = defineStore('map', () => {
   let requests = 0
   let applied = 0
 
-  async function load() {
+  async function load(): Promise<void> {
     const turn = ++requests
+    const wanted = settings.mapView === 'live' ? null : settings.mapId
     try {
-      const answer = await getMap(settings.mapView)
+      const answer = await getMap(settings.mapView, wanted)
       if (turn < applied) return
       applied = turn
       loadError.value = null
       if (!answer.ok) {
+        if (wanted !== null && answer.code === 'unknown_map') {
+          // Die gewählte Karte gibt es nicht mehr: zurück zur Karte des Roboters.
+          if (settings.mapId === wanted) settings.mapId = null
+          return load()
+        }
         data.value = null
         status.value = 'missing'
         return
@@ -60,7 +71,7 @@ export const useMapStore = defineStore('map', () => {
     const map = data.value
     if (!map) return
     try {
-      const answer = await getRobotPosition(map.view)
+      const answer = await getRobotPosition(map.view, listedId(map))
       if (answer.ok && data.value === map && answer.map_id === map.map_id) {
         position.value = { robot: answer.robot, path: answer.path }
       }
@@ -70,8 +81,11 @@ export const useMapStore = defineStore('map', () => {
   }
 
   const isLive = computed(() => data.value?.view === 'live')
-  /** Gewählte gespeicherte Karte; in der Live-Ansicht keine */
-  const savedMapId = computed(() => (isLive.value ? null : (data.value?.maps.current ?? data.value?.map_id ?? null)))
+  /** Angezeigte gespeicherte Karte, auf sie wirken alle Änderungen; in der Live-Ansicht keine */
+  const mapId = computed(() => (isLive.value ? null : (data.value?.map_id ?? null)))
+  const isInactive = computed(() => data.value !== null && !isLive.value && !data.value.active)
+  /** Karten-ID für Anfragen; null, wenn der Server nur eine Karte ohne Liste kennt */
+  const listedId = (map: MapData) => (map.view === 'saved' && map.maps.ids.includes(map.map_id) ? map.map_id : null)
   const rotation = computed(() => data.value?.map_angle ?? 0)
 
   // ---- Kartenbild: neue Adresse nur, wenn sich das Bild ändert
@@ -82,7 +96,7 @@ export const useMapStore = defineStore('map', () => {
     if (!map) return ''
     const hidden = map.rooms.filter((room) => room.hidden).map((room) => room.id)
     const parts = [map.view, map.map_id, map.mtime, `${map.width}x${map.height}`, `h${hidden.join('.')}`, imageAttempt.value]
-    return mapImageUrl(parts.join('-'), map.view, settings.showHiddenRooms)
+    return mapImageUrl(parts.join('-'), map.view, settings.showHiddenRooms, listedId(map))
   })
   const imageFailed = computed(() => imageUrl.value !== '' && failedImage.value === imageUrl.value)
   const markImageFailed = () => (failedImage.value = imageUrl.value)
@@ -123,6 +137,25 @@ export const useMapStore = defineStore('map', () => {
     return JSON.stringify([view, map_id, mtime, rooms, zones])
   }
 
+  // ---- Kartenwechsel: Raum-IDs gelten nur innerhalb einer Karte, also nichts mitnehmen
+  /** Zuletzt angezeigte Karte; bleibt stehen, während keine geladen ist */
+  const shownMap = ref<number | 'live' | null>(null)
+  watch(
+    data,
+    (map) => {
+      const next = map && (map.view === 'live' ? 'live' : map.map_id)
+      if (next === null || next === shownMap.value) return
+      if (shownMap.value !== null) {
+        sentOrder.value = null
+        sentValues.value = {}
+        pending.value = null
+        ui.answer(null) // eine offene Rückfrage meint noch die bisherige Karte
+      }
+      shownMap.value = next
+    },
+    { flush: 'sync' },
+  )
+
   function checkPending() {
     if (!pending.value) return
     if (signature() !== pending.value.seen) {
@@ -140,11 +173,17 @@ export const useMapStore = defineStore('map', () => {
       ui.notify(msg('toast.liveBlocked', { label }), { detail: msg('toast.liveBlockedHint'), kind: 'warn' })
       return false
     }
+    if (isInactive.value && NEEDS_ACTIVE_MAP.has(action.action)) {
+      ui.notify(msg('toast.inactiveBlocked', { label }), { detail: msg('toast.inactiveBlockedHint'), kind: 'warn' })
+      return false
+    }
     const seen = signature()
+    const shown = shownMap.value
+    const target = data.value && !IGNORES_VIEWED_MAP.has(action.action) ? listedId(data.value) : null
     busy.value = true
     try {
-      await sendRoomAction(action)
-      const changesMap = CHANGES_MAP.has(action.action)
+      await sendRoomAction(target === null ? action : { map_id: target, ...action })
+      const changesMap = CHANGES_MAP.has(action.action) && shownMap.value === shown
       if (changesMap) pending.value = { seen, until: Date.now() + MAP_TIMEOUT_MS }
       ui.notify(msg('common.sentToRobot', { label }), { detail: changesMap ? msg('toast.mapWillUpdate') : undefined })
       return true
@@ -162,19 +201,23 @@ export const useMapStore = defineStore('map', () => {
   async function setOrder(ids: number[]) {
     const seen = orderSignature.value
     const before = sentOrder.value
-    sentOrder.value = { seen, ids }
-    if (!(await run({ action: 'set_order', ids }, msg('job.order')))) sentOrder.value = before
+    const sent = { seen, ids }
+    sentOrder.value = sent
+    const accepted = await run({ action: 'set_order', ids }, msg('job.order'))
+    if (!accepted && sentOrder.value === sent) sentOrder.value = before
   }
   async function setValue(room: Room, key: RoomValueKey, value: number, label: Text) {
     const seen = valueSignature(room)
+    const shown = shownMap.value
     if (!(await run({ action: 'set_cleanset', rooms: { [room.id]: { [key]: value } } }, label))) return
+    if (shownMap.value !== shown) return
     const previous = sentValues.value[room.id]
     const values = previous && previous.seen === seen ? previous.values : {}
     sentValues.value = { ...sentValues.value, [room.id]: { seen, values: { ...values, [key]: value } } }
   }
 
   return {
-    data, status, loadError, position, load, trackRobot, isLive, savedMapId, rotation,
+    data, status, loadError, position, load, trackRobot, isLive, mapId, isInactive, shownMap, rotation,
     imageAttempt, failedImage, imageUrl, imageFailed, markImageFailed, retry,
     rooms, hiddenCount, visibleRooms, nameOf,
     sentOrder, orderOf, sentValues, valueOf,

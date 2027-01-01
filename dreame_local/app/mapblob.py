@@ -110,6 +110,20 @@ class MapFrame:
         return base64.b64encode(zlib.compress(bytes(self.raw), PACK_LEVEL)).decode("ascii")
 
 
+def current_map_id(info: Any) -> int | None:
+    """Karten-ID, zu der ein Live-Frame gehoert (``curid`` im JSON-Teil); None, wenn sie fehlt oder unlesbar ist."""
+    try:
+        return int(info["curid"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def frame_map_id(raw: bytes, info: Any) -> int:
+    """``curid``, sonst die ID aus dem Kopf. Bei Live-Frames ist die im Kopf nur eine laufende Nummer."""
+    known = current_map_id(info)
+    return int.from_bytes(raw[0:2], "little") if known is None else known
+
+
 def map_list(slot9_text: Any) -> tuple[list[dict], int | None]:
     """Kartenliste (Slot 9): Eintraege mit lesbarem Frame und ``curr_id`` (None = unbekannt).
 

@@ -33,6 +33,17 @@ Für den r9540h (Plugin-Konfiguration `show32WaterLevel = true`): `[raum, saug, 
 
 Bei Modellen ohne Feuchtigkeitswert gilt als **Annahme** (Tasshack `reload_shortcuts`) `wasser = Stufe + 1`.
 
+## Mehrere Karten
+
+Jeder Kurzbefehl gehört über `mapId` zu einer Karte, seine Raum-IDs gelten nur dort.
+
+* Die Seite zeigt Raumnamen und Name der Karte passend zu dieser `mapId`.
+* Bearbeiten behält die `mapId` des Kurzbefehls. Nur wenn er keine nennt, gilt die Karte des Roboters.
+* Neue Raumlisten bekommen die gewählte Karte, Vorgabe ist die des Roboters. Duplizieren übernimmt die Karte der Vorlage.
+* Vor dem Start wird die Karte des Kurzbefehls ausgewählt (`{"sm":{},"mapid":<id>}`). Der Roboter muss auf ihr stehen.
+
+**Annahme (gelesen, nicht am Roboter geprüft):** `GET_COMMANDS` liefert `mapId` je Eintrag. Fehlt sie, verhält sich alles wie mit nur einer Karte.
+
 ## Grenzen
 
 * Kurzbefehle mit Zonen (`-2`), ganzer Wohnung (`-1`) oder mehreren Durchgängen zeigt die Seite an und startet sie, überschreibt sie aber nicht.

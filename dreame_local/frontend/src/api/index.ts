@@ -24,11 +24,15 @@ export async function getState(withProps: boolean) {
 }
 export const sendCommand = (command: Command) => post('api/command', command)
 
-export const getMap = (view: MapView | 'auto') => get<MapData | MissingMap>('api/rooms', { view })
-export const getRobotPosition = (view: MapView) => get<RobotPosition>('api/robot', { view })
+/** `mapId` wählt eine gespeicherte Karte, null die des Roboters. */
+const viewParams = (view: MapView | 'auto', mapId: number | null) => ({ view, ...(mapId !== null && { map: mapId }) })
+export const getMap = (view: MapView | 'auto', mapId: number | null = null) =>
+  get<MapData | MissingMap>('api/rooms', viewParams(view, mapId))
+export const getRobotPosition = (view: MapView, mapId: number | null = null) =>
+  get<RobotPosition>('api/robot', viewParams(view, mapId))
 export const sendRoomAction = (action: RoomAction) => post('api/rooms/action', action)
-export const mapImageUrl = (version: string, view: MapView, showHidden: boolean) =>
-  urlFor('api/map.png', { v: version, view, ...(showHidden && { hidden: 1 }) })
+export const mapImageUrl = (version: string, view: MapView, showHidden: boolean, mapId: number | null = null) =>
+  urlFor('api/map.png', { v: version, ...viewParams(view, mapId), ...(showHidden && { hidden: 1 }) })
 
 export const getShortcuts = () => get<ShortcutOverview>('api/shortcuts')
 export const sendShortcutAction = (action: ShortcutAction) => post('api/shortcuts/action', action)

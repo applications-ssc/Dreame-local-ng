@@ -98,8 +98,9 @@ class RegistryTests(Base):
         self.assertEqual((first.map_path, self.device(A).map_path, self.device(B, extra=True).map_path), ("S1,1", "S1,1", ""))
         web = Web(Fleet.of(first), data_dir=self.data)
         web.fleet.add(second)
-        web.robot(B).maps.save_room_name(1, "Bad")
-        self.assertEqual((web.robot(A).maps._room_names(), web.robot(B).maps._room_names()), ({}, {"1": "Bad"}))
+        web.robot(B).maps.save_room_name(15, 1, "Bad")
+        self.assertEqual(web.robot(A).maps._room_names(), {})
+        self.assertEqual(web.robot(B).maps._room_names()["15"]["1"]["name"], "Bad")
 
 
 class ProfileTests(unittest.TestCase):

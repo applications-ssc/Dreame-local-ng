@@ -26,7 +26,7 @@ export const room = (id: number, attrs: Room['attrs'] = {}, extra: Partial<Room>
 })
 
 export const mapData = (extra: Partial<MapData> = {}): MapData => ({
-  ok: true, map_id: 24, map_name: 'EG', map_angle: 0, view: 'saved', mtime: 1, live: { available: false },
+  ok: true, map_id: 24, map_name: 'EG', map_angle: 0, view: 'saved', active: true, mtime: 1, live: { available: false },
   width: 100, height: 100, origin: [0, 0], grid: 50, rooms: [room(1), room(2)], room_types: {},
   maps: { ids: [24], current: 24, items: [] }, zones: {}, robot: null, markers: null, path: [], ...extra,
 })
