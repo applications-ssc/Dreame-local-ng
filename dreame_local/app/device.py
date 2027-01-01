@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import math
 import re
 import secrets
 import shutil
@@ -16,7 +17,7 @@ import events
 from frames import LiveMap
 from fsutil import write_atomic
 from mapstore import MapStore
-from mapview import trim_path
+from mapview import MOVE, path_strokes, trim_path
 from models import ModelProfile, profile
 from problem import Problem, RobotOffline, RobotTimeout, invalid
 
@@ -361,6 +362,15 @@ def _envelope(payload: bytes) -> tuple[dict[str, Any], dict[str, Any]]:
     return msg, data if isinstance(data, dict) else {}
 
 
+TASK_STATUS = "4.7"
+TASK_DONE = 0
+# Tasshack DreameVacuumTaskStatus: Komplett-, Zonen-, Raum-, Punktreinigung, Schnellkartierung, Rundfahrt
+# (Strecke, Punkt). Pausen, Waschen und Rueckwege haben eigene Werte und gehoeren zur laufenden Aufgabe.
+TASK_RUNNING = {1, 2, 3, 4, 5, 20, 22}
+MOVE_STEP = 100  # mm; kleinere Positionsaenderungen sind kein Fahrweg
+MOVE_GAP = 2000  # mm; groessere Spruenge (Meldungen fehlen, Roboter umgesetzt) nicht verbinden. Annahme: Takt 2 bis 3 s
+
+
 def starts_new_path(params: Any) -> bool:
     """START (siid 2 / aiid 1) oder START_CUSTOM (4 / 1) mit Modus 2 (Clean & Map) bzw. 21 (Schnellkartierung).
 
@@ -419,6 +429,9 @@ class Device:
         self._path_new = ""                      # Ende von map_path_full, das noch nicht in der Datei steht
         self._path_rewrite = False               # Anfang gekuerzt: Datei ganz neu schreiben
         self._path_timer: asyncio.TimerHandle | None = None
+        self._task_done = False                  # letzte Aufgabe beendet: die naechste beginnt eine neue Spur
+        self._position: tuple[int, int] | None = None  # letzte gemeldete Position
+        self._move: list[tuple[int, int]] = []   # Fahrt seit dem letzten Spurstueck
         if not self.map_path_full:
             self.map_path_full = self.map_path
             self._path_rewrite = True
@@ -598,6 +611,8 @@ class Device:
                 if self.props.get(key) != p.get("value"):
                     self.props[key] = p.get("value")
                     changed = True
+                    if key == TASK_STATUS:
+                        self._task_changed(p.get("value"))
                     if key == "6.1" and isinstance(p.get("value"), str):
                         self._map_frame_seen(p["value"])
         elif method == "props" and isinstance(params, dict):
@@ -640,6 +655,8 @@ class Device:
                     if self.props.get(key) != item["value"]:
                         self.props[key] = item["value"]
                         changed = True
+                        if key == TASK_STATUS:
+                            self._task_changed(item["value"])
                     # A get reply updates our cache but is not a robot status
                     # push. HACS subscribes only to /status/, not /recv/.
                     # Send genuine successful values even when our own cache
@@ -773,11 +790,69 @@ class Device:
         finally:
             self._pending.pop(rid, None)  # auch bei Abbruch der Aufgabe
 
-    def add_map_path(self, segment: Any) -> None:
-        """Pfadsegment (``tr``) eines Live-Frames an die gefahrene Spur anhaengen."""
-        if not isinstance(segment, str) or not segment or self.map_path.endswith(segment):
+    def _task_changed(self, value: Any) -> None:
+        """Mit einer neuen Aufgabe beginnt eine neue Spur, egal ob App, HA, Zeitplan oder Taste sie startet."""
+        try:
+            status = int(value)
+        except (TypeError, ValueError):
             return
-        self.map_path = trim_path(self.map_path + segment)
+        if status == TASK_DONE:
+            self._task_done = True
+            self._keep_move()
+        elif self._task_done and status in TASK_RUNNING:
+            self._task_done = False
+            self.clear_map_path()
+
+    def add_map_path(self, segment: Any, position: tuple[int, int] | None = None) -> None:
+        """Pfadsegment (``tr``) und Position eines Live-Frames an die gefahrene Spur anhaengen.
+
+        Der Roboter meldet in ``tr`` nur die Reinigung. Frames ohne ``tr`` sammeln deshalb ihre Position
+        als Fahrt. Setzt das naechste Spurstueck den letzten Strich fort (L/l), war es keine.
+        """
+        if isinstance(segment, str) and segment and not self.map_path.endswith(segment):
+            if segment[0] in "Ll":
+                self._move = []
+                if max(map(self.map_path_full.rfind, "MWS")) < self.map_path_full.rfind(MOVE):
+                    # Nachzuegler nach dem Ende der Aufgabe: am letzten Reinigungspunkt fortsetzen
+                    strokes = path_strokes(self.map_path)
+                    if strokes:
+                        kind, pts = strokes[-1]
+                        self._append_full_path(f"{kind}{pts[-1][0]},{pts[-1][1]}")
+            else:
+                self._keep_move(position)
+            self.map_path = trim_path(self.map_path + segment)
+            self._append_full_path(segment)
+        elif position:
+            if not self._move:
+                self._move = [self._position or position]
+            if math.dist(self._move[-1], position) >= MOVE_STEP:
+                self._move.append(position)
+        self._position = position or self._position
+
+    def _move_path(self) -> str:
+        """Laufende Fahrt ohne Reinigung als Spurstueck."""
+        if len(self._move) < 2:
+            return ""
+        last = self._move[0]
+        text = f"{MOVE}{last[0]},{last[1]}"
+        for point in self._move[1:]:
+            text += f"{MOVE if math.dist(last, point) > MOVE_GAP else 'l'}{point[0]},{point[1]}"
+            last = point
+        return text
+
+    def _keep_move(self, end: tuple[int, int] | None = None) -> None:
+        """Gesammelte Fahrt in die Spur der Web-Anzeige uebernehmen (nicht in ``map_path`` fuer HA)."""
+        if end and self._move and end != self._move[-1]:
+            self._move.append(end)
+        text = self._move_path()
+        self._move = []
+        if text:
+            self._append_full_path(text)
+
+    def path_for_display(self) -> str:
+        return (self.map_path_full or self.map_path) + self._move_path()
+
+    def _append_full_path(self, segment: str) -> None:
         full = self.map_path_full + segment
         trimmed = trim_path(full, FULL_PATH_LIMIT, FULL_PATH_KEEP)
         self.map_path_full = trimmed
@@ -796,6 +871,8 @@ class Device:
 
     def save_map_path(self) -> None:
         """Gesammelte Pfadstuecke schreiben: gebuendelt, damit SD-Karten nicht bei jedem Frame arbeiten."""
+        if self._task_done:  # Rueckfahrt zur Station: nach ihr kommt kein Spurstueck mehr
+            self._keep_move()
         self._cancel_path_timer()
         if not self._path_new:
             return
@@ -813,10 +890,11 @@ class Device:
             log.debug("Fahrspur nicht gespeichert: %s", exc)
 
     def clear_map_path(self) -> None:
-        """Gesammelte Spur verwerfen (neue Reinigung oder Kartierung, siehe ``starts_new_path``)."""
+        """Gesammelte Spur verwerfen (siehe ``starts_new_path`` und ``_task_changed``)."""
         self._cancel_path_timer()
         self.map_path = ""
         self.map_path_full = ""
+        self._move = []
         self._path_new, self._path_rewrite = "", False
         for name in ("map_path.txt", "map_path_full.txt"):
             try:

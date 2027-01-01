@@ -350,7 +350,10 @@ def robot_marker(robot: dict | None, origin, grid: int, height: int) -> dict | N
     return {"x": robot["x"], "y": robot["y"], "a": robot["a"], "px": px, "py": py}
 
 
-_PATH_TOKEN = re.compile(r"([MWSLl])(-?\d+),(-?\d+)")
+# T ist unsere Ergaenzung: Fahrt ohne Reinigung aus den Positionsmeldungen (``Device.add_map_path``)
+MOVE = "T"
+STROKE_KINDS = {"S": "sweep", "M": "mop", "W": "both", MOVE: "move"}
+_PATH_TOKEN = re.compile(r"([MWSTLl])(-?\d+),(-?\d+)")
 PATH_LIMIT = 30000  # Zeichen
 PATH_KEEP = 24000  # nach dem Kuerzen; der Abstand vermeidet Kuerzen bei jedem Frame
 
@@ -370,22 +373,32 @@ def trim_path(path: str, limit: int = PATH_LIMIT, keep: int = PATH_KEEP) -> str:
         op = token[1]
         if token.start() >= len(path) - keep:
             rest = path[token.start():]
-            return rest if op in "MWS" else f"{kind}{x},{y}{rest}"
+            return rest if op in STROKE_KINDS else f"{kind}{x},{y}{rest}"
         tx, ty = int(token[2]), int(token[3])
         x, y = (x + tx, y + ty) if op == "L" else (tx, ty)
-        if op in "MWS":
+        if op in STROKE_KINDS:
             kind = op
     return ""
 
 
-def path_coords(raw_path: str) -> list[tuple[int, int]]:
-    """Alle Punkte der Fahrspur absolut in Kartenkoordinaten (mm)."""
-    pts: list[tuple[int, int]] = []
+def path_strokes(raw_path: str) -> list[tuple[str, list[tuple[int, int]]]]:
+    """Fahrspur als zusammenhaengende Striche [(M/W/S/T, Punkte)], absolut in mm.
+
+    M/W/S/T beginnen einen Strich, L (relativ) und l (absolut) setzen ihn fort.
+    """
+    strokes: list[tuple[str, list[tuple[int, int]]]] = []
     x = y = 0
     for op, tx, ty in _PATH_TOKEN.findall(raw_path or ""):
         x, y = (x + int(tx), y + int(ty)) if op == "L" else (int(tx), int(ty))
-        pts.append((x, y))
-    return pts
+        if op in STROKE_KINDS or not strokes:
+            strokes.append((op if op in STROKE_KINDS else "S", []))
+        strokes[-1][1].append((x, y))
+    return strokes
+
+
+def path_coords(raw_path: str) -> list[tuple[int, int]]:
+    """Alle vom Roboter gemeldeten Punkte der Fahrspur absolut in mm, ohne Fahrten ohne Reinigung."""
+    return [pt for kind, pts in path_strokes(raw_path) if kind != MOVE for pt in pts]
 
 
 _WALKABLE = bytes(1 if 0 < v < 64 or 100 < v < 200 or v in (249, 250, 251, 254) else 0 for v in range(256))
@@ -457,3 +470,23 @@ def path_points(raw_path: str, origin, grid: int, height: int, limit: int = 4000
         if points[-1] != last:
             points.append(last)
     return [list(_pt(-y, x, origin, grid, height) if rotated else _pt(x, y, origin, grid, height)) for x, y in points]
+
+
+def _thin(points: list, step: int) -> list:
+    """Jeder ``step``-te Punkt; der letzte bleibt erhalten."""
+    return points if step <= 1 else [*points[:-1:step], points[-1]]
+
+
+def path_view(raw_path: str, origin, grid: int, height: int, limit: int = 4000, rotated: bool = False) -> list[dict]:
+    """Striche fuer die Anzeige: [{"kind": sweep|mop|both|move, "points": Bildpixel}].
+
+    ``rotated`` wie in ``path_points``. Fahrten ohne Reinigung stammen aus dem Kopf der Frames und
+    liegen dort schon im Koordinatensystem der Karte.
+    """
+    grid = grid or 50
+    strokes = [(kind, pts) for kind, pts in path_strokes(raw_path) if len(pts) > 1]
+    step = -(-sum(len(pts) for _, pts in strokes) // limit)
+    return [{"kind": STROKE_KINDS[kind],
+             "points": [list(_pt(-y, x, origin, grid, height) if rotated and kind != MOVE
+                             else _pt(x, y, origin, grid, height)) for x, y in _thin(pts, step)]}
+            for kind, pts in strokes]

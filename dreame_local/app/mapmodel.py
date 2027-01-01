@@ -18,7 +18,7 @@ from fsutil import write_atomic
 import mapactions
 import mapblob
 from mapstore import ActiveMap, MapStore
-from mapview import (floor_kinds, from_frame_map, map_markers, path_fit, path_points, path_shift, render_png, robot_marker,
+from mapview import (floor_kinds, from_frame_map, map_markers, path_fit, path_points, path_shift, path_view, render_png, robot_marker,
                      room_bboxes)
 import obstacles
 from problem import Problem, failure
@@ -460,8 +460,7 @@ class MapModel:
         origin, grid, height = m["origin"], m["grid"] or 50, m["height"]
         live = self.dev.props.get("6.1")
         robot = robot_marker(mapblob.frame_robot(live) if isinstance(live, str) else None, origin, grid, height)
-        raw_path = getattr(self.dev, "map_path_full", "") or getattr(self.dev, "map_path", "")
-        path = path_points(raw_path, origin, grid, height, rotated=bool(m.get("live"))) if isinstance(raw_path, str) else []
+        path = path_view(self.dev.path_for_display(), origin, grid, height, rotated=bool(m.get("live")))
         return robot, path
 
     def robot_view(self, view: str | None, map_id: int | None = None) -> dict[str, Any]:
@@ -480,8 +479,10 @@ class MapModel:
             return failure(self.missing(map_id))
         w, h = m["width"], m["height"]
         pixels = m["raw"][27:27 + w * h]
-        fit = path_fit(getattr(self.dev, "map_path_full", "") or self.dev.map_path, pixels, w, h, m["origin"], m["grid"])
-        shift = path_shift(self._robot_and_path(m)[1], pixels, w, h)
+        raw_path = self.dev.map_path_full or self.dev.map_path
+        points = path_points(raw_path, m["origin"], m["grid"], h, rotated=bool(m.get("live")))
+        fit = path_fit(raw_path, pixels, w, h, m["origin"], m["grid"])
+        shift = path_shift(points, pixels, w, h)
         return {"ok": True, "view": view, **{k: m[k] for k in ("map_id", "width", "height", "origin", "grid")}, "shift": shift, "fit": fit}
 
     def room_names_view(self, map_id: int | None = None) -> list[dict[str, Any]]:

@@ -208,7 +208,8 @@ Bei mehreren Robotern wählt `?did=<ID>` den Roboter, siehe [Mehrere Roboter](dr
 Das Add-on-Panel → **Karte & Räume** (oder `/rooms`) ist der vollständige
 Kartenbereich, unabhängig von der HA-Karte:
 
-- Live-Karte mit Roboterposition, gefahrener Spur, Räumen und Raumfarben
+- Live-Karte mit Roboterposition, gefahrener Spur, Räumen und Raumfarben. Die Spur gehört zur aktuellen oder letzten
+  Aufgabe: Saugen ist ein dünner, Wischen ein breiter Strich, Fahrten ohne Reinigung sind grau
 - Räume auswählen, **umbenennen** (pro Raum in der Liste), per Linie **teilen** und **zusammenführen** (Aktionsleiste unter der Karte)
   und **reinigen**
 - **Zonen**: Sperrzonen, Wisch-Verbote, virtuelle Wände und Reinigungszonen

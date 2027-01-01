@@ -67,6 +67,12 @@ class MapFrame:
         return {name: int.from_bytes(self.raw[at:at + 2], "little", signed=True) for name, at in _GEOMETRY}
 
     @property
+    def robot(self) -> tuple[int, int] | None:
+        """Roboterposition (x, y) in mm aus dem Kopf; None, wenn der Roboter keine kennt."""
+        x, y, a = (self.geometry[k] for k in ("robot_x", "robot_y", "robot_a"))
+        return None if INVALID in (x, y, a) else (x, y)
+
+    @property
     def width(self) -> int:
         return self._u16(19)
 

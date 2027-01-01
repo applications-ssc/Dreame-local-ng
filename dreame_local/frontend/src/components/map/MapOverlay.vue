@@ -4,12 +4,12 @@ import { useI18n } from 'vue-i18n'
 import type { MapData } from '@/api/types'
 import { useMapDrawing } from '@/composables/useMapDrawing'
 import { provideMapTransform } from '@/composables/useMapTransform'
-import { pointsAttribute } from '@/lib/geometry'
 import { useMapStore } from '@/stores/map'
 import { useRobotStore } from '@/stores/robot'
 import DraftLayer from './DraftLayer.vue'
 import HandleLayer from './HandleLayer.vue'
 import MarkerLayer from './MarkerLayer.vue'
+import PathLayer from './PathLayer.vue'
 import RobotSymbol from './RobotSymbol.vue'
 import RoomLayer from './RoomLayer.vue'
 import ZoneLayer from './ZoneLayer.vue'
@@ -29,7 +29,6 @@ const transform = computed(() => {
   return { unit, labelUnit: unit * props.zoom ** 0.15, rotation: store.rotation }
 })
 provideMapTransform(transform)
-const path = computed(() => pointsAttribute(store.position.path))
 </script>
 
 <template>
@@ -45,9 +44,9 @@ const path = computed(() => pointsAttribute(store.position.path))
     :tabindex="isDrawing ? 0 : -1"
     @mousedown.prevent
   >
+    <PathLayer :strokes="store.position.path" :grid="map.grid" />
     <RoomLayer />
     <ZoneLayer :map="map" />
-    <polyline class="path" :points="path" />
     <MarkerLayer v-if="map.markers" :markers="map.markers" />
     <RobotSymbol v-if="store.position.robot" :robot="store.position.robot" :moving="robot.isMoving" />
     <DraftLayer :tip="tip" :crosshair="crosshair" />
@@ -69,15 +68,6 @@ const path = computed(() => pointsAttribute(store.position.path))
 }
 .drawing {
   cursor: crosshair;
-}
-.path {
-  fill: none;
-  stroke: var(--path);
-  stroke-width: 2px;
-  stroke-opacity: 0.9;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-  pointer-events: none;
 }
 .overlay:focus-visible {
   outline-offset: -3px;

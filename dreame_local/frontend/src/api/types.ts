@@ -157,6 +157,12 @@ export interface MapGeometry {
   grid: number
 }
 
+/** Strich der Fahrspur: Saugen, Wischen, beides oder Fahrt ohne Reinigung */
+export interface PathStroke {
+  kind: 'sweep' | 'mop' | 'both' | 'move'
+  points: Point[]
+}
+
 export interface MapData extends MapGeometry {
   ok: true
   map_id: number
@@ -173,14 +179,14 @@ export interface MapData extends MapGeometry {
   zones: RawZones
   robot: RobotMarker | null
   markers: MapMarkers | null
-  path: Point[]
+  path: PathStroke[]
 }
 
 export interface MissingMap extends ServerProblem {
   ok: false
 }
 
-export type RobotPosition = { ok: true; map_id: number; robot: RobotMarker | null; path: Point[] } | MissingMap
+export type RobotPosition = { ok: true; map_id: number; robot: RobotMarker | null; path: PathStroke[] } | MissingMap
 
 export type RoomValueKey = 'suction' | 'wetness' | 'times' | 'mode' | 'route'
 

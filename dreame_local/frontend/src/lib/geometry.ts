@@ -1,4 +1,4 @@
-import type { Line, MapGeometry, Obstacle, Point } from '@/api/types'
+import type { Line, MapGeometry, Obstacle, PathStroke, Point } from '@/api/types'
 
 /** Kartenkoordinaten (mm) in Bildpixel; y zählt im Bild von oben. */
 export function mapToPixel(map: MapGeometry, x: number, y: number): Point {
@@ -29,6 +29,10 @@ export const isSideways = (rotation: number) => rotation % 180 !== 0
 export const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
 export const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value))
 export const pointsAttribute = (points: Point[]) => points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
+
+/** Alle Striche der genannten Arten als ein Pfad: Überlappungen werden so nicht deckender. */
+export const strokesPath = (strokes: PathStroke[], ...kinds: PathStroke['kind'][]) =>
+  strokes.filter(({ kind }) => kinds.includes(kind)).map(({ points }) => `M${pointsAttribute(points)}`).join('')
 
 export interface ObstacleCluster {
   top: Obstacle
