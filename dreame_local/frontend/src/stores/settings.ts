@@ -8,6 +8,9 @@ import { useRobotStore } from './robot'
 export const MARKER_LAYERS = ['charger', 'carpet', 'furn', 'obs', 'pt', 'dir'] as const
 export type MarkerLayer = (typeof MARKER_LAYERS)[number]
 export const EVENT_LIMITS = [25, 50, 100, 250]
+/** Folge beim Klick auf den Spaltenkopf; `none`: Reihenfolge des Servers */
+export const PROPERTY_SORTS = ['none', 'asc', 'desc'] as const
+export type PropertySort = (typeof PROPERTY_SORTS)[number]
 
 /** Einstellungen dieses Browsers, bleiben im localStorage erhalten. */
 export const useSettingsStore = defineStore('settings', () => {
@@ -64,6 +67,11 @@ export const useSettingsStore = defineStore('settings', () => {
   // ---- Diagnose
   const eventLimit = useLocalStorage('dl-evcount', EVENT_LIMITS[0]!)
   const autoRefreshEvents = useLocalStorage('dl-events-auto', true)
+  const storedPropertySort = useLocalStorage<string>('dl-prop-sort', 'none')
+  const propertySort = computed<PropertySort>({
+    get: () => PROPERTY_SORTS.find((sort) => sort === storedPropertySort.value) ?? 'none',
+    set: (value) => (storedPropertySort.value = value),
+  })
 
   return {
     chosenLocale, locale,
@@ -71,6 +79,6 @@ export const useSettingsStore = defineStore('settings', () => {
     rawJson,
     mapView, mapIds, mapId, showHiddenRooms, hiddenMarkers, toggleMarker,
     storedSort, roomSort, sortDirections, sortDirection, toggleSortDirection,
-    eventLimit, autoRefreshEvents,
+    eventLimit, autoRefreshEvents, storedPropertySort, propertySort,
   }
 })
