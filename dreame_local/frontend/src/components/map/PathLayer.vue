@@ -32,7 +32,8 @@ const swept = computed(() => strokesPath(props.strokes, 'sweep', 'both'))
 }
 .line {
   stroke-width: 2px;
-  stroke-opacity: 0.7;
+  /* Die Raumfläche darüber deckt 22 %: 0.9 × 0.78 = 0.7 sichtbar */
+  stroke-opacity: 0.9;
   vector-effect: non-scaling-stroke;
 }
 .moved {
