@@ -67,6 +67,69 @@ class PathResetTests(Base):
         self.assertEqual(self.dev.map_path, "")
 
 
+class TaskTests(Base):
+    """Die Spur gehoert zu einer Aufgabe, und Fahrten ohne Reinigung kommen aus den Positionen."""
+
+    def status(self, *values):
+        for value in values:
+            asyncio.run(self.dev._handle_status(json.dumps({"id": 1, "data": {"method": "properties_changed", "params": [
+                {"siid": 4, "piid": 7, "value": value}]}}).encode()))
+
+    def drive(self, *points):
+        for point in points:
+            self.dev.add_map_path(None, point)
+
+    def test_new_task_resets_however_it_was_started(self):
+        for task in (1, 2, 3, 4, 5, 20, 22):
+            with self.subTest(task=task):
+                self.status(0)
+                self.dev.add_map_path(PATH)
+                self.status(task)
+                self.assertEqual((self.dev.map_path, self.dev.path_for_display()), ("", ""))
+
+    def test_pause_and_restart_of_the_server_keep_the_path(self):
+        self.dev.add_map_path(PATH)
+        self.status(3, 8, 3, 0)  # erster Wert nach dem Start des Servers: Aufgabe laeuft schon
+        self.assertEqual(self.dev.map_path, PATH)
+
+    def test_poll_answer_resets_too(self):
+        self.status(0)
+        self.dev.add_map_path(PATH)
+        asyncio.run(self.dev._handle_recv(json.dumps({"id": 1, "data": {"id": 1, "result": [
+            {"siid": 4, "piid": 7, "value": 3, "code": 0}]}}).encode()))
+        self.assertEqual(self.dev.map_path, "")
+
+    def test_drive_to_the_next_stroke_is_a_move(self):
+        self.dev.add_map_path("S0,0L500,0", (500, 0))
+        self.drive((500, 20), (500, 900))
+        self.assertEqual(self.dev.path_for_display(), "S0,0L500,0T500,0l500,900")
+        self.dev.add_map_path("W500,1500L100,0", (600, 1500))
+        self.assertEqual(self.dev.map_path_full, "S0,0L500,0T500,0l500,900l600,1500W500,1500L100,0")
+        self.assertEqual(self.dev.map_path, "S0,0L500,0W500,1500L100,0")  # HA bekommt nur die Daten des Roboters
+
+    def test_continued_stroke_is_no_move(self):
+        self.dev.add_map_path("S0,0", (0, 0))
+        self.drive((300, 0))
+        self.dev.add_map_path("L600,0", (600, 0))
+        self.assertEqual(self.dev.path_for_display(), "S0,0L600,0")
+
+    def test_way_home_survives_a_restart_and_late_strokes_continue(self):
+        self.status(1)
+        self.dev.add_map_path("W0,0L100,0", (100, 0))
+        self.drive((400, 0))
+        self.status(0)
+        self.drive((700, 0))
+        self.dev.save_map_path()
+        full = "W0,0L100,0T100,0l400,0T400,0l700,0"
+        self.assertEqual((self.data / "map_path_full.txt").read_text(), full)
+        self.dev.add_map_path("L50,0", (150, 0))
+        self.assertEqual(self.dev.map_path_full, full + "W100,0L50,0")
+
+    def test_gaps_are_not_connected(self):
+        self.drive((0, 0), (500, 0), (9000, 0), (9500, 0))
+        self.assertEqual(self.dev.path_for_display(), "T0,0l500,0T9000,0l9500,0")
+
+
 class MapcheckTests(Base):
     def check(self, text):
         import mapcheck

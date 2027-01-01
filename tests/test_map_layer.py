@@ -303,9 +303,13 @@ class CleansetEditTests(Base):
         # Der Kopf der Live-Karte hat x und y gegenueber der Spur vertauscht (#90), die Karte ist um 90 Grad gedreht
         write_list(self.root, [24], curr=24)
         (self.root / "0").write_text(frame(30))
-        self.dev.map_path = "S100,50"
-        self.assertEqual(self.web.robot().maps.robot_view("saved")["path"], [[2.0, 1.0]])
-        self.assertEqual(self.web.robot().maps.robot_view("live")["path"], [[-1.0, 0.0]])
+        self.dev.map_path = "S100,50L50,0T100,50l150,50"
+        # Die Fahrt (T) stammt aus dem Kopf und liegt deshalb in beiden Ansichten gleich
+        move = {"kind": "move", "points": [[2.0, 1.0], [3.0, 1.0]]}
+        self.assertEqual(self.web.robot().maps.robot_view("saved")["path"],
+                         [{"kind": "sweep", "points": [[2.0, 1.0], [3.0, 1.0]]}, move])
+        self.assertEqual(self.web.robot().maps.robot_view("live")["path"],
+                         [{"kind": "sweep", "points": [[-1.0, 0.0], [-1.0, -1.0]]}, move])
 
     def test_path_fit_view(self):
         write_list(self.root, [24], curr=24)

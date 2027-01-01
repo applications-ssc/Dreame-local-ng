@@ -604,3 +604,10 @@ Roboter dort arbeitet. Nur ohne brauchbaren I-Frame gilt weiter der Weg aus Absc
 
 Annahme: Der Roboter sendet P-Frames von sich aus, ohne `REQUEST_MAP`. Dafür spricht, dass sie im Log
 fest im Sekundenraster liegen. Bleiben sie aus, fordert Tasshack die Karte nach 15 s selbst an.
+
+## 15. Fahrspur der Web-UI (01.01.2027)
+
+- **Neue Aufgabe:** Die Spur beginnt neu, wenn TASK_STATUS (siid 4 / piid 7) von 0 auf 1, 2, 3, 4, 5, 20 oder 22 wechselt. Das folgt Tasshack v2.0.3 und gilt für App, HA, Zeitplan und Taste. Pausen behalten die Spur. Kennt der Server den vorigen Wert nach einem Neustart nicht, bleibt sie ebenfalls.
+- **Art:** `S` im Pfad (`tr`) ist Saugen, `M` Wischen, `W` beides. Die Breite des Wischstrichs rechnet mit 350 mm Roboterdurchmesser (Annahme).
+- **Fahrt ohne Reinigung:** Der Roboter meldet sie nicht in `tr`. Live-Frames ohne `tr` sammeln deshalb ihre Position. Beginnt danach ein neuer Strich (`S`/`M`/`W`), war es eine Fahrt, setzt `L`/`l` den alten fort, wird sie verworfen. Sie steht als `T` nur in `map_path_full.txt`, HA bekommt sie nicht.
+- **Annahme:** Sprünge über 2 m zwischen zwei Positionen bleiben unverbunden.

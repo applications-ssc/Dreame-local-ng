@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { getMap, getRobotPosition, mapImageUrl, sendRoomAction } from '@/api'
-import type { MapData, MapItem, Point, RobotMarker, Room, RoomAction, RoomName, RoomValueKey } from '@/api/types'
+import type { MapData, MapItem, PathStroke, RobotMarker, Room, RoomAction, RoomName, RoomValueKey } from '@/api/types'
 import { reasonOf } from '@/i18n/reason'
 import {
   BLOCKED_ON_LIVE_MAP, CHANGES_MAP, IGNORES_VIEWED_MAP, mapRequestFrame, NEEDS_ACTIVE_MAP, orderValue, roomValue,
@@ -28,7 +28,7 @@ export const useMapStore = defineStore('map', () => {
   const data = shallowRef<MapData | null>(null)
   const status = ref<'loading' | 'ready' | 'missing' | 'error'>('loading')
   const loadError = shallowRef<Text | null>(null)
-  const position = shallowRef<{ robot: RobotMarker | null; path: Point[] }>({ robot: null, path: [] })
+  const position = shallowRef<{ robot: RobotMarker | null; path: PathStroke[] }>({ robot: null, path: [] })
   let requests = 0
   let applied = 0
 

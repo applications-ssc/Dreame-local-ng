@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dreame_local" / "app"))
 import mapblob
-from mapview import path_points, robot_marker
+from mapview import path_points, path_view, robot_marker
 
 
 def frame(x, y, a, w=2, h=2, info=None, with_image=True):
@@ -46,6 +46,16 @@ class RobotPosition(unittest.TestCase):
     def test_path_points(self):
         pts = path_points("M0,0L50,50L50,0", (0, 0), 50, 10)
         self.assertEqual(pts, [[0.0, 9.0], [1.0, 8.0], [2.0, 8.0]])
+
+    def test_path_view_separates_kinds(self):
+        view = path_view("S0,0L50,0W50,50L50,0M0,0L50,0T0,0l100,0", (0, 0), 50, 10)
+        self.assertEqual([s["kind"] for s in view], ["sweep", "both", "mop", "move"])
+        self.assertEqual(view[1]["points"], [[1.0, 8.0], [2.0, 8.0]])
+
+    def test_path_view_thins_but_keeps_ends(self):
+        view = path_view("S0,0" + "L50,0" * 100 + "M0,0L50,0", (0, 0), 50, 10, limit=10)
+        self.assertEqual([(s["points"][0][0], s["points"][-1][0]) for s in view], [(0.0, 100.0), (0.0, 1.0)])
+        self.assertLessEqual(sum(len(s["points"]) for s in view), 14)
 
 
 if __name__ == "__main__":

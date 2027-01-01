@@ -175,7 +175,7 @@ class FrameRelay:
                 # Pfadsegment (tr) aus dem Live-Frame sammeln. Der I-Frame
                 # (gespeicherte Karte) enthaelt keinen Pfad; ohne diese Sammlung
                 # wuerde die Action-Antwort die gefahrene Spur immer wieder leeren.
-                self.dev.add_map_path(info.get("tr"))
+                self.dev.add_map_path(info.get("tr"), None if info.get("nr") else live.robot)
                 if await asyncio.to_thread(self._robot_shown, live, info, active):
                     self._note(live, active.map_id, "passed")
                     continue
